@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="de" data-hud-theme="sunlit" data-theme="sunlit">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>SwingClub · GolfRange Dortmund</title>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="3D Golf Course Viewport"></canvas>
+
+    <!-- Brief transition overlay during exchangeable Style-Pack switches -->
+    <div id="pack-loading-overlay" class="pack-loading-overlay" hidden>
+      <div class="pack-loading-card">
+        <div class="pack-loading-spinner"></div>
+        <div id="pack-loading-title" class="pack-loading-title">Loading Style Pack…</div>
+      </div>
+    </div>
+
+    <div id="hud-root" class="hud-root" data-multiplayer="false">
+      <!-- TOP-LEFT: Hole Pill + Minimap directly underneath -->
+      <section class="hud-top-left" aria-label="Hole & Minimap">
+        <div id="hud-hole-pill" class="hud-hole-pill">
+          <span class="hole-dot" aria-hidden="true"></span>
+          <span id="hud-hole-pill-text">HOLE 1 · PAR 4 · 262m</span>
+          <span id="hud-hole-num" hidden>1</span>
+          <span id="hud-hole-par" hidden>4</span>
+          <span id="hud-hole-dist" hidden>262</span>
+          <span id="hud-hole-name" hidden>Opener an der Driving Range</span>
+        </div>
+
+        <div id="hud-minimap-wrap" class="hud-minimap-wrap">
+          <canvas id="minimap-canvas" width="228" height="78" aria-label="Hole Minimap"></canvas>
+          <div class="hud-minimap-meta">
+            <span id="hud-lie-chip" class="lie-chip">TEE</span>
+            <span class="pin-sep">·</span>
+            <span class="pin-dist"><strong id="hud-pin-dist">264</strong> <span id="hud-pin-unit">m</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TOP-CENTER: Multi-player Turn Indicator (hidden in solo play) -->
+      <div id="hud-player-pill" class="hud-player-pill" hidden>
+        <span id="hud-player-dot" class="player-dot"></span>
+        <span id="hud-player-name">Player 1</span>
+        <span class="pill-sep">·</span>
+        <span>Schlag <strong id="hud-stroke-num">1</strong></span>
+        <span id="hud-total-score" class="score-badge">E</span>
+      </div>
+
+      <!-- TOP-RIGHT: Wind Gauge + Single Minimal Menu Button (desktop only) -->
+      <section class="hud-top-right" aria-label="Wind & Menu">
+        <div id="hud-wind-pill" class="hud-wind-pill">
+          <span class="compass-n" aria-hidden="true">▲</span>
+          <span class="compass-e" aria-hidden="true">▸</span>
+          <span class="compass-s" aria-hidden="true">▾</span>
+          <span class="compass-w" aria-hidden="true">◂</span>
+          <svg id="hud-wind-arrow" class="wind-arrow" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l6 15-6-3.4L6 18z" fill="currentColor" />
+          </svg>
+          <span id="hud-wind-speed" class="wind-speed">3.4 m/s</span>
+        </div>
+
+        <button id="btn-menu" type="button" class="hud-menu-btn" title="Game Menu & Style Packs (M)" aria-label="Open Menu">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+          </svg>
+        </button>
+      </section>
+
+      <!-- CENTER CALLOUTS & GREEN GRID HINT -->
+      <div id="hud-callout" class="hud-callout" hidden>FAIRWAY!</div>
+      <div id="hud-putt-hint" class="hud-putt-hint" hidden>
+        <span class="grid-low">Tiefer</span> · <span class="grid-high">Höher</span> <span class="pin-rise"></span>
+      </div>
+
+      <!-- BOTTOM-LEFT: Minimal Club Pill + 3-Step Spin Toggle -->
+      <section class="hud-bottom-left" aria-label="Club & Spin Selector">
+        <div id="hud-club-pill" class="hud-club-pill">
+          <button id="btn-club-prev" type="button" class="club-step-mini" title="Previous Club ([ / ↓)">‹</button>
+          <svg class="club-flag-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 20V4l11 4.2-11 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span id="hud-club-name" class="club-label">1W Driver</span>
+          <span class="club-div" aria-hidden="true">|</span>
+          <span id="hud-club-max" class="club-dist">225 m</span>
+          <button id="btn-club-next" type="button" class="club-step-mini" title="Next Club (] / ↑)">›</button>
+        </div>
+        <div id="hud-spin-pill" class="hud-spin-pill" role="group" aria-label="Ball Spin (C)">
+          <button type="button" class="spin-step-btn" data-spin="roll" title="Low spin — more roll (C)">Roll</button>
+          <button type="button" class="spin-step-btn is-active" data-spin="normal" title="Normal spin (C)">Norm</button>
+          <button type="button" class="spin-step-btn" data-spin="bite" title="High backspin — stops fast (C)">Bite</button>
+        </div>
+        <span id="hud-club-desc" hidden>Maximum tee distance</span>
+      </section>
+
+      <!-- BOTTOM-RIGHT: Compact Non-Blocking Desktop Swing Trigger (hidden in TV Cast mode) -->
+      <section id="hud-swing-corner" class="hud-swing-corner" aria-label="Swing Controls">
+        <div id="swing-stats" class="swing-corner-stats">Pull &amp; flick up (or Space)</div>
+
+        <div id="drag-swing-wrap" class="drag-swing-wrap">
+          <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Pull down to load, flick up to swing">
+            <div class="drag-guide-line"></div>
+            <div id="drag-roll-line" class="drag-roll-line" title="Rollout stop at pin"></div>
+            <div id="drag-pin-line" class="drag-pin-line" title="First ground touch (Carry) at pin"></div>
+            <div id="drag-power-arc" class="drag-power-arc"></div>
+            <div id="drag-handle" class="drag-handle">DRAG TO SWING</div>
+          </div>
+        </div>
+
+        <div id="click-meter-wrap" class="click-meter-wrap" hidden>
+          <div class="click-meter-track">
+            <div class="click-meter-zone sweet"></div>
+            <div id="click-meter-fill" class="click-meter-fill"></div>
+            <div id="click-meter-target" class="click-meter-target"></div>
+            <div id="click-meter-roll" class="click-meter-roll" title="Rollout stop at pin"></div>
+            <div id="click-meter-pin" class="click-meter-pin" title="First ground touch (Carry) at pin"></div>
+            <div id="click-meter-cursor" class="click-meter-cursor"></div>
+          </div>
+          <button id="btn-click-swing" type="button" class="swing-action-btn">Swing (Space)</button>
+        </div>
+
+        <div id="swing-telemetry-row" class="swing-telemetry-row">
+          <span id="swing-prompt" class="swing-prompt-mini">Aim: ← / → · Club: ↑ / ↓</span>
+          <span class="tel-pill"><span id="hud-last-dist">—</span> · <span id="hud-last-shape">—</span></span>
+        </div>
+      </section>
+
+      <div class="tv-distance"><small>ZUR FAHNE</small><strong id="tv-range"></strong></div>
+      <meter id="tv-power" min="0" max="1" value="0" hidden aria-label="Schlagstärke"></meter>
+      <div id="flight-readout" hidden></div>
+      <div id="shot-result" hidden></div>
+      <!-- TV BENCHMARK OVERLAY (only ?bench=1) -->
+      <div id="bench-stats" class="bench-stats" hidden>30 fps</div>
+
+      <!-- HOLE COMPLETE CARD -->
+      <section id="hole-complete-card" class="hole-complete-card" hidden>
+        <div class="hole-complete-badge" id="hc-result-label">PAR</div>
+        <h2 id="hc-title">Hole Complete</h2>
+        <p id="hc-summary">Finished in 4 strokes.</p>
+        <p id="hc-tv-hint" class="hc-tv-hint">Weiter auf dem Smartphone</p>
+        <div class="hole-complete-actions">
+          <button id="btn-view-card" type="button" class="secondary-btn">Scorecard</button>
+          <button id="btn-next-hole" type="button" class="primary-btn">Next Hole →</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- MENU DIALOG (Style Packs, Quick Tools, Scorecard, Game Setup) -->
+    <dialog id="menu-dialog" class="game-dialog" closedby="any">
+      <div class="dialog-header">
+        <h2 id="menu-course-title">GolfRange Dortmund</h2>
+        <button id="btn-close-menu" type="button" class="close-btn" data-close-dialog="menu-dialog">✕</button>
+      </div>
+
+      <div class="dialog-body">
+        <!-- Quick HUD tools relocated cleanly inside Menu so the canvas stays clutter-free -->
+        <div class="quick-tools-grid">
+          <button id="btn-flyover" type="button" class="secondary-btn">Cam: Shot</button>
+          <button id="btn-green-grid" type="button" class="secondary-btn">Green Grid</button>
+          <button id="btn-scorecard" type="button" class="secondary-btn">Scorecard</button>
+          <div class="mode-switch-inline" role="group" aria-label="Swing Control Mode">
+            <button id="mode-drag-btn" type="button" class="seg-btn is-active">Drag</button>
+            <button id="mode-click-btn" type="button" class="seg-btn">3-Click</button>
+          </div>
+          <div class="aim-step-inline">
+            <button id="btn-aim-left" type="button" class="seg-btn" title="Aim Left">↺ Aim</button>
+            <button id="btn-aim-right" type="button" class="seg-btn" title="Aim Right">Aim ↻</button>
+          </div>
+        </div>
+
+        <label class="form-row">
+          <span>Course</span>
+          <select id="select-course">
+            <option value="dortmund">GolfRange Dortmund (9 Holes)</option>
+
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Style Pack</span>
+          <select id="select-theme">
+            <option value="golden-hour">Golden-Hour Clubhouse</option>
+            <option value="sunlit">Sunlit Resort</option>
+            <option value="nordic">Nordic Architectural Minimal</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>HUD Skin</span>
+          <select id="select-hud-skin">
+            <option value="auto">Match Style Pack (Auto)</option>
+            <option value="clubhouse">Clubhouse Dark Glass</option>
+            <option value="sunlit">Sunlit Resort Sky</option>
+            <option value="nordic">Nordic Architectural</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Avatar Style</span>
+          <select id="select-avatar-style">
+            <option value="solid">Solid Golf Pro</option>
+            <option value="tour">Tour · Classic Polo</option>
+            <option value="translucent">Translucent Frosted Silhouette</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Start Hole</span>
+          <select id="select-start-hole">
+            <option value="1">Hole 1 — Par 4 (262 m)</option>
+            <option value="2">Hole 2 — Par 4 (250 m)</option>
+            <option value="3">Hole 3 — Par 3 (158 m)</option>
+            <option value="4">Hole 4 — Par 3 (148 m)</option>
+            <option value="5">Hole 5 — Par 3 (135 m)</option>
+            <option value="6">Hole 6 — Par 4 (295 m)</option>
+            <option value="7">Hole 7 — Par 3 (125 m)</option>
+            <option value="8">Hole 8 — Par 4 (272 m)</option>
+            <option value="9">Hole 9 — Par 5 (452 m)</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Players</span>
+          <select id="select-players">
+            <option value="1">1 Player (Solo)</option>
+            <option value="2">2 Players</option>
+            <option value="3">3 Players</option>
+            <option value="4">4 Players</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Tee Box</span>
+          <select id="select-tee">
+            <option value="men">Men's (Gelb)</option>
+            <option value="women">Women's (Rot)</option>
+          </select>
+        </label>
+
+        <label class="form-row">
+          <span>Handicap</span>
+          <div class="range-control">
+            <input id="range-handicap" type="range" min="0" max="54" step="1" value="18" />
+            <span id="val-handicap" class="range-val">HCP 18</span>
+          </div>
+        </label>
+        <div id="handicap-preview" class="handicap-preview">1W 202 m · 7I 129 m · PW 86 m · LW 39 m</div>
+
+        <label class="form-row">
+          <span>Camera Zoom</span>
+          <div class="range-control">
+            <input id="range-cam-zoom" type="range" min="-1.6" max="5.5" step="0.1" value="0" />
+            <span id="val-cam-zoom" class="range-val">+0.0 m</span>
+          </div>
+        </label>
+
+        <label class="form-row">
+          <span>Camera Height</span>
+          <div class="range-control">
+            <input id="range-cam-height" type="range" min="-1.1" max="4.5" step="0.1" value="0" />
+            <span id="val-cam-height" class="range-val">+0.0 m</span>
+          </div>
+        </label>
+
+        <div class="camera-tools-row">
+          <span class="shortcut-hint">↑/↓ or W/S height · −/+ or Scroll zoom · R reset</span>
+          <button id="btn-reset-cam" type="button" class="secondary-btn">Reset Camera (R)</button>
+        </div>
+
+        <label class="form-row">
+          <span>Render Quality</span>
+          <select id="select-quality">
+            <option value="high">High (Desktop)</option>
+            <option value="tv">TV Receiver (Fast 30 fps)</option>
+          </select>
+        </label>
+
+        <label class="form-row checkbox-row">
+          <span>Sound Effects</span>
+          <input id="toggle-sound" type="checkbox" checked />
+        </label>
+
+        <div class="dialog-links">
+          <a href="./course-editor.html">Course Editor</a>
+          <a href="./avatar-editor.html">Player Model Editor</a>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button id="btn-apply-new-round" type="button" class="primary-btn">Apply &amp; Start</button>
+      </div>
+    </dialog>
+
+    <!-- SCORECARD DIALOG -->
+    <dialog id="scorecard-dialog" class="game-dialog scorecard-dialog" closedby="any">
+      <div class="dialog-header">
+        <h2 id="scorecard-title">Scorecard — GolfRange Dortmund</h2>
+        <button id="btn-close-scorecard" type="button" class="close-btn" data-close-dialog="scorecard-dialog">✕</button>
+      </div>
+      <div class="scorecard-wrap">
+        <table id="scorecard-table" class="scorecard-table"></table>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

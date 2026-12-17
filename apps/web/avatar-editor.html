@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GolfRange Dortmund — Player Model Editor</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        grid-template-rows: 52px 1fr;
+        background: #0b141a;
+        color: #e2e8f0;
+        font: 13px/1.4 system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 14px;
+        background: #111c24;
+        border-bottom: 1px solid #243542;
+      }
+      header h1 { font-size: 15px; margin: 0 8px 0 0; color: #38bdf8; }
+      select, button, a.nav-link {
+        background: #1a2a36;
+        color: #f1f5f9;
+        border: 1px solid #304758;
+        border-radius: 7px;
+        padding: 6px 10px;
+        font: inherit;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover, a.nav-link:hover { background: #233848; }
+      button.primary { background: #2f7d4d; border-color: #4aa36c; font-weight: 700; }
+      .spacer { flex: 1; }
+      .status { color: #94a3b8; font-size: 12px; }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 340px;
+        min-height: 0;
+      }
+      .stage {
+        position: relative;
+        background: radial-gradient(circle at 50% 35%, #1d3d4a, #0b141a);
+      }
+      #avatar-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+      .stage-hint {
+        position: absolute;
+        left: 14px;
+        bottom: 14px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: rgba(11, 20, 26, 0.78);
+        color: #cbd5e1;
+        font-size: 12px;
+        pointer-events: none;
+      }
+      .controls {
+        padding: 16px;
+        background: #111c24;
+        border-left: 1px solid #243542;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .controls h2 { margin: 4px 0 0; font-size: 13px; color: #7dd3fc; text-transform: uppercase; letter-spacing: 0.05em; }
+      .field {
+        display: grid;
+        grid-template-columns: 115px 1fr 44px;
+        align-items: center;
+        gap: 8px;
+      }
+      .field-color {
+        display: grid;
+        grid-template-columns: 115px 1fr;
+        align-items: center;
+        gap: 8px;
+      }
+      input[type="range"] { width: 100%; accent-color: #38bdf8; }
+      input[type="color"] { width: 100%; height: 28px; background: none; border: 1px solid #304758; border-radius: 6px; cursor: pointer; }
+      .quick-controls { display: flex; flex-wrap: wrap; gap: 5px; }
+      .quick-controls button { padding: 5px 8px; }
+      .stage, .field input, .field-color select { min-width: 0; }
+      .field { grid-template-columns: 102px 1fr minmax(48px, auto); }
+      .val { text-align: right; color: #94a3b8; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Player Model Editor</h1>
+      <select id="preset-select" aria-label="Avatar Preset">
+        <option value="tour">Tour · Classic Polo</option>
+        <option value="switch-clean">Switch Clean · Original</option>
+        <option value="clubhouse">Clubhouse · Custom</option>
+        <option value="universal-base">Universal Base · Superhero Male</option>
+        <option value="blender-stylized">Blender Studio · Stylized Male</option>
+        <option value="sunlit-sporty">Sunlit Sporty</option>
+        <option value="wii-classic">Wii Classic</option>
+        <option value="minimal-silhouette">Minimal Silhouette</option>
+      </select>
+      <select id="club-select" aria-label="Club Preview"></select>
+      <button id="btn-play-swing" type="button">Play Swing</button>
+      <span class="spacer"></span>
+      <span id="save-status" class="status">Ready</span>
+      <button id="btn-save" type="button" class="primary">Save to Project</button>
+      <button id="btn-export" type="button">Download JSON</button>
+      <a class="nav-link" href="./course-editor.html">Course Editor</a>
+      <a class="nav-link" href="./play.html">Play Game →</a>
+    </header>
+    <main>
+      <div class="stage">
+        <canvas id="avatar-canvas"></canvas>
+        <div class="stage-hint">Drag to orbit · Scroll to zoom · Use Swing Scrub slider to inspect poses</div>
+      </div>
+      <aside class="controls">
+        <h2>Preview Club</h2>
+        <div class="quick-controls">
+          <button id="preview-driver" type="button">Driver</button>
+          <button id="preview-putter" type="button">Putter</button>
+        </div>
+        <h2>Camera</h2>
+        <div class="quick-controls">
+          <button type="button" data-camera="2.9">Face-on</button>
+          <button type="button" data-camera="-1.57">Down the line</button>
+          <button type="button" data-camera="0.7" aria-pressed="true">Studio</button>
+          <button type="button" data-camera="grip" aria-pressed="false">Grip close-up</button>
+        </div>
+        <h2>Swing Pose</h2>
+        <div class="quick-controls">
+          <button type="button" data-pose="0">Address</button>
+          <button type="button" data-pose="-0.9">Top</button>
+          <button type="button" data-pose="0.14">Impact</button>
+          <button type="button" data-pose="0.96">Finish</button>
+        </div>
+        <label class="field">
+          <span>Swing Scrub</span>
+          <input id="ctl-scrub" type="range" min="-1" max="1" step="0.02" value="0" />
+          <span id="val-scrub" class="val">0.00</span>
+        </label>
+        <label class="field">
+          <span>Stance Lean°</span>
+          <input id="ctl-lean" type="range" min="10" max="28" step="1" />
+          <span id="val-lean" class="val"></span>
+        </label>
+        <label class="field-color">
+          <span>Style</span>
+          <select id="ctl-style">
+            <option value="solid">Solid (Real Golf Outfit)</option>
+            <option value="translucent">Translucent (Ghost/Minimal)</option>
+          </select>
+        </label>
+
+        <label class="field-color" data-tour><span>Trousers</span><select id="ctl-length"><option value="long">Long</option><option value="short">Shorts</option></select></label>
+        <button data-tour id="tour-front" type="button">Front view · T-pose</button>
+        <h2>Colors</h2>
+        <label class="field-color" data-tour><span>Lower polo</span><input id="col-panel" type="color" /></label>
+        <label class="field-color" data-tour><span>Glove</span><input id="col-glove" type="color" /></label>
+        <label class="field-color"><span>Shirt</span><input id="col-shirt" type="color" /></label>
+        <label class="field-color"><span>Pants</span><input id="col-pants" type="color" /></label>
+        <label class="field-color"><span>Cap</span><input id="col-cap" type="color" /></label>
+        <label class="field-color"><span>Skin</span><input id="col-skin" type="color" /></label>
+        <label class="field-color"><span>Shoes</span><input id="col-shoes" type="color" /></label>
+      </aside>
+    </main>
+    <script type="module" src="/src/editors/avatarEditor.ts"></script>
+  </body>
+</html>

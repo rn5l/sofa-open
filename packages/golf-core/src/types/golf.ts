@@ -1,0 +1,274 @@
+export type SurfaceType =
+  | 'tee'
+  | 'fairway'
+  | 'rough'
+  | 'bunker'
+  | 'green'
+  | 'fringe'
+  | 'water'
+  | 'ob'
+  | 'track';
+
+export type TeeBoxCategory = 'men' | 'women';
+
+export type SwingControlMode = 'drag' | 'click';
+
+export type GameQuality = 'tv' | 'high';
+
+export type AvatarStyle = 'translucent' | 'solid';
+
+export type SpinMode = 'roll' | 'normal' | 'bite';
+
+export type HazardReason = 'water' | 'deep_rough' | 'track' | 'ob';
+
+export interface TreeCollider {
+  x: number;
+  z: number;
+  baseY: number;
+  height: number;
+  kind: 'broadleaf' | 'pine' | 'poplar' | 'cypress' | 'bush';
+}
+
+export interface PlayerSkillProfile {
+  /** Golf handicap index: 0 (Scratch/Pro) .. 54 (Beginner) */
+  handicap: number;
+  /** Future-ready: optional per-club nominal distance overrides in meters */
+  clubOverrides?: Partial<Record<string, number>>;
+}
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+export interface TeeBox extends Vec2 {
+  rx?: number;
+  rz?: number;
+}
+
+export interface RaceTrackSpec {
+  centerX: number;
+  centerZ: number;
+  straightHalfLen: number;
+  radius: number;
+  halfWidth: number;
+}
+
+export interface ElevationNode {
+  id?: string;
+  x: number;
+  z: number;
+  deltaY: number;
+  radius: number;
+  shape?: 'smooth' | 'plateau' | 'ridge';
+  rotation?: number;
+  aspect?: number;
+}
+
+export interface CoastlineSpec {
+  landPolygons: Vec2[][];
+  seaLevelY: number;
+  cliffHeightM: number;
+  cliffTransitionM: number;
+  beachContours?: Vec2[][];
+  oceanColor?: string;
+  shallowColor?: string;
+}
+
+export interface SharedSurfaceZone {
+  id: string;
+  surface: 'fairway' | 'green' | 'bunker' | 'water' | 'driving_range' | 'deep_rough' | 'ob';
+  contour: Vec2[];
+  depth?: number;
+  elevation?: number;
+}
+
+export interface StructureEntity {
+  id?: string;
+  kind:
+    | 'grandstand'
+    | 'abschlaghaus_arc'
+    | 'clubhouse'
+    | 'pavilion'
+    | 'greenkeeper'
+    | 'tunnel'
+    | 'lodge'
+    | 'seawall'
+    | 'practice_flag';
+  x: number;
+  z: number;
+  yaw?: number;
+  scale?: number;
+  width?: number;
+  depth?: number;
+  height?: number;
+  radius?: number;
+  points?: Vec2[];
+}
+
+export interface CourseBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface CourseOverlayCalibration {
+  id: string;
+  label: string;
+  src: string;
+  originX: number;
+  originZ: number;
+  scaleX: number;
+  scaleZ: number;
+  rotationRad: number;
+  imgCenterX: number;
+  imgCenterY: number;
+}
+
+export interface CourseEnvironmentSpec {
+  backdrop: 'racecourse-park' | 'coastal-links' | 'parkland-hills';
+  bounds: CourseBounds;
+  baseElevation: number;
+  undulationAmp: number;
+  raceTrack?: RaceTrackSpec;
+  outerTrack?: RaceTrackSpec & { eastCurveScale?: number };
+  parkOuterOval?: { centerX: number; centerZ: number; straightHalfLen: number; radius: number };
+  coastline?: CoastlineSpec;
+  perimeterTrees?: {
+    centerX: number;
+    centerZ: number;
+    straightHalfLen: number;
+    radiusMin: number;
+    radiusMax: number;
+    count: number;
+  };
+  referenceOverlays?: CourseOverlayCalibration[];
+}
+
+export interface CourseDefinition {
+  id: string;
+  name: string;
+  location: string;
+  par: number;
+  environment?: CourseEnvironmentSpec;
+  raceTrack?: RaceTrackSpec;
+  elevationNodes?: ElevationNode[];
+  sharedZones?: SharedSurfaceZone[];
+  structures?: StructureEntity[];
+  trees?: TreeSpot[];
+  holes: HoleDefinition[];
+}
+
+export type CourseDataFile = CourseDefinition;
+
+export interface BunkerZone {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  rotation?: number;
+  depth?: number;
+  contour?: Vec2[];
+}
+
+export interface WaterZone {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  rotation?: number;
+  depth?: number;
+  contour?: Vec2[];
+}
+
+export interface TreeSpot {
+  x: number;
+  z: number;
+  scale?: number;
+  kind?: 'deciduous' | 'pine' | 'cypress' | 'poplar' | 'bush';
+}
+
+export interface GreenSpec {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  rotation?: number;
+  elevation: number;
+  /** Subtle green tilt in X/Z for realistic putting breaks */
+  slopeX: number;
+  slopeZ: number;
+  pinOffset: Vec2;
+  contour?: Vec2[];
+  elevationNodes?: ElevationNode[];
+}
+
+export interface HoleDefinition {
+  number: number;
+  name: string;
+  par: number;
+  strokeIndex: number;
+  distanceMen: number;
+  distanceWomen: number;
+  description: string;
+  teeMen: TeeBox;
+  teeWomen: TeeBox;
+  /** Polyline points from tee toward green defining fairway corridor */
+  fairwayPath: Array<{ x: number; z: number; halfWidth: number }>;
+  /** Optional closed polygon contours for organically sculpted/split fairways */
+  fairwayContours?: Vec2[][];
+  green: GreenSpec;
+  bunkers: BunkerZone[];
+  water: WaterZone[];
+  trees: TreeSpot[];
+  elevationNodes?: ElevationNode[];
+  obStrips?: Array<{ x: number; z: number; rx: number; rz: number }>;
+}
+
+export interface ClubSpec {
+  id: string;
+  name: string;
+  shortName: string;
+  loftDeg: number;
+  /** Calibrated launch angle at square strike in degrees */
+  launchAngleDeg: number;
+  /** Nominal full-swing carry+roll distance in meters */
+  nominalMeters: number;
+  /** Initial ball speed at 100% power in m/s */
+  launchSpeed: number;
+  /** Backspin rpm factor */
+  backspin: number;
+  /** Side-spin sensitivity from face angle */
+  spinSensitivity: number;
+  isPutter?: boolean;
+  isChip?: boolean;
+  description: string;
+}
+
+export interface ShotCommand {
+  /** 0..1 normalized swing power */
+  power: number;
+  /** Degrees (-18 hook/draw to +18 slice/fade) */
+  faceAngleDeg: number;
+  /** -1..+1 tempo / sweet-spot accuracy */
+  sweetSpot: number;
+  /** Optional spin intent ('roll' | 'normal' | 'bite') */
+  spinMode?: SpinMode;
+  /** Source tag for future phone/cast telemetry */
+  source: 'mouse-drag' | 'three-click' | 'keyboard' | 'phone-imu';
+}
+
+export interface SwingPreviewState {
+  /** 0..1 backswing progress for real-time golfer animation */
+  backswing: number;
+  /** Degrees for live clubface/twist preview */
+  faceAngleDeg: number;
+  active: boolean;
+}
+
+export interface SwingController {
+  readonly mode: SwingControlMode;
+  setEnabled(enabled: boolean): void;
+  dispose(): void;
+}

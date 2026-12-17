@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "eventId": "ev-e19a8b",
+  "sessionId": "room-2f9d",
+  "turnId": "turn-07",
+  "playerId": "player-2",
+  "club": "iron",
+  "aimDeg": 18,
+  "deviationDeg": -3.2,
+  "power": 0.64,
+  "backswingMs": 680,
+  "downswingMs": 240,
+  "detectorVersion": "0.1.0"
+}

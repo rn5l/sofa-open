@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwingClub · GolfRange Dortmund Cast Receiver</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#103b30;color:#f5f5e9;font:3vw system-ui,sans-serif}
+main{height:100vh;padding:5vh 6vw;display:grid;grid-template-columns:1fr 1.6fr;align-items:center;gap:4vw}
+h1{font-size:4vw;margin:0}strong{display:block;color:#dbef8e;font-size:8vw}p{margin:.5em 0}
+#hint{font-weight:700;font-size:3vw}
+meter{width:100%;height:2.5vw;accent-color:#dbef8e}
+meter::-webkit-meter-optimum-value{background:#dbef8e}
+canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
+.desktop-link{position:fixed;bottom:16px;right:20px;font:600 14px system-ui,sans-serif;color:#dbef8e;text-decoration:none;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:999px;border:1px solid rgba(219,239,142,.4)}
+</style>
+<main><section><h1>SwingClub</h1><p id="hint" aria-live="polite"></p><p id="club">Probeschwung</p><strong id="power">–</strong><meter id="meter" min="0" max="1" value="0" aria-label="Schlagstärke"></meter><p id="direction">Bereit für den ersten Schlag</p><p id="spin"></p></section><canvas width="640" height="720" aria-label="Schlagvorschau von oben"></canvas></main>
+<a class="desktop-link" id="desktop-link" href="./play.html">Desktop 3D-Spiel öffnen →</a>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script src="./receiver.js"></script>
+<script src="./golf-cast.js"></script>
+<script>
+if (navigator.userAgent.includes('CrKey')) {
+  document.getElementById('desktop-link').hidden = true;
+}
+if (window.cast && cast.framework && cast.framework.CastReceiverContext) {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  const golfBridge = createGolfPreview(context, channel);
+  context.addCustomMessageListener(channel, event => {
+    let data = event.data;
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data); } catch { return; }
+    }
+    if (golfBridge(event.senderId, data)) return;
+    const snapshot = readSnapshot(event.data);
+    if (!snapshot) return;
+    draw(snapshot.shot, snapshot.hint, snapshot.livePower);
+    context.sendCustomMessage(channel, event.senderId, {ack:snapshot.revision});
+  });
+  context.start({
+    disableIdleTimeout: true,
+    customNamespaces: {[channel]: cast.framework.system.MessageType.JSON},
+  });
+}
+</script>
+</html>

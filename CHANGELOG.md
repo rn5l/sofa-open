@@ -1,0 +1,13 @@
+# CHANGELOG
+
+Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent trägt nach Abschluss eines Plans bzw. beim Verschieben nach `plans/review/` oder `plans/done/` einen kompakten Block mit Bereichs-Tags (`[golf-core]`, `[web]`, `[mobile]`, `[protocol]`, `[tools]`, `[meta]`), den geprüften Checks und eventuellen offenen Punkten ein.
+
+---
+
+## 2026-12-17 — Multi-Agent-Setup & Initialer Git-Baseline-Stand
+
+- `[meta]` Multi-Agent-Arbeitsstruktur eingerichtet (`AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `plans/` mit `TEMPLATE.md`, `backlog/`, `active/`, `review/`, `done/`, sowie `contracts/cast-game-protocol.md`) und Git-Repository auf Branch `main` initialisiert.
+- `[mobile]` Vollständiger Play Controller & Lobby ergänzt (`GolfHomeShell`, `PlayControllerPage`, `CourseBanner`, `SwipeShotPad`, `CastGameBridge` mit `turnId`/`readyForShot`-Sperre gegen Doppelschläge, Multiplayer Hole-Complete-Karte und Scorekarte).
+- `[golf-core]` Deterministische Physik mit festem `1/180 s`-Substep (`pendingTime`), Cup-/Lipout-Erkennung (`exitingCup`), windfähigem Fast-Shot-/Pin-Marker-Solver, `pondWaterLevel`-Teichmulden und automatisierter Präzisions-Suite (`npm run test:golf`, 54 Carry-Fälle bei 30/60 FPS, max. Fehler 0 m).
+- `[web]` Prozeduraler `TourGolfer`-Avatar + aktualisierter Avatar-Editor, gebatchte `CourseArchitecture` (`PaintedParts`, `dortmundGrandstand`), `ImpactParticles`, erweiterte `SoundEngine`, gecachter `MinimapRenderer` sowie Sunlit TV-Broadcast-HUD und `golfGame`-Cast-Brücke (`golf-cast.js`, `main.ts`, `play.html`, `main.css`).
+- **Checks:** `npm run test:golf` ✓ · `cd apps/mobile && flutter test` (18/18) ✓

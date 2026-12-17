@@ -1,0 +1,46 @@
+# SwingClub × GolfRange Dortmund (`golf2`)
+
+Unified golf motion-game project combining:
+- **Flutter Mobile Controller & Swing Lab (`apps/mobile`, `packages/swing`):** Android + iOS 100 Hz IMU swing detection, calibration, dedicated Swing Lab recording/labeling, and Google Cast sender (`8BF2C0C8`, channel `urn:x-cast:com.swingclub.game`).
+- **GolfRange Dortmund 3D & Cast TV Receiver (`packages/golf-core`, `apps/web`):** Full 9-hole Par 33 GolfRange Dortmund course (`dortmund.golfrange.de/anlage/platz`), 10-club bag, 3D aerodynamic physics, Wii/Switch Sports-style UI, and TV-safe Cast Receiver.
+
+## Repository Layout
+
+```text
+golf2/
+├── apps/
+│   ├── mobile/          # Flutter Android + iOS controller, Swing Lab, Cast sender
+│   └── web/             # Vite + Three.js 9-hole Dortmund game + Cast Receiver (public/cast/)
+├── packages/
+│   ├── swing/           # Dart IMU swing detector & calibration
+│   └── golf-core/       # Shared TypeScript course, clubs, 3D physics & swing-v2 adapter
+├── contracts/           # JSON schemas (swing-v1, swing-v2)
+├── tools/               # pull_swings.py, replay_swing.dart, cast_golf_preview.py
+├── captures/            # Recorded swing summaries & sensor traces
+└── docs/                # Architecture, test plan, backlog
+```
+
+## Quick Start
+
+### 1. Web Game & Cast Receiver
+```sh
+npm install
+npm run dev          # Full 9-hole GolfRange Dortmund 3D in browser
+npm run build        # Build apps/web/dist (includes dist/cast/ receiver)
+npm run serve:cast   # Serve Cast receiver for App ID 8BF2C0C8 on 192.168.3.50:8765
+```
+
+### 2. Flutter Mobile Controller & Swing Lab (Android + iOS)
+```sh
+cd apps/mobile
+flutter pub get
+flutter run          # Or flutter run -d <DEVICE_ID>
+flutter analyze && flutter test
+```
+
+### 3. Swing Logging & TV Preview Tools
+```sh
+python3 tools/pull_swings.py                       # Pull labeled swings via ADB into captures/
+dart tools/replay_swing.dart captures/<file>.json  # Replay capture through packages/swing
+python3 tools/cast_golf_preview.py <TV_NAME>       # Smoke-test Cast receiver on TV
+```

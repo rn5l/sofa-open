@@ -1,0 +1,152 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swing/swing.dart';
+
+double replayPower({
+  required bool putt,
+  required double arc,
+  required double speed,
+  double? reference,
+}) {
+  final detector = Detector();
+  var us = 0;
+  SwingResult? hit;
+  void feed(int count, double rate) {
+    for (var i = 0; i < count; i++) {
+      final sample = detector.sample(
+        us += 5000,
+        V3(rate, 0, 0),
+        const V3(0, 0, 9.81),
+      );
+      if (sample != null) hit = sample;
+    }
+  }
+
+  feed(200, 0);
+  feed(60, 1);
+  detector.arm(putt: putt, left: false, fullAngleDeg: reference);
+  feed(80, arc / 0.4);
+  feed(400, -speed);
+  return hit!.power;
+}
+
+void main() {
+  test('Identischer schneller Schwung folgt der gewählten Vollreferenz', () {
+    final normal = replayPower(putt: false, arc: 1.15, speed: 8);
+    final personal = replayPower(
+      putt: false,
+      arc: 1.15,
+      speed: 8,
+      reference: 150,
+    );
+    expect(normal, closeTo(0.599, 0.003));
+    expect(personal, closeTo(0.439, 0.003));
+  });
+  test('Gleicher Startwinkel mit Links-, Rechts- und neutralem Spin', () {
+    SwingResult rollShot(double roll, {bool left = false, bool putt = false}) {
+      final detector = Detector();
+      int us = 0;
+      SwingResult? hit;
+      void feed(int count, double rate, double twist) {
+        for (int i = 0; i < count; i++) {
+          final next = detector.sample(
+            us += 10000,
+            V3(rate, twist, 0),
+            const V3(0, 0, 9.81),
+          );
+          if (next != null) hit = next;
+        }
+      }
+
+      feed(100, 0, 0);
+      feed(30, 1, 0);
+      detector.arm(putt: putt, left: left);
+      feed(30, 1, 0);
+      feed(6, -2, -roll);
+      feed(6, -2, roll);
+      feed(15, -2, 0);
+      return hit!;
+    }
+
+    final right = rollShot(3), left = rollShot(-3), neutral = rollShot(0);
+    expect(right.deviationDeg, closeTo(neutral.deviationDeg, 0.001));
+    expect(left.deviationDeg, closeTo(neutral.deviationDeg, 0.001));
+    expect(right.sideSpin, greaterThan(0.1));
+    expect(left.sideSpin, closeTo(-right.sideSpin, 0.001));
+    expect(neutral.sideSpin, 0);
+    expect(rollShot(3, left: true).sideSpin, closeTo(left.sideSpin, 0.001));
+    expect(rollShot(3, putt: true).sideSpin, 0);
+  });
+  for (final putt in [false, true]) {
+    test('Ausholwinkel begrenzt schnelle Schläge, Putter=$putt', () {
+      final speed = putt ? 2.5 : 8.0;
+      final short = replayPower(
+        putt: putt,
+        arc: putt ? 0.10 : 0.50,
+        speed: speed,
+      );
+      final medium = replayPower(
+        putt: putt,
+        arc: putt ? 0.22 : 1.05,
+        speed: speed,
+      );
+      final full = replayPower(
+        putt: putt,
+        arc: putt ? 0.42 : 2.0,
+        speed: speed,
+      );
+      expect(short, inInclusiveRange(0.20, 0.30));
+      expect(medium, inInclusiveRange(0.50, 0.60));
+      expect(full, closeTo(1.0, 0.01));
+      expect(
+        replayPower(putt: putt, arc: putt ? 0.22 : 1.05, speed: speed / 3),
+        lessThan(medium),
+      );
+    });
+  }
+
+  for (final left in [false, true]) {
+    for (final putt in [false, true]) {
+      test('Ein Ereignis pro Freigabe, links=$left, Putter=$putt', () {
+        final detector = Detector();
+        final sign = left ? -1.0 : 1.0;
+        final hits = <SwingResult>[];
+        var us = 0;
+        void feed(int count, double rate) {
+          for (var i = 0; i < count; i++) {
+            us += 10000;
+            final hit = detector.sample(
+              us,
+              V3(0, 0, sign * rate),
+              const V3(0, 0, 9.81),
+            );
+            if (hit != null) hits.add(hit);
+          }
+        }
+
+        feed(100, 0.5);
+        expect(detector.phase, Phase.rest);
+        feed(100, 0);
+        feed(30, 1);
+        expect(detector.phase, Phase.ready);
+        final back = putt ? 0.35 : 1.8;
+        void stroke() {
+          feed(40, back);
+          feed(30, -2 * back);
+        }
+
+        stroke();
+        expect(hits, isEmpty);
+        detector.arm(putt: putt, left: left);
+        stroke();
+        stroke();
+        expect(hits, hasLength(1));
+        expect(hits.single.power, inInclusiveRange(0.01, 1));
+        expect(hits.single.backMs, 400);
+        expect(hits.single.downMs, inInclusiveRange(100, 220));
+        detector.arm(putt: putt, left: left);
+        stroke();
+        expect(hits, hasLength(2));
+      });
+    }
+  }
+}

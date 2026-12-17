@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SwingClub GolfGame Cast Message v1",
+  "description": "Bidirectional Cast channel (urn:x-cast:com.swingclub.game) protocol between Flutter controller and GolfRange Dortmund TV Web Receiver.",
+  "type": "object",
+  "required": ["golfGame", "revision"],
+  "properties": {
+    "golfGame": {
+      "enum": ["start", "state", "shot", "selectHole", "nextHole", "reset", "close"]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hole": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9
+    },
+    "players": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "tee": {
+      "enum": ["men", "women"]
+    },
+    "theme": {
+      "enum": ["golden-hour", "sunlit", "nordic"]
+    },
+    "hud": {
+      "enum": ["auto", "clubhouse", "sunlit", "nordic"]
+    },
+    "clubId": {
+      "type": "string",
+      "enum": ["driver", "3w", "4i", "7i", "9i", "pw", "sw", "lw", "chip", "pt", "putter", "iron", "wedge"]
+    },
+    "aimOffsetDeg": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "liveBackswing": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "hint": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "shot": {
+      "type": "object",
+      "required": ["club", "power", "deviationDeg"],
+      "properties": {
+        "club": { "type": "string" },
+        "power": { "type": "number", "minimum": 0, "maximum": 1 },
+        "deviationDeg": { "type": "number", "minimum": -180, "maximum": 180 },
+        "sideSpin": { "type": "number", "minimum": -1, "maximum": 1 }
+      }
+    }
+  }
+}

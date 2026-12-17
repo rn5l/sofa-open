@@ -1,0 +1,2690 @@
+import * as THREE from 'three';
+import { dortmundGrandstand, PaintedParts } from './CourseArchitecture';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import {
+  getActiveCourse,
+  getActiveHoles,
+  getOvalPoint,
+  getPinPosition,
+  getTeePosition,
+  ovalNormalizedRadius,
+  pointInPolygon,
+  pondWaterLevel,
+  RACE_TRACK,
+  sampleMacroTerrainHeight,
+  sampleOrganicContour,
+  type CourseBounds,
+  type GameQuality,
+  type HoleDefinition,
+  type StructureEntity,
+  type TeeBox,
+  type TeeBoxCategory,
+  type TreeCollider,
+  type Vec2
+} from '@golf2/golf-core';
+import { STYLE_PACKS, type StylePackDefinition } from '../packs/stylePacks';
+import { getGrassNormalMap, getGrassRoughnessMap } from './ProceduralPBRTextures';
+import {
+  arePackTreesLoaded,
+  buildSkyCloudsGroup,
+  buildThemedTreesGroup,
+  createDeepRoughTuftGeo,
+  preloadPackTreeAssets,
+  type TreeInstanceInput
+} from './SceneryAssets';
+
+interface SplatBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+interface SdfPolygon {
+  pts: Vec2[];
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+function buildSdfPolygon(
+  x: number,
+  z: number,
+  rx: number,
+  rz: number,
+  rot: number,
+  contour?: Vec2[]
+): SdfPolygon {
+  const pts: Vec2[] = [];
+  if (contour && contour.length >= 3) {
+    pts.push(...sampleOrganicContour(contour, 6));
+  } else {
+    const segs = 40;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const lx = Math.cos(a) * rx;
+      const lz = Math.sin(a) * rz;
+      pts.push({ x: x + lx * c - lz * s, z: z + lx * s + lz * c });
+    }
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const pt of pts) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.z < minZ) minZ = pt.z;
+    if (pt.z > maxZ) maxZ = pt.z;
+  }
+  return { pts, minX, maxX, minZ, maxZ };
+}
+
+function sdPolygonMeters(px: number, pz: number, poly: SdfPolygon, cullMargin: number): number {
+  if (
+    px < poly.minX - cullMargin ||
+    px > poly.maxX + cullMargin ||
+    pz < poly.minZ - cullMargin ||
+    pz > poly.maxZ + cullMargin
+  ) {
+    return -cullMargin;
+  }
+  const pts = poly.pts;
+  const n = pts.length;
+  let minDistSq = Infinity;
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = pts[j].x;
+    const az = pts[j].z;
+    const bx = pts[i].x;
+    const bz = pts[i].z;
+
+    if ((az > pz) !== (bz > pz) && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) {
+      inside = !inside;
+    }
+
+    const vx = bx - ax;
+    const vz = bz - az;
+    const lenSq = vx * vx + vz * vz;
+    let t = lenSq > 1e-6 ? ((px - ax) * vx + (pz - az) * vz) / lenSq : 0;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const dx = px - (ax + vx * t);
+    const dz = pz - (az + vz * t);
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minDistSq) minDistSq = dSq;
+  }
+  const dist = Math.sqrt(minDistSq);
+  return inside ? dist : -dist;
+}
+
+function sampleCatmullRomSpine(
+  pts: Array<{ x: number; z: number; halfWidth: number }>,
+  stepsPerSeg = 4
+): Array<{ x: number; z: number; halfWidth: number }> {
+  if (pts.length <= 2) return pts.slice();
+  const out: Array<{ x: number; z: number; halfWidth: number }> = [];
+  const get = (i: number) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = get(i - 1);
+    const p1 = get(i);
+    const p2 = get(i + 1);
+    const p3 = get(i + 2);
+    for (let s = 0; s < stepsPerSeg; s++) {
+      const t = s / stepsPerSeg;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const catmull = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push({
+        x: catmull(p0.x, p1.x, p2.x, p3.x),
+        z: catmull(p0.z, p1.z, p2.z, p3.z),
+        halfWidth: Math.max(4, catmull(p0.halfWidth, p1.halfWidth, p2.halfWidth, p3.halfWidth))
+      });
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function buildFairwayPolygon(
+  pts: Array<{ x: number; z: number; halfWidth: number }>
+): SdfPolygon {
+  const spine = sampleCatmullRomSpine(pts, 6);
+  const polyPts: Vec2[] = [];
+  const n = spine.length;
+  const normals: Vec2[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const prev = spine[Math.max(0, i - 1)];
+    const next = spine[Math.min(n - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    normals.push({ x: -tz / len, z: tx / len });
+  }
+
+  // Left boundary forward
+  for (let i = 0; i < n; i++) {
+    polyPts.push({
+      x: spine[i].x + normals[i].x * spine[i].halfWidth,
+      z: spine[i].z + normals[i].z * spine[i].halfWidth
+    });
+  }
+
+  // Rounded cap around end of fairway
+  const endPt = spine[n - 1];
+  const endN = normals[n - 1];
+  const endStartAng = Math.atan2(endN.z, endN.x);
+  for (let s = 1; s < 8; s++) {
+    const a = endStartAng - (s / 8) * Math.PI;
+    polyPts.push({
+      x: endPt.x + Math.cos(a) * endPt.halfWidth,
+      z: endPt.z + Math.sin(a) * endPt.halfWidth
+    });
+  }
+
+  // Right boundary backward
+  for (let i = n - 1; i >= 0; i--) {
+    polyPts.push({
+      x: spine[i].x - normals[i].x * spine[i].halfWidth,
+      z: spine[i].z - normals[i].z * spine[i].halfWidth
+    });
+  }
+
+  // Rounded cap around start of fairway
+  const startPt = spine[0];
+  const startN = normals[0];
+  const startAng = Math.atan2(-startN.z, -startN.x);
+  for (let s = 1; s < 8; s++) {
+    const a = startAng - (s / 8) * Math.PI;
+    polyPts.push({
+      x: startPt.x + Math.cos(a) * startPt.halfWidth,
+      z: startPt.z + Math.sin(a) * startPt.halfWidth
+    });
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const pt of polyPts) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.z < minZ) minZ = pt.z;
+    if (pt.z > maxZ) maxZ = pt.z;
+  }
+  return { pts: polyPts, minX, maxX, minZ, maxZ };
+}
+
+function buildHoleFairwayPolygons(hole: HoleDefinition): SdfPolygon[] {
+  if (hole.fairwayContours && hole.fairwayContours.length > 0) {
+    const polys = hole.fairwayContours
+      .filter((c) => c.length >= 3)
+      .map((c) => buildSdfPolygon(0, 0, 1, 1, 0, c));
+    if (polys.length > 0) return polys;
+  }
+  return [buildFairwayPolygon(hole.fairwayPath)];
+}
+
+function getCourseWorldBounds(): SplatBounds {
+  return getActiveCourse().environment?.bounds ?? {
+    minX: -440,
+    maxX: 640,
+    minZ: -250,
+    maxZ: 250
+  };
+}
+
+function computeContourZoneStats(contour: Vec2[]): { cx: number; cz: number; rx: number; rz: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of contour) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  return {
+    cx: (minX + maxX) * 0.5,
+    cz: (minZ + maxZ) * 0.5,
+    rx: Math.max(2, (maxX - minX) * 0.5),
+    rz: Math.max(2, (maxZ - minZ) * 0.5)
+  };
+}
+
+export function buildFocusAxisCoords(
+  worldMin: number,
+  worldMax: number,
+  focusMin: number,
+  focusMax: number,
+  segments: number,
+  focusFraction = 0.68
+): Float32Array {
+  const coords = new Float32Array(segments + 1);
+  const fMin = Math.max(worldMin + 12, focusMin);
+  const fMax = Math.min(worldMax - 12, focusMax);
+
+  if (fMax <= fMin + 10 || segments < 12) {
+    for (let i = 0; i <= segments; i++) {
+      coords[i] = worldMin + ((worldMax - worldMin) * i) / segments;
+    }
+    coords[0] = worldMin;
+    coords[segments] = worldMax;
+    return coords;
+  }
+
+  const nFocus = Math.max(8, Math.min(segments - 4, Math.round(segments * focusFraction)));
+  const nOut = segments - nFocus;
+  const leftSpan = Math.max(0, fMin - worldMin);
+  const rightSpan = Math.max(0, worldMax - fMax);
+  const totalOutSpan = Math.max(1e-6, leftSpan + rightSpan);
+
+  let nLeft = Math.round((nOut * leftSpan) / totalOutSpan);
+  let nRight = nOut - nLeft;
+  if (nOut >= 8) {
+    if (nLeft < 4) {
+      nLeft = 4;
+      nRight = nOut - nLeft;
+    } else if (nRight < 4) {
+      nRight = 4;
+      nLeft = nOut - nRight;
+    }
+  }
+
+  for (let i = 0; i < nLeft; i++) {
+    coords[i] = worldMin + (leftSpan * i) / Math.max(1, nLeft);
+  }
+  for (let i = 0; i <= nFocus; i++) {
+    coords[nLeft + i] = fMin + ((fMax - fMin) * i) / nFocus;
+  }
+  for (let i = 1; i <= nRight; i++) {
+    coords[nLeft + nFocus + i] = fMax + (rightSpan * i) / Math.max(1, nRight);
+  }
+  coords[0] = worldMin;
+  coords[segments] = worldMax;
+  return coords;
+}
+
+function findGridSpanIndex(arr: Float32Array, val: number): number {
+  const maxIdx = arr.length - 2;
+  if (val <= arr[0]) return 0;
+  if (val >= arr[maxIdx + 1]) return maxIdx;
+  let lo = 0;
+  let hi = maxIdx;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (arr[mid] <= val) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function disposeGroupResources(group: THREE.Group): void {
+  const disposableMats = new Set<THREE.Material>();
+  group.traverse((obj) => {
+    const maybeReflector = obj as unknown as { dispose?: () => void; isMesh?: boolean };
+    if (typeof maybeReflector.dispose === 'function' && !(obj as THREE.Mesh).isMesh) {
+      maybeReflector.dispose();
+    }
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+      if (typeof maybeReflector.dispose === 'function') {
+        maybeReflector.dispose();
+      }
+      mesh.geometry?.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m) disposableMats.add(m);
+      }
+    }
+  });
+  for (const m of disposableMats) {
+    const std = m as THREE.MeshStandardMaterial;
+    if (std.map && std.map.userData?.ownTexture) std.map.dispose();
+    if (std.normalMap && std.normalMap.userData?.ownTexture) std.normalMap.dispose();
+    if (std.roughnessMap && std.roughnessMap.userData?.ownTexture) std.roughnessMap.dispose();
+    const splatTex = m.userData?.splatTex as THREE.Texture | undefined;
+    if (splatTex && splatTex.userData?.ownTexture) splatTex.dispose();
+    const deepRoughTex = m.userData?.deepRoughTex as THREE.Texture | undefined;
+    if (deepRoughTex && deepRoughTex.userData?.ownTexture) deepRoughTex.dispose();
+    const sdfTex = m.userData?.sdfTex as THREE.Texture | undefined;
+    if (sdfTex && sdfTex.userData?.ownTexture) sdfTex.dispose();
+    m.dispose();
+  }
+  while (group.children.length > 0) {
+    group.remove(group.children[0]);
+  }
+}
+
+export class CourseBuilder {
+  private readonly scene: THREE.Scene;
+  private readonly worldGroup = new THREE.Group();
+  private readonly backdropGroup = new THREE.Group();
+  private readonly backdropTreesGroup = new THREE.Group();
+  private readonly activeHoleGroup = new THREE.Group();
+  private readonly activeTreesGroup = new THREE.Group();
+  private readonly cloudsGroup = new THREE.Group();
+  private activeHole: HoleDefinition | null = null;
+  private teeCategory: TeeBoxCategory = 'men';
+  private quality: GameQuality = 'high';
+  private theme: StylePackDefinition;
+  private sunDirection = new THREE.Vector3(240, 110, -110).normalize();
+  private lastBackdropTrees: TreeInstanceInput[] = [];
+  private lastActiveTrees: TreeInstanceInput[] = [];
+  private collidableTrees: TreeCollider[] = [];
+  private treeLoadToken = 0;
+  private onAssetsReady?: () => void;
+  private lastFlagUpdateSec = -1;
+
+  private flagClothMesh: THREE.Mesh | null = null;
+  private greenGridMesh: THREE.Group | null = null;
+  private greenGridVisible = false;
+  private roughCache?: { course: ReturnType<typeof getActiveCourse>; texture: THREE.DataTexture };
+  private sparkleWaterUniforms: Array<{ uTime: { value: number } }> = [];
+  private terrainGrid: {
+    xs: Float32Array;
+    zs: Float32Array;
+    ys: Float32Array;
+    cols: number;
+    rows: number;
+  } | null = null;
+
+  constructor(scene: THREE.Scene, initialTheme: StylePackDefinition = STYLE_PACKS['golden-hour']) {
+    this.scene = scene;
+    this.theme = initialTheme;
+    this.sunDirection.set(...this.theme.lighting.sunPos).normalize();
+    this.scene.add(this.worldGroup);
+    this.worldGroup.add(this.backdropGroup);
+    this.worldGroup.add(this.backdropTreesGroup);
+    this.worldGroup.add(this.activeHoleGroup);
+    this.worldGroup.add(this.activeTreesGroup);
+    this.worldGroup.add(this.cloudsGroup);
+  }
+
+  public getCollidableTrees(): TreeCollider[] {
+    return this.collidableTrees;
+  }
+
+  private rebuildCollidableTrees(): void {
+    const out: TreeCollider[] = [];
+    for (const t of this.lastActiveTrees) {
+      out.push({ x: t.x, z: t.z, baseY: t.y, height: t.height, kind: t.kind });
+    }
+    for (const t of this.lastBackdropTrees) {
+      out.push({ x: t.x, z: t.z, baseY: t.y, height: t.height, kind: t.kind });
+    }
+    this.collidableTrees = out;
+  }
+
+  private ensurePackTreesLoaded(): void {
+    if (arePackTreesLoaded(this.theme, this.quality)) return;
+    const expectedThemeId = this.theme.id;
+    const expectedQuality = this.quality;
+    const token = ++this.treeLoadToken;
+    void preloadPackTreeAssets(this.theme, this.quality).then(() => {
+      if (token !== this.treeLoadToken || this.theme.id !== expectedThemeId || this.quality !== expectedQuality) {
+        return;
+      }
+      if (this.lastBackdropTrees.length > 0 && this.quality !== 'tv') {
+        disposeGroupResources(this.backdropTreesGroup);
+        this.backdropTreesGroup.add(
+          buildThemedTreesGroup(this.lastBackdropTrees, this.theme, { quality: this.quality, isBackdrop: true })
+        );
+      }
+      if (this.lastActiveTrees.length > 0) {
+        disposeGroupResources(this.activeTreesGroup);
+        this.activeTreesGroup.add(
+          buildThemedTreesGroup(this.lastActiveTrees, this.theme, { quality: this.quality, isBackdrop: false })
+        );
+      }
+      this.onAssetsReady?.();
+    });
+  }
+
+  public setOnAssetsReady(cb: () => void): void {
+    this.onAssetsReady = cb;
+  }
+
+  private makeCourseMat(params: {
+    color: string;
+    roughness?: number;
+    metalness?: number;
+    emissive?: string;
+    emissiveIntensity?: number;
+    side?: THREE.Side;
+  }): THREE.Material {
+    if (this.quality === 'tv') {
+      return new THREE.MeshLambertMaterial({
+        color: params.color,
+        emissive: params.emissive ?? 0x000000,
+        emissiveIntensity: params.emissiveIntensity ?? 1,
+        side: params.side ?? THREE.FrontSide
+      });
+    }
+    return new THREE.MeshStandardMaterial({
+      color: params.color,
+      roughness: params.roughness ?? 0.72,
+      metalness: params.metalness ?? 0.02,
+      emissive: params.emissive ?? 0x000000,
+      emissiveIntensity: params.emissiveIntensity ?? 1,
+      side: params.side ?? THREE.FrontSide
+    });
+  }
+
+  public getTheme(): StylePackDefinition {
+    return this.theme;
+  }
+
+  public setSunDirection(dir: THREE.Vector3): void {
+    this.sunDirection.copy(dir).normalize();
+  }
+
+  public setTeeCategory(tee: TeeBoxCategory): void {
+    if (this.teeCategory === tee) return;
+    this.teeCategory = tee;
+    if (this.activeHole) {
+      this.buildActiveHoleWorld(this.activeHole);
+    }
+  }
+
+  public setTheme(theme: StylePackDefinition): void {
+    this.theme = theme;
+    this.rebuild(this.quality);
+    if (this.activeHole) {
+      this.buildActiveHoleWorld(this.activeHole);
+    }
+  }
+
+  public rebuild(quality: GameQuality = this.quality): void {
+    this.buildUnifiedCourseWorld(quality);
+  }
+
+  public buildUnifiedCourseWorld(quality: GameQuality): void {
+    this.roughCache?.texture.dispose();
+    this.roughCache = undefined;
+    this.quality = quality;
+    this.buildBackdrop();
+  }
+
+  public setActiveHole(hole: HoleDefinition): void {
+    this.activeHole = hole;
+    this.buildActiveHoleWorld(hole);
+  }
+
+  public setGreenGridVisible(visible: boolean): void {
+    this.greenGridVisible = visible;
+    if (visible && !this.greenGridMesh && this.activeHole) this.buildGreenSlopeGrid(this.activeHole);
+    if (this.greenGridMesh) this.greenGridMesh.visible = visible;
+  }
+
+  public sampleRenderedHeight(x: number, z: number): number {
+    const grid = this.terrainGrid;
+    if (!grid) return sampleMacroTerrainHeight(x, z);
+    const { xs, zs, ys, cols } = grid;
+    const ix = findGridSpanIndex(xs, x);
+    const iz = findGridSpanIndex(zs, z);
+    const u = Math.max(0, Math.min(1, (x - xs[ix]) / Math.max(1e-6, xs[ix + 1] - xs[ix])));
+    const v = Math.max(0, Math.min(1, (z - zs[iz]) / Math.max(1e-6, zs[iz + 1] - zs[iz])));
+
+    const h00 = ys[iz * cols + ix];
+    const h10 = ys[iz * cols + ix + 1];
+    const h01 = ys[(iz + 1) * cols + ix];
+    const h11 = ys[(iz + 1) * cols + ix + 1];
+
+    if (u + v <= 1) {
+      return h00 + u * (h10 - h00) + v * (h01 - h00);
+    }
+    return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+  }
+
+  public sampleRenderedNormal(x: number, z: number): THREE.Vector3 {
+    const eps = 0.15;
+    const hL = this.sampleRenderedHeight(x - eps, z);
+    const hR = this.sampleRenderedHeight(x + eps, z);
+    const hD = this.sampleRenderedHeight(x, z - eps);
+    const hU = this.sampleRenderedHeight(x, z + eps);
+    const dx = (hR - hL) / (2 * eps);
+    const dz = (hU - hD) / (2 * eps);
+    return new THREE.Vector3(-dx, 1, -dz).normalize();
+  }
+
+  public update(
+    timeSec: number,
+    windVec: { x: number; z: number },
+    _windSpeedMps = 4,
+    _cameraPos?: THREE.Vector3
+  ): void {
+    for (const u of this.sparkleWaterUniforms) {
+      u.uTime.value = timeSec;
+    }
+
+    if (this.flagClothMesh) {
+      this.flagClothMesh.rotation.y = -Math.atan2(windVec.z, windVec.x);
+      if (this.quality === 'tv' && Math.abs(timeSec - this.lastFlagUpdateSec) < 0.1) {
+        return;
+      }
+      this.lastFlagUpdateSec = timeSec;
+      const pos = this.flagClothMesh.geometry.attributes.position as THREE.BufferAttribute;
+      const windMag = Math.hypot(windVec.x, windVec.z);
+      const flutter = 0.04 + windMag * 0.014;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const factor = Math.max(0, x / 1.15);
+        pos.setZ(
+          i,
+          Math.sin(timeSec * (4.2 + windMag * 0.4) - factor * 5.0 + y * 2.5) * flutter * factor
+        );
+      }
+      pos.needsUpdate = true;
+      if (this.quality !== 'tv') {
+        this.flagClothMesh.geometry.computeVertexNormals();
+      }
+    }
+  }
+
+  // -------------------- Backdrop (Rails, Floodlights, Driving Range, Clubhouse, Perimeter Trees, Clouds) --------------------
+
+  private buildBackdrop(): void {
+    disposeGroupResources(this.backdropGroup);
+    disposeGroupResources(this.cloudsGroup);
+
+    const p = this.theme.palette;
+    const isNordic = this.theme.id === 'nordic';
+    const course = getActiveCourse();
+    const env = course.environment;
+    const bounds: CourseBounds = getCourseWorldBounds();
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+    const midX = (bounds.minX + bounds.maxX) * 0.5;
+    const midZ = (bounds.minZ + bounds.maxZ) * 0.5;
+    const isCoastal = env?.backdrop === 'coastal-links';
+
+    if (isCoastal && env?.coastline) {
+      // Full-horizon animated Pacific / Carmel Bay Ocean Plane
+      const oceanUniforms = {
+        uTime: { value: 0 },
+        uDeepOcean: { value: new THREE.Color(isNordic ? '#56758c' : env.coastline.oceanColor ?? '#123e59') },
+        uShallowOcean: { value: new THREE.Color(isNordic ? '#82a3b8' : env.coastline.shallowColor ?? '#287a8c') },
+        uSkyHorizon: { value: new THREE.Color(this.theme.lighting.skyHorizon) }
+      };
+      this.sparkleWaterUniforms.push(oceanUniforms);
+      const oceanGeo = new THREE.PlaneGeometry(4800, 4800);
+      oceanGeo.rotateX(-Math.PI / 2);
+      const oceanMat = new THREE.ShaderMaterial({
+        uniforms: oceanUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uDeepOcean;
+          uniform vec3 uShallowOcean;
+          uniform vec3 uSkyHorizon;
+          varying vec3 vWorldPos;
+          void main() {
+            vec2 p = vWorldPos.xz;
+            float w1 = sin(p.x * 0.055 + p.y * 0.022 + uTime * 1.15);
+            float w2 = sin(-p.x * 0.031 + p.y * 0.072 - uTime * 0.95);
+            float w3 = sin(p.x * 0.095 + p.y * 0.088 + uTime * 1.45);
+            float swell = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
+            float crest = smoothstep(0.74, 0.98, swell);
+            float distFade = smoothstep(420.0, 2100.0, length(p));
+            vec3 waterCol = mix(uShallowOcean, uDeepOcean, 0.28 + 0.58 * smoothstep(220.0, 1050.0, length(p)));
+            waterCol += vec3(0.32, 0.42, 0.48) * (swell * 0.14 + crest * 0.20);
+            waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
+            gl_FragColor = vec4(waterCol, 1.0);
+          }
+        `
+      });
+      const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+      oceanMesh.position.set(midX, env.coastline.seaLevelY, midZ);
+      this.backdropGroup.add(oceanMesh);
+    } else {
+      // Seamless outer horizon slabs bordering the terrain mesh rectangle
+      const outerMat = this.makeCourseMat({
+        color: p.roughAccent,
+        roughness: this.theme.terrainRoughnessBase + 0.08,
+        metalness: 0.0
+      });
+      const addOuterSlab = (cx: number, cz: number, w: number, d: number) => {
+        const geo = new THREE.PlaneGeometry(w, d);
+        geo.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, outerMat);
+        mesh.position.set(cx, env?.baseElevation ?? 0, cz);
+        mesh.receiveShadow = this.quality !== 'tv';
+        this.backdropGroup.add(mesh);
+      };
+      const tW = spanX + 280;
+      const tD = spanZ + 280;
+      addOuterSlab(midX - tW * 0.5 - 600, midZ, 1200, 3200);
+      addOuterSlab(midX + tW * 0.5 + 600, midZ, 1200, 3200);
+      addOuterSlab(midX, midZ - tD * 0.5 - 600, tW, 1200);
+      addOuterSlab(midX, midZ + tD * 0.5 + 600, tW, 1200);
+    }
+
+    if (env?.raceTrack && !isNordic) this.addTrackFloodlights();
+
+    // Declarative course structures + perimeter treeline + horizon hills
+    this.buildLandmarks(midX, midZ);
+
+    // Stylized puffy clouds (Sunlit Resort)
+    if (this.theme.lighting.clouds) {
+      this.cloudsGroup.add(buildSkyCloudsGroup(this.theme, midX, midZ));
+    }
+  }
+
+  private addTrackRails(
+    centerX: number,
+    straightHalfLen: number,
+    radius: number,
+    railHeight: number,
+    segments: number,
+    centerZ = 0
+  ): void {
+    const sample = (t: number) => {
+      const { x, z } = getOvalPoint(t, centerX, straightHalfLen, radius, centerZ);
+      return new THREE.Vector3(x, this.sampleRenderedHeight(x, z), z);
+    };
+    const pts = [sample(0)];
+    // Extra supports only where a long straight span would cut through a bank.
+    const span = (start: number, end: number, b: THREE.Vector3, depth: number) => {
+      const a = pts[pts.length - 1];
+      const mid = (start + end) / 2;
+      const m = sample(mid);
+      if (depth < 3 && Math.abs(m.y - (a.y + b.y) / 2) > railHeight * 0.18) {
+        span(start, mid, m, depth + 1);
+        span(mid, end, b, depth + 1);
+      } else {
+        pts.push(b);
+      }
+    };
+    for (let i = 1; i <= segments; i++) {
+      span((i - 1) / segments, i / segments, i === segments ? pts[0] : sample(i / segments), 0);
+    }
+
+    const railMat = this.makeCourseMat({
+      color: this.theme.palette.rail,
+      roughness: 0.72,
+      metalness: 0.02
+    });
+
+    const postCount = pts.length - 1;
+    const postGeo = new THREE.BoxGeometry(0.16, railHeight + 0.16, 0.16);
+    const posts = new THREE.InstancedMesh(postGeo, railMat, postCount);
+    posts.castShadow = this.theme.id !== 'nordic';
+    posts.receiveShadow = this.quality !== 'tv';
+
+    const barGeo = new THREE.BoxGeometry(0.14, 0.14, 1.0);
+    const bars = new THREE.InstancedMesh(barGeo, railMat, postCount);
+    bars.castShadow = this.theme.id !== 'nordic';
+
+    const dummy = new THREE.Object3D();
+    const forward = new THREE.Vector3(0, 0, 1);
+    const delta = new THREE.Vector3();
+    for (let i = 0; i < postCount; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      dummy.position.copy(a);
+      dummy.position.y += railHeight / 2 - 0.08;
+      dummy.quaternion.identity();
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      posts.setMatrixAt(i, dummy.matrix);
+
+      delta.subVectors(b, a);
+      dummy.position.copy(a).lerp(b, 0.5);
+      dummy.position.y += railHeight - 0.09;
+      dummy.scale.z = delta.length() + 0.04;
+      dummy.quaternion.setFromUnitVectors(forward, delta.normalize());
+      dummy.updateMatrix();
+      bars.setMatrixAt(i, dummy.matrix);
+    }
+    posts.instanceMatrix.needsUpdate = true;
+    bars.instanceMatrix.needsUpdate = true;
+    this.activeHoleGroup.add(posts, bars);
+  }
+
+  /** Racecourse floodlight masts around Dortmund Galopprennbahn track perimeter. */
+  private addTrackFloodlights(): void {
+    const mastMat = this.makeCourseMat({ color: '#c4ccd2', roughness: 0.55, metalness: 0.35 });
+    const headMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mastCount = 16;
+    const poleGeo = new THREE.CylinderGeometry(0.115, 0.18, 13.5, 8);
+    const lights = new PaintedParts();
+    lights.box('#343d43', 0, 0, 0, 2.85, 0.96, 0.52);
+    for (const x of [-0.92, 0, 0.92]) {
+      lights.box(this.theme.id === 'golden-hour' ? '#ffe2ad' : '#f7fbff', x, 0, 0.3, 0.74, 0.72, 0.16);
+    }
+    const armGeo = lights.geometry();
+
+    const dummy = new THREE.Object3D();
+    const placed: Array<{ x: number; z: number; y: number; yaw: number }> = [];
+    for (let i = 0; i < mastCount; i++) {
+      const t = i / mastCount;
+      const pt = getOvalPoint(
+        t,
+        RACE_TRACK.centerX,
+        RACE_TRACK.straightHalfLen,
+        RACE_TRACK.radius + RACE_TRACK.halfWidth + 3.2,
+        RACE_TRACK.centerZ
+      );
+      // Skip masts on East curve directly between infield and Holes 3-5 East crescent
+      if (pt.x > RACE_TRACK.centerX + RACE_TRACK.straightHalfLen + 20) continue;
+      placed.push({
+        x: pt.x,
+        z: pt.z,
+        y: sampleMacroTerrainHeight(pt.x, pt.z),
+        yaw: Math.atan2(-pt.nx, -pt.nz)
+      });
+    }
+    const actualPoles = new THREE.InstancedMesh(poleGeo, mastMat, placed.length);
+    const actualArms = new THREE.InstancedMesh(armGeo, headMat, placed.length);
+    placed.forEach((m, i) => {
+      dummy.position.set(m.x, m.y + 6.75, m.z);
+      dummy.rotation.set(0, m.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      actualPoles.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(m.x, m.y + 13.6, m.z);
+      dummy.rotation.set(0.32, m.yaw, 0, 'YXZ');
+      dummy.updateMatrix();
+      actualArms.setMatrixAt(i, dummy.matrix);
+    });
+    actualPoles.instanceMatrix.needsUpdate = true;
+    actualArms.instanceMatrix.needsUpdate = true;
+    this.backdropGroup.add(actualPoles, actualArms);
+
+  }
+
+  private buildLandmarks(midX = 95, midZ = 0): void {
+    const p = this.theme.palette;
+    const isNordic = this.theme.id === 'nordic';
+    const course = getActiveCourse();
+    const env = course.environment;
+    const isCoastal = env?.backdrop === 'coastal-links';
+
+    const castLandmarkShadow = true;
+    const receiveLandmarkShadow = this.quality !== 'tv';
+    const wallMat = this.makeCourseMat({
+      color: p.clubhouseWall,
+      roughness: isNordic ? 0.92 : 0.78
+    });
+    const roofMat = this.makeCourseMat({
+      color: p.clubhouseRoof,
+      roughness: isNordic ? 0.88 : 0.72
+    });
+    const glassMat = this.makeCourseMat({
+      color: isNordic ? '#9ab0bf' : this.theme.id === 'golden-hour' ? '#ecc072' : '#65a8db',
+      emissive: this.theme.id === 'golden-hour' ? '#d48d38' : '#000000',
+      emissiveIntensity: this.theme.id === 'golden-hour' ? 0.42 : 0.0,
+      roughness: 0.25,
+      metalness: 0.15
+    });
+    const tv = this.quality === 'tv';
+    const frame = '#36494a';
+    const pane = this.theme.id === 'golden-hour' ? '#ab9672' : '#66858d';
+    const practiceSpots: Array<[number, number]> = [];
+
+    const buildStructure = (st: StructureEntity) => {
+      if (st.kind === 'practice_flag') {
+        practiceSpots.push([st.x, st.z]);
+        return;
+      }
+      if (st.kind === 'grandstand') {
+        const stand = dortmundGrandstand(this.quality === 'tv', this.theme.id === 'golden-hour');
+        stand.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
+        stand.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(stand);
+      } else if (st.kind === 'abschlaghaus_arc') {
+        const arcR = st.radius ?? 64;
+        const bayCount = 7;
+        for (let i = 0; i < bayCount; i++) {
+          const a = -0.72 + (i / (bayCount - 1)) * 1.44;
+          const bx = st.x + Math.cos(a) * arcR;
+          const bz = st.z + Math.sin(a) * arcR;
+          const bay = new THREE.Group();
+          bay.position.set(bx, sampleMacroTerrainHeight(bx, bz), bz);
+          bay.rotation.y = -a;
+          const shelter = new PaintedParts();
+          shelter.box(p.clubhouseWall, -2.9, 1.8, 0, 0.36, 4.2, 12.8);
+          shelter.add(new THREE.BoxGeometry(8.8, 0.48, 13.4).rotateZ(-0.1), p.clubhouseRoof, 0.4, 4.1, 0);
+          for (const z of [-6, -2, 2, 6]) shelter.box(frame, 3.9, 1.74, z, 0.18, 4, 0.18);
+          for (const z of [-4, 0, 4]) {
+            shelter.box(pane, -2.68, 2.2, z, 0.16, 1.95, 3.65);
+            shelter.box('#436953', 1.8, 0.06, z, 3.3, 0.14, 2.5);
+          }
+          bay.add(shelter.mesh(tv));
+          this.backdropGroup.add(bay);
+        }
+      } else if (st.kind === 'clubhouse' || st.kind === 'lodge') {
+        const g = new THREE.Group();
+        g.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
+        g.rotation.y = st.yaw ?? 0;
+        const w = st.width ?? (st.kind === 'lodge' ? 46 : 16);
+        const d = st.depth ?? (st.kind === 'lodge' ? 22 : 38);
+        const h = st.height ?? 9.0;
+        const main = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        main.position.set(0, h * 0.5, 0);
+        main.castShadow = castLandmarkShadow;
+        main.receiveShadow = receiveLandmarkShadow;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2.5, 2.2, d + 2.5), roofMat);
+        roof.position.set(0, h + 1.0, 0);
+        roof.castShadow = castLandmarkShadow;
+        const pitch = new THREE.Mesh(new THREE.ConeGeometry(Math.min(w, d) * 0.72, 4.4, 4), roofMat);
+        pitch.rotation.y = Math.PI / 4;
+        pitch.scale.set(w >= d ? Math.max(1, w / Math.max(1, d)) * 0.9 : 0.95, 1.0, d > w ? (d / Math.max(1, w)) * 0.85 : 0.95);
+        pitch.position.set(0, h + 3.8, 0);
+        const glass = new THREE.Mesh(
+          new THREE.BoxGeometry(st.kind === 'lodge' ? w * 0.72 : 0.9, 3.4, st.kind === 'lodge' ? 0.9 : d * 0.72),
+          glassMat
+        );
+        glass.position.set(st.kind === 'lodge' ? 0 : w * 0.5 + 0.1, h * 0.52, st.kind === 'lodge' ? d * 0.5 + 0.1 : 0);
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(st.kind === 'lodge' ? w * 0.78 : 7.5, 0.8, st.kind === 'lodge' ? 8 : d * 0.74),
+          wallMat
+        );
+        deck.position.set(st.kind === 'lodge' ? 0 : w * 0.5 + 2.8, 0.4, st.kind === 'lodge' ? d * 0.5 + 3.2 : 0);
+        deck.receiveShadow = receiveLandmarkShadow;
+        const trim = new PaintedParts();
+        const lodge = st.kind === 'lodge';
+        const span = (lodge ? w : d) * 0.72;
+        for (let i = 0; i <= 8; i++) {
+          const offset = (i / 8 - 0.5) * span;
+          trim.box(frame, lodge ? offset : w / 2 + 0.56, h * 0.52, lodge ? d / 2 + 0.56 : offset, 0.22, 3.65, 0.22);
+        }
+        trim.box(p.clubhouseRoof, lodge ? 0 : w / 2 + 1, h * 0.52 + 1.9, lodge ? d / 2 + 1 : 0,
+          lodge ? span + 1 : 2.2, 0.3, lodge ? 2.2 : span + 1);
+        g.add(main, roof, pitch, glass, deck, trim.mesh(tv));
+        this.backdropGroup.add(g);
+      } else if (st.kind === 'pavilion') {
+        const g = new THREE.Group();
+        g.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
+        g.rotation.y = st.yaw ?? 0;
+        const pavilion = new PaintedParts();
+        pavilion.box(p.clubhouseWall, 0, 3.1, 0, 34, 7.8, 10.5);
+        pavilion.box(p.clubhouseRoof, 0, 7.35, 0, 36.5, 0.85, 13.2);
+        for (const side of [-1, 1]) {
+          for (let i = -3; i <= 3; i++) {
+            pavilion.box(pane, i * 4.65, 3.9, side * 5.3, 4.25, 4.3, 0.2);
+            pavilion.box(frame, i * 4.65, 3.9, side * 5.44, 0.13, 4.3, 0.16);
+          }
+        }
+        g.add(pavilion.mesh(tv));
+        this.backdropGroup.add(g);
+      } else if (st.kind === 'greenkeeper') {
+        const shed = new PaintedParts();
+        shed.box(p.clubhouseWall, 0, 1.9, 0, 10, 5, 22);
+        shed.box(p.clubhouseRoof, 0, 4.72, 0, 11.4, 0.72, 23.6);
+        for (const z of [-7, 0, 7]) {
+          shed.box('#475d55', 5.04, 1.72, z, 0.22, 3.55, 5.9);
+          shed.box(pane, 5.19, 2.82, z, 0.14, 0.62, 5.3);
+        }
+        const building = shed.mesh(tv);
+        building.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
+        building.rotation.y = st.yaw ?? 0.28;
+        this.backdropGroup.add(building);
+      } else if (st.kind === 'tunnel') {
+        const tunnel = new PaintedParts();
+        tunnel.box('#222a2b', 0, 0.82, 0, 4.6, 2.2, 0.6);
+        for (const x of [-2.46, 2.46]) tunnel.box('#918f85', x, 0.8, 0, 0.58, 2.4, 1.45);
+        tunnel.box('#b2afa1', 0, 2, 0, 5.9, 0.44, 1.6);
+        const portal = tunnel.mesh(tv);
+        portal.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
+        portal.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(portal);
+      } else if (st.kind === 'seawall' && st.points && st.points.length >= 2) {
+        const wallStone = this.makeCourseMat({ color: '#7a776d', roughness: 0.9 });
+        const seaY = env?.coastline?.seaLevelY ?? 0;
+        for (let i = 0; i < st.points.length - 1; i++) {
+          const a = st.points[i];
+          const b = st.points[i + 1];
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          if (len < 0.5) continue;
+          const mx = (a.x + b.x) * 0.5;
+          const mz = (a.z + b.z) * 0.5;
+          const topY = Math.max(seaY + 2.2, sampleMacroTerrainHeight(mx, mz) + 0.55);
+          const wallH = Math.max(2.6, topY - seaY + 1.0);
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(1.3, wallH, len + 0.4), wallStone);
+          seg.position.set(mx, seaY + wallH * 0.5 - 0.6, mz);
+          seg.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+          seg.castShadow = castLandmarkShadow;
+          seg.receiveShadow = receiveLandmarkShadow;
+          this.backdropGroup.add(seg);
+        }
+      }
+    };
+
+    for (const st of course.structures ?? []) {
+      buildStructure(st);
+    }
+
+    if (practiceSpots.length > 0) {
+      const pPoleGeo = new THREE.CylinderGeometry(0.018, 0.02, 2.2, 6);
+      const pPoleMat = this.makeCourseMat({ color: '#eceee9', roughness: 0.5 });
+      const pPoles = new THREE.InstancedMesh(pPoleGeo, pPoleMat, practiceSpots.length);
+      const pFlagGeo = new THREE.PlaneGeometry(0.68, 0.4);
+      pFlagGeo.translate(0.34, 0, 0);
+      const pFlagMat = this.makeCourseMat({
+        color: p.flag,
+        side: THREE.DoubleSide,
+        roughness: 0.72
+      });
+      const pFlags = new THREE.InstancedMesh(pFlagGeo, pFlagMat, practiceSpots.length);
+      const pDummy = new THREE.Object3D();
+      practiceSpots.forEach(([fx, fz], idx) => {
+        const fy = sampleMacroTerrainHeight(fx, fz);
+        pDummy.position.set(fx, fy + 1.1, fz);
+        pDummy.rotation.set(0, 0, 0);
+        pDummy.updateMatrix();
+        pPoles.setMatrixAt(idx, pDummy.matrix);
+
+        pDummy.position.set(fx, fy + 1.98, fz);
+        pDummy.rotation.set(0, idx * 0.5, 0);
+        pDummy.updateMatrix();
+        pFlags.setMatrixAt(idx, pDummy.matrix);
+      });
+      pPoles.instanceMatrix.needsUpdate = true;
+      pFlags.instanceMatrix.needsUpdate = true;
+      this.backdropGroup.add(pPoles, pFlags);
+    }
+
+    if (!isCoastal) {
+      // Soft rolling distant countryside hills skirt around the horizon for parkland courses
+      const hillSegs = 96;
+      const hillInnerR = 560;
+      const hillOuterR = 860;
+      const hillPos: number[] = [];
+      const hillIdx: number[] = [];
+      for (let i = 0; i <= hillSegs; i++) {
+        const a = (i / hillSegs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const wave =
+          11.5 +
+          6.5 * Math.sin(a * 3.0 + 0.8) +
+          4.2 * Math.cos(a * 5.0 - 1.2) +
+          2.5 * Math.sin(a * 9.0);
+        const h = isNordic ? wave * 0.55 : wave;
+        hillPos.push(midX + ca * hillInnerR, -1.5, midZ + sa * hillInnerR * 0.72);
+        hillPos.push(midX + ca * hillOuterR, h, midZ + sa * hillOuterR * 0.72);
+        if (i < hillSegs) {
+          const b = i * 2;
+          hillIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+      }
+      const hillGeo = new THREE.BufferGeometry();
+      hillGeo.setAttribute('position', new THREE.Float32BufferAttribute(hillPos, 3));
+      hillGeo.setIndex(hillIdx);
+      hillGeo.computeVertexNormals();
+      const hillMat = new THREE.MeshLambertMaterial({
+        color: isNordic ? '#9cb0a5' : p.roughAccent,
+        fog: true
+      });
+      const hillMesh = new THREE.Mesh(hillGeo, hillMat);
+      this.backdropGroup.add(hillMesh);
+    }
+
+    // Perimeter treeline (configured per course via environment.perimeterTrees)
+    const bgTrees: TreeInstanceInput[] = [];
+    const ptSpec = env?.perimeterTrees;
+    if (ptSpec) {
+      const rnd = mulberry32(8421);
+      const total = isNordic ? Math.round(ptSpec.count * 0.55) : this.quality === 'tv' ? Math.round(ptSpec.count * 0.7) : ptSpec.count;
+      const holes = getActiveHoles();
+      const isClearOfHoles = (px: number, pz: number) => {
+        if (env?.raceTrack) {
+          const rt = env.raceTrack;
+          const tNorm = ovalNormalizedRadius(px, pz, rt.centerX, rt.straightHalfLen, rt.radius, rt.centerZ);
+          if (Math.abs(tNorm - 1) * rt.radius < rt.halfWidth + 5) return false;
+        }
+        for (const h of holes) {
+          if (Math.hypot(px - h.teeMen.x, pz - h.teeMen.z) < 24) return false;
+          if (Math.hypot(px - h.teeWomen.x, pz - h.teeWomen.z) < 20) return false;
+          if (Math.hypot(px - h.green.x, pz - h.green.z) < Math.max(h.green.rx, h.green.rz) + 16) return false;
+          for (const b of h.bunkers) {
+            if (Math.hypot(px - b.x, pz - b.z) < Math.max(b.rx, b.rz) + 8) return false;
+          }
+          for (const fp of h.fairwayPath) {
+            if (Math.hypot(px - fp.x, pz - fp.z) < fp.halfWidth + 14) return false;
+          }
+          if (h.fairwayContours) {
+            for (const poly of h.fairwayContours) {
+              for (const vp of poly) {
+                if (Math.hypot(px - vp.x, pz - vp.z) < 15) return false;
+              }
+            }
+          }
+        }
+        return true;
+      };
+      for (let i = 0; i < total; i++) {
+        const t = (i / total + (rnd() - 0.5) * 0.008 + 1) % 1;
+        const rad = ptSpec.radiusMin + rnd() * (ptSpec.radiusMax - ptSpec.radiusMin);
+        const pt = getOvalPoint(t, ptSpec.centerX, ptSpec.straightHalfLen, rad, ptSpec.centerZ);
+        if (!isClearOfHoles(pt.x, pt.z)) continue;
+        const kindPick = rnd();
+        const baseH = isNordic ? 14 : 18;
+        bgTrees.push({
+          x: pt.x,
+          z: pt.z,
+          y: sampleMacroTerrainHeight(pt.x, pt.z),
+          height: baseH + rnd() * 13,
+          seed: i * 19.3 + 1.1,
+          kind: kindPick < 0.44 ? 'pine' : kindPick < 0.78 ? 'broadleaf' : 'poplar'
+        });
+      }
+      if (env?.backdrop === 'racecourse-park') {
+        for (let i = 0; i < (isNordic ? 18 : 34); i++) {
+          const ex = 495 + rnd() * 72;
+          const ez = -148 + rnd() * 296;
+          if (!isClearOfHoles(ex, ez)) continue;
+          const kindPick = rnd();
+          bgTrees.push({
+            x: ex,
+            z: ez,
+            y: sampleMacroTerrainHeight(ex, ez),
+            height: (isNordic ? 14 : 18) + rnd() * 12,
+            seed: 500 + i * 13.7,
+            kind: kindPick < 0.48 ? 'pine' : 'broadleaf'
+          });
+        }
+      }
+    }
+    this.lastBackdropTrees = bgTrees;
+    this.rebuildCollidableTrees();
+    disposeGroupResources(this.backdropTreesGroup);
+    this.backdropTreesGroup.add(
+      buildThemedTreesGroup(bgTrees, this.theme, { quality: this.quality, isBackdrop: true })
+    );
+    this.ensurePackTreesLoaded();
+  }
+
+  // -------------------- Full 9-Hole Dortmund Splat Terrain + Active Features --------------------
+
+  /**
+   * Bakes an authentic full-park RGBA splat map (all 9 Dortmund holes + Driving Range + active tee pad)
+   * with `flipY = false` so Canvas Y matches +Z coordinates accurately across every hole.
+   */
+  private bakeFullCourseSplatMap(bounds: SplatBounds, excludeHoleNumber?: number): THREE.DataTexture {
+    const width = this.quality === 'tv' ? 1024 : 2048;
+    const height = this.quality === 'tv' ? 512 : 1024;
+    const chCanvas = document.createElement('canvas');
+    chCanvas.width = width;
+    chCanvas.height = height;
+    const cctx = chCanvas.getContext('2d');
+    if (!cctx) return new THREE.DataTexture(new Uint8Array(width * height * 4), width, height, THREE.RGBAFormat);
+
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+    const pxPerMeterX = width / spanX;
+    const pxPerMeterZ = height / spanZ;
+    const pxPerMeter = (pxPerMeterX + pxPerMeterZ) * 0.5;
+    const toPxX = (wx: number) => (wx - bounds.minX) * pxPerMeterX;
+    const toPxY = (wz: number) => (wz - bounds.minZ) * pxPerMeterZ;
+
+    const readChannelAlpha = (): Uint8ClampedArray => {
+      const data = cctx.getImageData(0, 0, width, height).data;
+      const out = new Uint8ClampedArray(width * height);
+      for (let i = 0, j = 3; i < out.length; i++, j += 4) {
+        out[i] = data[j];
+      }
+      return out;
+    };
+
+    const fillZone = (
+      x: number,
+      z: number,
+      rx: number,
+      rz: number,
+      rot: number,
+      contour?: Vec2[],
+      scale = 1
+    ) => {
+      cctx.beginPath();
+      if (contour && contour.length >= 3) {
+        const sampled = sampleOrganicContour(contour, 4);
+        sampled.forEach((pt, idx) => {
+          const sx = x + (pt.x - x) * scale;
+          const sz = z + (pt.z - z) * scale;
+          if (idx === 0) cctx.moveTo(toPxX(sx), toPxY(sz));
+          else cctx.lineTo(toPxX(sx), toPxY(sz));
+        });
+        cctx.closePath();
+      } else {
+        cctx.ellipse(
+          toPxX(x),
+          toPxY(z),
+          rx * scale * pxPerMeterX,
+          rz * scale * pxPerMeterZ,
+          rot,
+          0,
+          Math.PI * 2
+        );
+      }
+      cctx.fill();
+    };
+
+    // --- Channel R: Neighboring Fairways + Driving Range turf (active hole rendered via crisp DataTexture SDF) ---
+    cctx.clearRect(0, 0, width, height);
+    cctx.save();
+    cctx.filter = `blur(${Math.max(1.8, 1.3 * pxPerMeter).toFixed(1)}px)`;
+    cctx.fillStyle = '#ffffff';
+
+    const course = getActiveCourse();
+    const holes = course.holes;
+    const sharedZones = course.sharedZones ?? [];
+
+    const fillPolygon = (contour: Vec2[]) => {
+      if (contour.length < 3) return;
+      const sampled = sampleOrganicContour(contour, 4);
+      cctx.beginPath();
+      sampled.forEach((pt, idx) => {
+        if (idx === 0) cctx.moveTo(toPxX(pt.x), toPxY(pt.z));
+        else cctx.lineTo(toPxX(pt.x), toPxY(pt.z));
+      });
+      cctx.closePath();
+      cctx.fill();
+    };
+
+    for (const h of holes) {
+      if (h.number === excludeHoleNumber) continue;
+      if (h.fairwayContours && h.fairwayContours.length > 0) {
+        for (const poly of h.fairwayContours) {
+          fillPolygon(poly);
+        }
+        continue;
+      }
+      const pts = h.fairwayPath;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = -dz / len;
+        const nz = dx / len;
+        cctx.beginPath();
+        cctx.moveTo(toPxX(a.x + nx * a.halfWidth), toPxY(a.z + nz * a.halfWidth));
+        cctx.lineTo(toPxX(b.x + nx * b.halfWidth), toPxY(b.z + nz * b.halfWidth));
+        cctx.lineTo(toPxX(b.x - nx * b.halfWidth), toPxY(b.z - nz * b.halfWidth));
+        cctx.lineTo(toPxX(a.x - nx * a.halfWidth), toPxY(a.z - nz * a.halfWidth));
+        cctx.closePath();
+        cctx.fill();
+
+        for (const end of [a, b]) {
+          cctx.beginPath();
+          cctx.arc(toPxX(end.x), toPxY(end.z), end.halfWidth * pxPerMeter, 0, Math.PI * 2);
+          cctx.fill();
+        }
+      }
+    }
+
+    // Course-level shared fairway & driving range turf zones
+    for (const sz of sharedZones) {
+      if (sz.surface === 'driving_range') {
+        cctx.fillStyle = 'rgba(255,255,255,0.68)';
+        fillPolygon(sz.contour);
+      } else if (sz.surface === 'fairway') {
+        cctx.fillStyle = '#ffffff';
+        fillPolygon(sz.contour);
+      }
+    }
+
+    cctx.restore();
+    const rChan = readChannelAlpha();
+
+    // --- Channel G: Neighboring Greens (255) & Fringes (145) + Shared Practice Greens ---
+    cctx.clearRect(0, 0, width, height);
+    cctx.save();
+    cctx.filter = `blur(${Math.max(1.2, 0.5 * pxPerMeter).toFixed(1)}px)`;
+
+    for (const h of holes) {
+      if (h.number === excludeHoleNumber) continue;
+      const g = h.green;
+      cctx.fillStyle = 'rgba(255,255,255,0.56)';
+      fillZone(g.x, g.z, g.rx, g.rz, g.rotation ?? 0, g.contour, 1.18);
+      cctx.fillStyle = 'rgba(255,255,255,1.0)';
+      fillZone(g.x, g.z, g.rx, g.rz, g.rotation ?? 0, g.contour, 1.0);
+    }
+
+    cctx.fillStyle = 'rgba(255,255,255,0.88)';
+    for (const sz of sharedZones) {
+      if (sz.surface === 'green') fillPolygon(sz.contour);
+    }
+
+    cctx.restore();
+    const gChan = readChannelAlpha();
+
+    // --- Channel B: Neighboring Holes' & Shared Sculpted Bunkers ---
+    cctx.clearRect(0, 0, width, height);
+    cctx.save();
+    cctx.filter = `blur(${Math.max(1.2, 0.45 * pxPerMeter).toFixed(1)}px)`;
+    cctx.fillStyle = '#ffffff';
+    for (const h of holes) {
+      if (h.number === excludeHoleNumber) continue;
+      for (const b of h.bunkers) {
+        fillZone(b.x, b.z, b.rx, b.rz, b.rotation ?? 0, b.contour, 1.0);
+      }
+    }
+    for (const sz of sharedZones) {
+      if (sz.surface === 'bunker') fillPolygon(sz.contour);
+    }
+    cctx.restore();
+    const bChan = readChannelAlpha();
+
+    // --- Channel A: Neighboring Holes' & Shared Water Basins ---
+    cctx.clearRect(0, 0, width, height);
+    cctx.save();
+    cctx.filter = `blur(${Math.max(1.2, 0.65 * pxPerMeter).toFixed(1)}px)`;
+    cctx.fillStyle = '#ffffff';
+    for (const h of holes) {
+      if (h.number === excludeHoleNumber) continue;
+      for (const w of h.water) {
+        fillZone(w.x, w.z, w.rx, w.rz, w.rotation ?? 0, w.contour, 1.02);
+      }
+    }
+    for (const sz of sharedZones) {
+      if (sz.surface === 'water') fillPolygon(sz.contour);
+    }
+    cctx.restore();
+    const aChan = readChannelAlpha();
+
+    const outData = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      outData[i * 4] = rChan[i];
+      outData[i * 4 + 1] = gChan[i];
+      outData[i * 4 + 2] = bChan[i];
+      outData[i * 4 + 3] = Math.max(1, aChan[i]);
+    }
+
+    // Use DataTexture instead of Canvas2D putImageData so low A values never premultiply-crush RGB precision!
+    const tex = new THREE.DataTexture(outData, width, height, THREE.RGBAFormat);
+    tex.flipY = false; // Row 0 = minZ (-Z -> +Z)
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.premultiplyAlpha = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.userData.ownTexture = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private bakeDeepRoughMap(bounds: SplatBounds): THREE.DataTexture {
+    const width = this.quality === 'tv' ? 512 : 1024;
+    const height = this.quality === 'tv' ? 256 : 512;
+    const zones = (getActiveCourse().sharedZones ?? []).filter(
+      (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
+    );
+    if (zones.length === 0) {
+      const empty = new Uint8Array(4);
+      const tex = new THREE.DataTexture(empty, 1, 1, THREE.RGBAFormat);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.userData.ownTexture = true;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+    const pxPerMeterX = width / spanX;
+    const pxPerMeterZ = height / spanZ;
+    const pxPerMeter = (pxPerMeterX + pxPerMeterZ) * 0.5;
+    const toPxX = (wx: number) => (wx - bounds.minX) * pxPerMeterX;
+    const toPxY = (wz: number) => (wz - bounds.minZ) * pxPerMeterZ;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.filter = `blur(${Math.max(1.5, 1.4 * pxPerMeter).toFixed(1)}px)`;
+    ctx.fillStyle = '#ffffff';
+    for (const sz of zones) {
+      const sampled = sampleOrganicContour(sz.contour, 4);
+      ctx.beginPath();
+      sampled.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(toPxX(pt.x), toPxY(pt.z));
+        else ctx.lineTo(toPxX(pt.x), toPxY(pt.z));
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const img = ctx.getImageData(0, 0, width, height).data;
+    const out = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const a = img[i * 4 + 3];
+      out[i * 4] = a;
+      out[i * 4 + 1] = a;
+      out[i * 4 + 2] = a;
+      out[i * 4 + 3] = 255;
+    }
+    const tex = new THREE.DataTexture(out, width, height, THREE.RGBAFormat);
+    tex.flipY = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.premultiplyAlpha = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.userData.ownTexture = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private computeActiveBounds(hole: HoleDefinition): SplatBounds {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    const grow = (x: number, z: number, p = 0) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(p)) return;
+      minX = Math.min(minX, x - p);
+      maxX = Math.max(maxX, x + p);
+      minZ = Math.min(minZ, z - p);
+      maxZ = Math.max(maxZ, z + p);
+    };
+    const tee = getTeePosition(hole, this.teeCategory);
+    grow(tee.x, tee.z, 22);
+    for (const pt of hole.fairwayPath) grow(pt.x, pt.z, pt.halfWidth + 24);
+    if (hole.fairwayContours) {
+      for (const poly of hole.fairwayContours) {
+        for (const pt of poly) grow(pt.x, pt.z, 22);
+      }
+    }
+    grow(hole.green.x, hole.green.z, Math.max(hole.green.rx, hole.green.rz) + 28);
+    if (hole.green.contour) {
+      for (const pt of hole.green.contour) grow(pt.x, pt.z, 28);
+    }
+    for (const b of hole.bunkers) {
+      grow(b.x, b.z, Math.max(b.rx, b.rz) + 20);
+      if (b.contour) {
+        for (const pt of b.contour) grow(pt.x, pt.z, 20);
+      }
+    }
+    for (const w of hole.water) {
+      grow(w.x, w.z, Math.max(w.rx, w.rz) + 22);
+      if (w.contour) {
+        for (const pt of w.contour) grow(pt.x, pt.z, 22);
+      }
+    }
+
+    const pad = 26;
+    return {
+      minX: minX - pad,
+      maxX: maxX + pad,
+      minZ: minZ - pad,
+      maxZ: maxZ + pad
+    };
+  }
+
+  /**
+   * Computes a pixel-free exact continuous analytic 2D Signed Distance Field around the active hole:
+   * - R: Smooth Organic Fairway SDF (6 m range)
+   * - G: Smooth Organic Green SDF (5 m range; fringe automatically spans -1.8..0 m)
+   * - B: Sculpted Bunkers SDF (4 m range; also drives smooth concave shaded lip)
+   * - A: Water Basins SDF (4 m range, >= 1, including shared nearby ponds from any hole)
+   */
+  private bakeActiveHoleSdfMap(hole: HoleDefinition, bounds: SplatBounds): THREE.DataTexture {
+    const size = this.quality === 'tv' ? 192 : 320;
+    const d = new Uint8Array(size * size * 4);
+
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+
+    const fwPolys = buildHoleFairwayPolygons(hole);
+    const greenPoly = buildSdfPolygon(
+      hole.green.x,
+      hole.green.z,
+      hole.green.rx,
+      hole.green.rz,
+      hole.green.rotation ?? 0,
+      hole.green.contour
+    );
+    const bunkerPolys = hole.bunkers.map((b) =>
+      buildSdfPolygon(b.x, b.z, b.rx, b.rz, b.rotation ?? 0, b.contour)
+    );
+    const waterPolys: SdfPolygon[] = [];
+    const course = getActiveCourse();
+    for (const sz of course.sharedZones ?? []) {
+      if (sz.surface === 'water' && sz.contour.length >= 3) {
+        const zb = computeContourZoneStats(sz.contour);
+        if (
+          zb.cx + zb.rx + 24 >= bounds.minX &&
+          zb.cx - zb.rx - 24 <= bounds.maxX &&
+          zb.cz + zb.rz + 24 >= bounds.minZ &&
+          zb.cz - zb.rz - 24 <= bounds.maxZ
+        ) {
+          waterPolys.push(buildSdfPolygon(zb.cx, zb.cz, zb.rx, zb.rz, 0, sz.contour));
+        }
+      }
+    }
+    for (const h of course.holes) {
+      for (const w of h.water) {
+        if (
+          w.x + w.rx + 24 >= bounds.minX &&
+          w.x - w.rx - 24 <= bounds.maxX &&
+          w.z + w.rz + 24 >= bounds.minZ &&
+          w.z - w.rz - 24 <= bounds.maxZ
+        ) {
+          waterPolys.push(buildSdfPolygon(w.x, w.z, w.rx, w.rz, w.rotation ?? 0, w.contour));
+        }
+      }
+    }
+
+    const encSdf = (sdMeters: number, rangeM: number, minByte = 0): number => {
+      const norm = 0.5 + sdMeters / rangeM;
+      const clamped = norm < 0 ? 0 : norm > 1 ? 1 : norm;
+      const val = Math.round(clamped * 255);
+      return val < minByte ? minByte : val;
+    };
+
+    for (let py = 0; py < size; py++) {
+      const wz = bounds.minZ + ((py + 0.5) / size) * spanZ;
+      for (let px = 0; px < size; px++) {
+        const wx = bounds.minX + ((px + 0.5) / size) * spanX;
+        const idx = (py * size + px) * 4;
+
+        // R: Smooth closed spline/contour fairway SDF (zero segment-joint ripples)
+        let fwDist = -7.0;
+        for (let i = 0; i < fwPolys.length; i++) {
+          const sd = sdPolygonMeters(wx, wz, fwPolys[i], 7.0);
+          if (sd > fwDist) fwDist = sd;
+        }
+        d[idx] = encSdf(fwDist, 6.0);
+
+        // G: Green SDF
+        const grDist = sdPolygonMeters(wx, wz, greenPoly, 6.0);
+        d[idx + 1] = encSdf(grDist, 5.0);
+
+        // B: Bunkers SDF
+        let bkDist = -6.0;
+        for (let i = 0; i < bunkerPolys.length; i++) {
+          const sd = sdPolygonMeters(wx, wz, bunkerPolys[i], 5.0);
+          if (sd > bkDist) bkDist = sd;
+        }
+        d[idx + 2] = encSdf(bkDist, 4.0);
+
+        // A: Water SDF
+        let wtDist = -6.0;
+        for (let i = 0; i < waterPolys.length; i++) {
+          const sd = sdPolygonMeters(wx, wz, waterPolys[i], 5.0);
+          if (sd > wtDist) wtDist = sd;
+        }
+        d[idx + 3] = encSdf(wtDist, 4.0, 1);
+      }
+    }
+
+    // Use DataTexture so A=1 outside water never Canvas-premultiplies & crushes R/G/B SDF channels!
+    const tex = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
+    tex.flipY = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.premultiplyAlpha = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.userData.ownTexture = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private createSplatTerrainMaterial(
+    splatTex: THREE.Texture,
+    deepRoughTex: THREE.Texture,
+    bounds: SplatBounds,
+    sdfTex: THREE.Texture,
+    activeBounds: SplatBounds,
+    holeDir: Vec2,
+    activeTee: TeeBox
+  ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
+    const p = this.theme.palette;
+    const isTv = this.quality === 'tv';
+
+    let mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+    if (isTv) {
+      mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    } else {
+      const normalMap = getGrassNormalMap().clone();
+      normalMap.repeat.set(140, 82);
+      normalMap.userData.ownTexture = true;
+      normalMap.needsUpdate = true;
+      const roughnessMap = getGrassRoughnessMap().clone();
+      roughnessMap.repeat.set(140, 82);
+      roughnessMap.userData.ownTexture = true;
+      roughnessMap.needsUpdate = true;
+
+      mat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        normalMap,
+        normalScale: new THREE.Vector2(this.theme.terrainNormalStrength, this.theme.terrainNormalStrength),
+        roughnessMap,
+        roughness: this.theme.terrainRoughnessBase,
+        metalness: 0.0
+      });
+    }
+    mat.userData.splatTex = splatTex;
+    mat.userData.deepRoughTex = deepRoughTex;
+    mat.userData.sdfTex = sdfTex;
+
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSplatMap = { value: splatTex };
+      shader.uniforms.uDeepRoughMap = { value: deepRoughTex };
+      shader.uniforms.uBounds = {
+        value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ)
+      };
+      shader.uniforms.uActiveSdfMap = { value: sdfTex };
+      shader.uniforms.uActiveBounds = {
+        value: new THREE.Vector4(
+          activeBounds.minX,
+          activeBounds.minZ,
+          activeBounds.maxX - activeBounds.minX,
+          activeBounds.maxZ - activeBounds.minZ
+        )
+      };
+      shader.uniforms.uHoleDir = { value: new THREE.Vector2(holeDir.x, holeDir.z) };
+      shader.uniforms.uHolePerp = { value: new THREE.Vector2(-holeDir.z, holeDir.x) };
+      shader.uniforms.uTeePos = { value: new THREE.Vector2(activeTee.x, activeTee.z) };
+      shader.uniforms.uTeeRadii = { value: activeTee.rx !== undefined || activeTee.rz !== undefined
+        ? new THREE.Vector2(activeTee.rx ?? 4.8, activeTee.rz ?? 3.6)
+        : new THREE.Vector2(0, 0) };
+      const sunLenXZ = Math.hypot(this.sunDirection.x, this.sunDirection.z) || 1;
+      shader.uniforms.uSunDirXZ = {
+        value: new THREE.Vector2(this.sunDirection.x / sunLenXZ, this.sunDirection.z / sunLenXZ)
+      };
+      shader.uniforms.uHasSandyShore = { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 };
+      shader.uniforms.uColSandyShore = { value: new THREE.Color('#e8dec0') };
+
+      shader.uniforms.uColRough = { value: new THREE.Color(p.rough) };
+      shader.uniforms.uColRoughAccent = { value: new THREE.Color(p.roughAccent) };
+      shader.uniforms.uColFairwayA = { value: new THREE.Color(p.fairwayA) };
+      shader.uniforms.uColFairwayB = { value: new THREE.Color(p.fairwayB) };
+      shader.uniforms.uColGreenA = { value: new THREE.Color(p.greenA) };
+      shader.uniforms.uColGreenB = { value: new THREE.Color(p.greenB) };
+      shader.uniforms.uColBunker = { value: new THREE.Color(p.bunker) };
+      shader.uniforms.uColBunkerEdge = { value: new THREE.Color(p.bunkerEdge) };
+      shader.uniforms.uColWaterBed = { value: new THREE.Color(p.waterShallow) };
+      shader.uniforms.uColSandTrack = { value: new THREE.Color(p.sandTrack) };
+
+      const course = getActiveCourse();
+      const env = course.environment;
+      const rt = env?.raceTrack ?? RACE_TRACK;
+      shader.uniforms.uHasRaceTrack = { value: env?.raceTrack ? 1.0 : 0.0 };
+      shader.uniforms.uRaceTrack = {
+        value: new THREE.Vector4(rt.centerX, rt.straightHalfLen, rt.radius, rt.halfWidth)
+      };
+      shader.uniforms.uRaceTrackZ = { value: rt.centerZ };
+      const ot = env?.outerTrack;
+      shader.uniforms.uHasOuterTrack = { value: ot ? 1.0 : 0.0 };
+      shader.uniforms.uOuterTrack = {
+        value: ot
+          ? new THREE.Vector4(ot.centerX, ot.straightHalfLen, ot.radius, ot.halfWidth)
+          : new THREE.Vector4(0, 200, 180, 2.5)
+      };
+      shader.uniforms.uOuterTrackZ = { value: ot?.centerZ ?? 0.0 };
+      shader.uniforms.uOuterTrackEastScale = { value: ot?.eastCurveScale ?? 1.0 };
+      shader.uniforms.uHasCoastalCliffs = { value: env?.backdrop === 'coastal-links' && env.coastline ? 1.0 : 0.0 };
+      shader.uniforms.uSeaLevelY = { value: env?.coastline?.seaLevelY ?? 0.0 };
+      shader.uniforms.uColCliffRock = { value: new THREE.Color(this.theme.id === 'nordic' ? '#7a7c82' : '#736455') };
+      shader.uniforms.uColBeachSand = { value: new THREE.Color(this.theme.id === 'nordic' ? '#d4d0c8' : '#e4d5af') };
+      shader.uniforms.uStripeStrength = {
+        value: this.theme.id === 'nordic' ? 0.34 : 1.0
+      };
+
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldNormal = normalize(mat3(modelMatrix) * objectNormal);'
+        );
+
+      const noiseFunctionsGlsl = isTv
+        ? `
+          float golfHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float golfNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(golfHash(i), golfHash(i + vec2(1.0, 0.0)), u.x),
+              mix(golfHash(i + vec2(0.0, 1.0)), golfHash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+          `
+        : `
+          float golfHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float golfNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(golfHash(i), golfHash(i + vec2(1.0, 0.0)), u.x),
+              mix(golfHash(i + vec2(0.0, 1.0)), golfHash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+
+          float golfFbm(vec2 p) {
+            float v = 0.0;
+            v += 0.55 * golfNoise(p);
+            v += 0.30 * golfNoise(p * 2.13 + vec2(17.3, 9.2));
+            v += 0.15 * golfNoise(p * 4.41 + vec2(-11.4, 23.7));
+            return v;
+          }
+          `;
+
+      const roughAndSandGlsl = isTv
+        ? `
+          float macroN = golfNoise(xz * 0.045);
+          float microN = 0.5 + 0.5 * sin(xz.x * 0.65) * sin(xz.y * 0.65);
+          vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.24, 0.78, macroN));
+          roughCol *= (0.96 + 0.05 * microN);
+          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
+          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
+          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
+          `
+        : `
+          float macroN = golfFbm(xz * 0.021);
+          float microN = golfFbm(xz * 0.14);
+          vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.26, 0.78, macroN));
+          roughCol *= (0.96 + 0.055 * microN);
+          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
+          float wildTuft = golfFbm(xz * 0.38);
+          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.16 * wildTuft) + vec3(0.02, 0.03, 0.0) * wildTuft;
+          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
+          `;
+
+      const cliffNoiseExpr = isTv ? 'macroN' : 'golfFbm(vec2(xz.x * 0.05 + xz.y * 0.05, vWorldPos.y * 0.44))';
+      const bunkerGlsl = isTv
+        ? `
+          float bunkerInnerShadow = smoothstep(0.62, 0.48, sdf.b) * inSdf;
+          vec3 sandCol = uColBunker * (0.95 + 0.07 * microN);
+          sandCol *= (1.0 - bunkerInnerShadow * 0.22);
+          `
+        : `
+          float sdfSunB = texture2D(
+            uActiveSdfMap,
+            clamp(sdfUv + uSunDirXZ * (2.2 / uActiveBounds.zw), vec2(0.002), vec2(0.998))
+          ).b;
+          float bunkerInnerShadow = smoothstep(0.56, 0.30, sdfSunB) * inSdf;
+          vec3 sandCol = uColBunker * (0.94 + 0.10 * golfNoise(xz * 0.45));
+          sandCol *= (1.0 - bunkerInnerShadow * 0.28);
+          `;
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          varying vec3 vWorldPos;
+          varying vec3 vWorldNormal;
+          uniform sampler2D uSplatMap;
+          uniform sampler2D uDeepRoughMap;
+          uniform vec4 uBounds;
+          uniform sampler2D uActiveSdfMap;
+          uniform vec4 uActiveBounds;
+          uniform vec2 uHoleDir;
+          uniform vec2 uHolePerp;
+          uniform vec2 uTeePos;
+          uniform vec2 uTeeRadii;
+          uniform vec2 uSunDirXZ;
+          uniform float uHasSandyShore;
+          uniform vec3 uColSandyShore;
+          uniform vec3 uColRough;
+          uniform vec3 uColRoughAccent;
+          uniform vec3 uColFairwayA;
+          uniform vec3 uColFairwayB;
+          uniform vec3 uColGreenA;
+          uniform vec3 uColGreenB;
+          uniform vec3 uColBunker;
+          uniform vec3 uColBunkerEdge;
+          uniform vec3 uColWaterBed;
+          uniform vec3 uColSandTrack;
+          uniform float uHasRaceTrack;
+          uniform vec4 uRaceTrack;
+          uniform float uRaceTrackZ;
+          uniform float uHasOuterTrack;
+          uniform vec4 uOuterTrack;
+          uniform float uOuterTrackZ;
+          uniform float uOuterTrackEastScale;
+          uniform float uHasCoastalCliffs;
+          uniform float uSeaLevelY;
+          uniform vec3 uColCliffRock;
+          uniform vec3 uColBeachSand;
+          uniform float uStripeStrength;
+
+          ${noiseFunctionsGlsl}
+
+          float ovalBandMask(vec2 xz, vec4 ov, float cz, float eastCurveScale) {
+            float relX = xz.x - ov.x;
+            float dx = max(0.0, abs(relX) - ov.y) / (relX > ov.y ? eastCurveScale : 1.0);
+            float d = length(vec2(dx, xz.y - cz));
+            return 1.0 - smoothstep(ov.w * 0.72, ov.w * 1.08, abs(d - ov.z));
+          }
+
+          float roundedTeeSdf(vec2 xz, vec2 center, vec2 fwd, vec2 right) {
+            vec2 rel = xz - (center + fwd * 0.7);
+            vec2 p = vec2(dot(rel, fwd), dot(rel, right));
+            vec2 halfSize = vec2(4.4, 3.3);
+            vec2 q = abs(p) - halfSize;
+            return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 1.1;
+          }
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          vec2 xz = vWorldPos.xz;
+          vec2 splatUv = (xz - uBounds.xy) / uBounds.zw;
+          float inBounds =
+            step(0.0, splatUv.x) * step(splatUv.x, 1.0) *
+            step(0.0, splatUv.y) * step(splatUv.y, 1.0);
+          vec4 sp = texture2D(uSplatMap, clamp(splatUv, vec2(0.001), vec2(0.999))) * inBounds;
+
+          vec2 sdfUv = (xz - uActiveBounds.xy) / uActiveBounds.zw;
+          float inSdf =
+            smoothstep(0.0, 0.03, sdfUv.x) * (1.0 - smoothstep(0.97, 1.0, sdfUv.x)) *
+            smoothstep(0.0, 0.03, sdfUv.y) * (1.0 - smoothstep(0.97, 1.0, sdfUv.y));
+          vec4 sdf = texture2D(uActiveSdfMap, clamp(sdfUv, vec2(0.002), vec2(0.998)));
+
+          float sdfFw = smoothstep(0.455, 0.535, sdf.r);
+          float sdfGreen = smoothstep(0.482, 0.518, sdf.g);
+          float sdfFringe = smoothstep(0.26, 0.36, sdf.g);
+          float sdfBunker = smoothstep(0.478, 0.522, sdf.b);
+          float sdfBunkerLip = smoothstep(0.37, 0.495, sdf.b) * (1.0 - smoothstep(0.515, 0.68, sdf.b));
+          float sdfWater = smoothstep(0.495, 0.545, sdf.a);
+
+          float teeSdfVal = uTeeRadii.x > 0.0
+            ? (length((xz - uTeePos) / uTeeRadii) - 1.0) * min(uTeeRadii.x, uTeeRadii.y)
+            : roundedTeeSdf(xz, uTeePos, uHoleDir, uHolePerp);
+          float analyticTeeMask = 1.0 - smoothstep(-0.35, 0.75, teeSdfVal);
+          float teeRimShade = smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal));
+          float fairwayMask = max(max(smoothstep(0.18, 0.72, sp.r), sdfFw * inSdf), analyticTeeMask);
+          float fringeMask = max(smoothstep(0.24, 0.56, sp.g), sdfFringe * inSdf);
+          float greenMask = max(smoothstep(0.68, 0.90, sp.g), sdfGreen * inSdf);
+          float bunkerMask = max(smoothstep(0.28, 0.68, sp.b), sdfBunker * inSdf);
+          float bunkerLip = max(smoothstep(0.14, 0.44, sp.b) * (1.0 - smoothstep(0.56, 0.86, sp.b)), sdfBunkerLip * inSdf);
+          float waterBedMask = max(smoothstep(0.20, 0.74, sp.a), sdfWater * inSdf);
+
+          // Soft velvety park rough variation + unplayable deep rough islands
+          ${roughAndSandGlsl}
+
+          // Mowed broadcast stripes aligned to the active hole axis (+ crisp tee deck stripes)
+          float along = dot(xz, uHoleDir);
+          float across = dot(xz, uHolePerp);
+          float fwStripe = 0.5 + 0.5 * sin((along * 0.65 + across * 0.35) * 0.9);
+          float grStripe = 0.5 + 0.5 * sin((along * 0.8 - across * 0.55) * 2.1);
+          float teeStripe = 0.5 + 0.5 * sin(across * 2.15);
+
+          vec3 fairwayCol = mix(uColFairwayA, uColFairwayB, mix(0.5, smoothstep(0.24, 0.76, fwStripe), uStripeStrength));
+          vec3 teeDeckCol = mix(uColFairwayA * 0.94, uColFairwayB * 1.06, mix(0.5, smoothstep(0.22, 0.78, teeStripe), uStripeStrength));
+          fairwayCol = mix(fairwayCol, teeDeckCol, analyticTeeMask * 0.85);
+          fairwayCol *= (0.98 + 0.03 * microN);
+          fairwayCol *= (1.0 - teeRimShade * 0.16);
+
+          vec3 greenCol = mix(uColGreenA, uColGreenB, mix(0.5, smoothstep(0.2, 0.8, grStripe), uStripeStrength));
+          vec3 fringeCol = mix(uColFairwayB, uColGreenA, 0.55);
+
+          vec3 surfCol = mix(roughCol, fairwayCol, fairwayMask);
+          surfCol = mix(surfCol, fringeCol, fringeMask * (1.0 - greenMask));
+          surfCol = mix(surfCol, greenCol, greenMask);
+
+          // Optional Dortmund Galopprennbahn sand race track + narrow outer perimeter path
+          if (uHasRaceTrack > 0.5) {
+            float trackMask = ovalBandMask(xz, uRaceTrack, uRaceTrackZ, 1.0);
+            trackMask *= (1.0 - max(fairwayMask, fringeMask));
+            vec3 trackCol = uColSandTrack * (0.95 + 0.09 * microN);
+            surfCol = mix(surfCol, trackCol, trackMask);
+          }
+          if (uHasOuterTrack > 0.5) {
+            float outerMask = ovalBandMask(xz, uOuterTrack, uOuterTrackZ, uOuterTrackEastScale);
+            outerMask *= (1.0 - max(fairwayMask, fringeMask));
+            vec3 outerCol = uColSandTrack * (0.88 + 0.08 * microN);
+            surfCol = mix(surfCol, outerCol, outerMask * 0.92);
+          }
+
+          // Coastal cliff rock strata & beach sand coves when coastal links terrain drops into the sea
+          if (uHasCoastalCliffs > 0.5) {
+            float slope = 1.0 - clamp(vWorldNormal.y, 0.0, 1.0);
+            float nearCoast = smoothstep(uSeaLevelY + 3.2, uSeaLevelY - 0.6, vWorldPos.y);
+            float beachMask = (1.0 - smoothstep(0.08, 0.24, slope)) * nearCoast * (1.0 - max(fairwayMask, greenMask));
+            vec3 beachCol = uColBeachSand * (0.94 + 0.08 * microN);
+            surfCol = mix(surfCol, beachCol, beachMask * 0.9);
+
+            float rockMask = clamp(smoothstep(0.11, 0.32, slope) + smoothstep(uSeaLevelY + 2.5, uSeaLevelY - 1.5, vWorldPos.y) * smoothstep(0.06, 0.16, slope), 0.0, 1.0);
+            rockMask *= (1.0 - max(fairwayMask, greenMask));
+            float strata = 0.76 + 0.34 * ${cliffNoiseExpr};
+            vec3 cliffCol = uColCliffRock * strata;
+            surfCol = mix(surfCol, cliffCol, rockMask * 0.95);
+          }
+
+          // Sunlit sandy shoreline collar outside pond water
+          float shoreSandMask = mix(0.0, smoothstep(0.30, 0.50, sdf.a) * (1.0 - sdfWater), inSdf) * uHasSandyShore;
+          surfCol = mix(surfCol, uColSandyShore, shoreSandMask * 0.9);
+
+          // Concave sand bunkers & directional sculpted turf lip shadow
+          ${bunkerGlsl}
+          surfCol = mix(surfCol, uColBunkerEdge, bunkerLip * 0.72);
+          surfCol = mix(surfCol, sandCol, bunkerMask);
+
+          // Water pond bed darkening beneath reflective / turquoise water planes
+          surfCol = mix(surfCol, uColWaterBed, waterBedMask * 0.86);
+
+          diffuseColor.rgb *= surfCol;
+          `
+        );
+    };
+    return mat;
+  }
+
+  private buildActiveHoleWorld(hole: HoleDefinition): void {
+    disposeGroupResources(this.activeHoleGroup);
+    this.flagClothMesh = null;
+    this.greenGridMesh = null;
+    this.sparkleWaterUniforms = [];
+    this.terrainGrid = null;
+
+    const activeTee = getTeePosition(hole, this.teeCategory);
+    const pin = getPinPosition(hole);
+    const worldBounds = getCourseWorldBounds();
+    const splatTex = this.bakeFullCourseSplatMap(worldBounds, hole.number);
+    const course = getActiveCourse();
+    // The TV receiver uses immutable course data. Editors keep rebuilding their maps.
+    if (this.quality === 'tv' && this.roughCache?.course !== course) {
+      this.roughCache?.texture.dispose();
+      const texture = this.bakeDeepRoughMap(worldBounds);
+      texture.userData.ownTexture = false;
+      this.roughCache = { course, texture };
+    }
+    const deepRoughTex = this.roughCache?.texture ?? this.bakeDeepRoughMap(worldBounds);
+    const activeBounds = this.computeActiveBounds(hole);
+    const sdfTex = this.bakeActiveHoleSdfMap(hole, activeBounds);
+
+    const dx = pin.x - activeTee.x;
+    const dz = pin.z - activeTee.z;
+    const dLen = Math.hypot(dx, dz) || 1;
+    const holeDir: Vec2 = { x: dx / dLen, z: dz / dLen };
+
+    const tW = worldBounds.maxX - worldBounds.minX + 240;
+    const tD = worldBounds.maxZ - worldBounds.minZ + 240;
+    const midX = (worldBounds.minX + worldBounds.maxX) * 0.5;
+    const midZ = (worldBounds.minZ + worldBounds.maxZ) * 0.5;
+    const worldMinX = midX - tW * 0.5;
+    const worldMaxX = midX + tW * 0.5;
+    const worldMinZ = midZ - tD * 0.5;
+    const worldMaxZ = midZ + tD * 0.5;
+
+    const segX = this.quality === 'tv' ? 110 : 320;
+    const segZ = this.quality === 'tv' ? 80 : 230;
+    const xs = buildFocusAxisCoords(worldMinX, worldMaxX, activeBounds.minX, activeBounds.maxX, segX);
+    const zs = buildFocusAxisCoords(worldMinZ, worldMaxZ, activeBounds.minZ, activeBounds.maxZ, segZ);
+
+    const terrainGeo = new THREE.PlaneGeometry(tW, tD, segX, segZ);
+    terrainGeo.rotateX(-Math.PI / 2);
+    terrainGeo.translate(midX, 0, midZ);
+
+    const cols = segX + 1;
+    const rows = segZ + 1;
+    const ys = new Float32Array(cols * rows);
+    const pos = terrainGeo.attributes.position as THREE.BufferAttribute;
+    const uv = terrainGeo.attributes.uv as THREE.BufferAttribute;
+    for (let iy = 0; iy < rows; iy++) {
+      const wz = zs[iy];
+      const vCoord = 1 - (wz - worldMinZ) / tD;
+      for (let ix = 0; ix < cols; ix++) {
+        const idx = iy * cols + ix;
+        const wx = xs[ix];
+        const wy = sampleMacroTerrainHeight(wx, wz);
+        ys[idx] = wy;
+        pos.setXYZ(idx, wx, wy, wz);
+        uv.setXY(idx, (wx - worldMinX) / tW, vCoord);
+      }
+    }
+    pos.needsUpdate = true;
+    uv.needsUpdate = true;
+    terrainGeo.computeVertexNormals();
+    terrainGeo.computeBoundingBox();
+    terrainGeo.computeBoundingSphere();
+    this.terrainGrid = { xs, zs, ys, cols, rows };
+
+    // The focus grid changes for each hole and quality level.
+    const track = getActiveCourse().environment?.raceTrack;
+    if (track) {
+      const railH = this.theme.id === 'nordic' ? 0.45 : 1.02;
+      for (const side of [-1, 1]) {
+        const radius = track.radius + side * (track.halfWidth + 0.6);
+        this.addTrackRails(track.centerX, track.straightHalfLen, radius, railH, side < 0 ? 152 : 164, track.centerZ);
+      }
+    }
+
+    const terrainMat = this.createSplatTerrainMaterial(splatTex, deepRoughTex, worldBounds, sdfTex, activeBounds, holeDir, activeTee);
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    this.activeHoleGroup.add(terrainMesh);
+
+    // Water ponds across all 9 holes (active hole uses planar Reflector / sparkling turquoise; neighboring holes use fast tinted mirrors)
+    this.buildAllWaterPonds(hole);
+
+    // Grounded grass tee markers & bag (no floating slab box!)
+    this.buildTeeDetails(activeTee, holeDir);
+
+    // Active green cup + flag, distant pins on other 8 holes, and optional green slope grid
+    this.buildActivePins(hole);
+    this.buildSecondaryPins(hole);
+    if (this.greenGridVisible) this.buildGreenSlopeGrid(hole);
+
+    // Auto-scattered tall wild grass tufts inside deep_rough OB meadows
+    this.buildDeepRoughVegetation();
+
+    // Full Dortmund infield trees & bushes across all 9 holes
+    this.buildCourseTrees(hole);
+  }
+
+  private buildDeepRoughVegetation(): void {
+    const zones = (getActiveCourse().sharedZones ?? []).filter(
+      (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
+    );
+    if (zones.length === 0) return;
+
+    const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
+    const rnd = mulberry32(4242);
+    for (const sz of zones) {
+      const smooth = sampleOrganicContour(sz.contour, 4);
+      const stats = computeContourZoneStats(smooth);
+      const minX = stats.cx - stats.rx;
+      const maxX = stats.cx + stats.rx;
+      const minZ = stats.cz - stats.rz;
+      const maxZ = stats.cz + stats.rz;
+      const areaApprox = Math.max(100, (maxX - minX) * (maxZ - minZ) * 0.65);
+      const targetCount = this.quality === 'tv'
+        ? Math.min(26, Math.max(8, Math.round(areaApprox / 115)))
+        : Math.min(130, Math.max(24, Math.round(areaApprox / 26)));
+
+      let placed = 0;
+      let attempts = 0;
+      while (placed < targetCount && attempts < targetCount * 6) {
+        attempts++;
+        const wx = minX + rnd() * (maxX - minX);
+        const wz = minZ + rnd() * (maxZ - minZ);
+        if (!pointInPolygon(wx, wz, smooth)) continue;
+        tufts.push({
+          x: wx,
+          y: this.sampleRenderedHeight(wx, wz),
+          z: wz,
+          scale: 0.85 + rnd() * 0.65,
+          yaw: rnd() * Math.PI * 2,
+          tint: 0.78 + rnd() * 0.34
+        });
+        placed++;
+      }
+    }
+
+    if (tufts.length === 0) return;
+    const isTv = this.quality === 'tv';
+    const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isTv);
+    const tuftMat = isTv
+      ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.92,
+          metalness: 0.0
+        });
+    const mesh = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
+    mesh.receiveShadow = !isTv;
+    mesh.castShadow = false;
+    const dummy = new THREE.Object3D();
+    const c = new THREE.Color();
+    tufts.forEach((t, idx) => {
+      dummy.position.set(t.x, t.y - 0.05, t.z);
+      dummy.rotation.set(0, t.yaw, 0);
+      dummy.scale.set(t.scale * 1.15, t.scale * 1.1, t.scale * 1.15);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      const dry = Math.sin(t.x * 0.26 + t.z * 0.13);
+      c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
+      mesh.setColorAt(idx, c);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.activeHoleGroup.add(mesh);
+  }
+
+  private buildAllWaterPonds(activeHole: HoleDefinition): void {
+    const p = this.theme.palette;
+    const isNordic = this.theme.id === 'nordic';
+    const activeTee = getTeePosition(activeHole, this.teeCategory);
+    const course = getActiveCourse();
+
+    const pondEntries: Array<{
+      holeNum?: number;
+      x: number;
+      z: number;
+      rx: number;
+      rz: number;
+      rotation?: number;
+      contour?: Vec2[];
+    }> = [];
+
+    for (const sz of course.sharedZones ?? []) {
+      if (sz.surface === 'water' && sz.contour.length >= 3) {
+        const st = computeContourZoneStats(sz.contour);
+        pondEntries.push({ x: st.cx, z: st.cz, rx: st.rx, rz: st.rz, contour: sz.contour });
+      }
+    }
+    for (const h of course.holes) {
+      for (const w of h.water) {
+        const bounds = w.contour && w.contour.length >= 3 ? computeContourZoneStats(w.contour) : null;
+        pondEntries.push({
+          holeNum: h.number, ...w,
+          ...(bounds ? { x: bounds.cx, z: bounds.cz, rx: bounds.rx, rz: bounds.rz } : {}),
+        });
+      }
+    }
+
+    for (const w of pondEntries) {
+      const isNearActive =
+        w.holeNum === activeHole.number ||
+        Math.hypot(w.x - activeHole.green.x, w.z - activeHole.green.z) < 120 ||
+        Math.hypot(w.x - activeTee.x, w.z - activeTee.z) < 120;
+      const shape = new THREE.Shape();
+      if (w.contour && w.contour.length >= 3) {
+        const sampled = sampleOrganicContour(w.contour, 4);
+        sampled.forEach((pt, idx) => {
+          const sx = pt.x - w.x;
+          const sy = -(pt.z - w.z);
+          if (idx === 0) shape.moveTo(sx, sy);
+          else shape.lineTo(sx, sy);
+        });
+        shape.closePath();
+      } else {
+        const segs = 48;
+        const wRot = w.rotation ?? 0;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const lx = Math.cos(a) * w.rx;
+          const lz = Math.sin(a) * w.rz;
+          const rx = lx * Math.cos(wRot) - lz * Math.sin(wRot);
+          const rz = lx * Math.sin(wRot) + lz * Math.cos(wRot);
+          if (i === 0) shape.moveTo(rx, -rz);
+          else shape.lineTo(rx, -rz);
+        }
+        shape.closePath();
+      }
+
+      const geo = new THREE.ShapeGeometry(shape);
+      const waterY = pondWaterLevel(w.x, w.z);
+
+      if (isNearActive && this.theme.waterStyle === 'mirror-reflector' && this.quality !== 'tv') {
+        const rtSize = 512;
+        const reflector = new Reflector(geo, {
+          clipBias: 0.003,
+          textureWidth: rtSize,
+          textureHeight: rtSize,
+          color: p.water
+        });
+        const rMat = reflector.material as THREE.ShaderMaterial;
+        rMat.uniforms.uDeepWater = { value: new THREE.Color(isNordic ? '#6d879b' : '#14201a') };
+        rMat.uniforms.uSkySheen = { value: new THREE.Color(this.theme.lighting.skyHorizon) };
+        rMat.uniforms.uFresnelBase = { value: isNordic ? 0.36 : 0.24 };
+        rMat.vertexShader = `
+          uniform mat4 textureMatrix;
+          varying vec4 vUv;
+          varying vec3 vWorldPos;
+          #include <common>
+          #include <logdepthbuf_pars_vertex>
+          void main() {
+            vUv = textureMatrix * vec4( position, 1.0 );
+            vWorldPos = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+            #include <logdepthbuf_vertex>
+          }
+        `;
+        rMat.fragmentShader = `
+          uniform vec3 uDeepWater;
+          uniform vec3 uSkySheen;
+          uniform float uFresnelBase;
+          uniform sampler2D tDiffuse;
+          varying vec4 vUv;
+          varying vec3 vWorldPos;
+          #include <logdepthbuf_pars_fragment>
+          void main() {
+            #include <logdepthbuf_fragment>
+            vec3 viewDir = normalize( cameraPosition - vWorldPos );
+            float fresnel = clamp( uFresnelBase + (1.0 - uFresnelBase) * pow( 1.0 - max( viewDir.y, 0.0 ), 2.2 ), 0.0, 0.96 );
+            vec3 refl = texture2DProj( tDiffuse, vUv ).rgb;
+            vec3 reflCol = mix( refl, uSkySheen, 0.14 );
+            vec3 finalCol = mix( uDeepWater, reflCol, fresnel );
+            gl_FragColor = vec4( finalCol, 1.0 );
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `;
+        rMat.needsUpdate = true;
+        reflector.rotation.x = -Math.PI / 2;
+        reflector.position.set(w.x, waterY, w.z);
+        this.activeHoleGroup.add(reflector);
+      } else if (this.theme.waterStyle === 'mirror-reflector' && this.quality === 'tv') {
+        const mat = new THREE.ShaderMaterial({
+          uniforms: {
+            uDeepWater: { value: new THREE.Color(isNordic ? '#6d879b' : '#1b2c22') },
+            uSkySheen: { value: new THREE.Color(this.theme.lighting.skyHorizon) },
+            uWaterTint: { value: new THREE.Color(p.water) },
+            uFresnelBase: { value: isNordic ? 0.36 : 0.26 }
+          },
+          vertexShader: `
+            varying vec3 vWorldPos;
+            void main() {
+              vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uDeepWater;
+            uniform vec3 uSkySheen;
+            uniform vec3 uWaterTint;
+            uniform float uFresnelBase;
+            varying vec3 vWorldPos;
+            void main() {
+              vec3 viewDir = normalize(cameraPosition - vWorldPos);
+              float fresnel = clamp(uFresnelBase + (1.0 - uFresnelBase) * pow(1.0 - max(viewDir.y, 0.0), 2.2), 0.0, 0.94);
+              vec3 reflCol = mix(uWaterTint, uSkySheen, 0.62);
+              vec3 finalCol = mix(uDeepWater, reflCol, fresnel);
+              gl_FragColor = vec4(finalCol, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }
+          `
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(w.x, waterY, w.z);
+        this.activeHoleGroup.add(mesh);
+      } else if (this.theme.waterStyle === 'turquoise-sparkle') {
+        const uniforms = {
+          uTime: { value: 0 },
+          uDeepColor: { value: new THREE.Color(p.water) },
+          uShallowColor: { value: new THREE.Color(p.waterShallow) },
+          uRadii: { value: new THREE.Vector2(Math.max(4, w.rx), Math.max(4, w.rz)) }
+        };
+        this.sparkleWaterUniforms.push(uniforms);
+        const mat = new THREE.ShaderMaterial({
+          uniforms,
+          vertexShader: `
+            varying vec2 vLocal;
+            void main() {
+              vLocal = vec2(position.x, -position.y);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uDeepColor;
+            uniform vec3 uShallowColor;
+            uniform vec2 uRadii;
+            varying vec2 vLocal;
+            void main() {
+              float rad = clamp(length(vLocal / uRadii), 0.0, 1.15);
+              float shoreRim = smoothstep(0.62, 1.02, rad);
+              float ripple = sin(vLocal.x * 1.1 + uTime * 1.4) * cos(vLocal.y * 0.9 - uTime * 1.1);
+              float shimmer = smoothstep(0.70, 0.98, ripple * 0.5 + 0.5);
+              vec3 col = mix(uDeepColor, uShallowColor, 0.28 + 0.52 * shoreRim + 0.14 * ripple);
+              col += vec3(0.45, 0.58, 0.65) * shimmer * 0.42;
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(w.x, waterY, w.z);
+        this.activeHoleGroup.add(mesh);
+      } else {
+        const mat = new THREE.MeshStandardMaterial({
+          color: p.water,
+          roughness: isNordic ? 0.18 : 0.12,
+          metalness: 0.45
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(w.x, waterY, w.z);
+        this.activeHoleGroup.add(mesh);
+      }
+    }
+  }
+
+  private buildTeeDetails(tee: Vec2, holeDir: Vec2): void {
+    const isNordic = this.theme.id === 'nordic';
+    const isTv = this.quality === 'tv';
+    const markerColor = isNordic ? '#ffffff' : this.teeCategory === 'men' ? '#e7e2d4' : '#d65148';
+    const markerMat = this.makeCourseMat({ color: markerColor, roughness: 0.45 });
+
+    const rightX = -holeDir.z;
+    const rightZ = holeDir.x;
+
+    for (const side of [-2.2, 2.2]) {
+      const mx = tee.x - holeDir.x * 0.45 + rightX * side;
+      const mz = tee.z - holeDir.z * 0.45 + rightZ * side;
+      const my = this.sampleRenderedHeight(mx, mz);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.087, 0.105, 12), markerMat);
+      m.position.set(mx, my + 0.042, mz);
+      m.castShadow = true;
+      this.activeHoleGroup.add(m);
+    }
+
+    if (!isNordic) {
+      const bx = tee.x - holeDir.x * 1.85 + rightX * 3.1;
+      const bz = tee.z - holeDir.z * 1.85 + rightZ * 3.1;
+      const by = this.sampleRenderedHeight(bx, bz);
+      const bag = this.createGolfStandBag();
+      bag.position.set(bx, by, bz);
+      bag.rotation.y = Math.atan2(holeDir.x, holeDir.z) + 0.42;
+      bag.scale.setScalar(0.84);
+      this.activeHoleGroup.add(bag);
+
+      // Fine wispy multi-blade grass collar blending tee deck edge naturally into rough (single draw call)
+      const tuftCount = isTv ? 60 : 420;
+      const bw = 0.022;
+      const bh = 0.15;
+      const posArr = new Float32Array([
+        // Blade 1 tilted left
+        -bw, 0, 0,   bw, 0, 0,   -0.025, bh, 0.018,
+        // Blade 2 tilted right
+        -bw * 0.8, 0, 0.015,   bw * 0.8, 0, -0.015,   0.028, bh * 0.92, -0.015,
+        // Blade 3 upright cross
+         0, 0, -bw,  0, 0, bw,   0.01, bh * 1.05, 0.022
+      ]);
+      const p = this.theme.palette;
+      const cBot = new THREE.Color(p.rough);
+      const cTop = new THREE.Color(p.fairwayB);
+      const colArr = new Float32Array([
+        cBot.r, cBot.g, cBot.b,  cBot.r, cBot.g, cBot.b,  cTop.r, cTop.g, cTop.b,
+        cBot.r, cBot.g, cBot.b,  cBot.r, cBot.g, cBot.b,  cTop.r, cTop.g, cTop.b,
+        cBot.r, cBot.g, cBot.b,  cBot.r, cBot.g, cBot.b,  cTop.r, cTop.g, cTop.b
+      ]);
+      const tuftGeo = new THREE.BufferGeometry();
+      tuftGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      tuftGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      tuftGeo.computeVertexNormals();
+      const tuftMat = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide
+      });
+      const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+      tufts.receiveShadow = !isTv;
+
+      const tuftRnd = mulberry32(4109);
+      const dummy = new THREE.Object3D();
+      const centerX = tee.x + holeDir.x * 0.7;
+      const centerZ = tee.z + holeDir.z * 0.7;
+      for (let i = 0; i < tuftCount; i++) {
+        let localFwd: number;
+        let localSide: number;
+        const rimPick = tuftRnd();
+        if (rimPick < 0.5) {
+          localFwd = 5.45 + tuftRnd() * 0.95;
+          localSide = (tuftRnd() - 0.5) * 9.4;
+        } else if (rimPick < 0.75) {
+          localFwd = -3.4 + tuftRnd() * 9.2;
+          localSide = -4.38 - tuftRnd() * 0.85;
+        } else {
+          localFwd = -3.4 + tuftRnd() * 9.2;
+          localSide = 4.38 + tuftRnd() * 0.85;
+        }
+        const tx = centerX + holeDir.x * localFwd + rightX * localSide;
+        const tz = centerZ + holeDir.z * localFwd + rightZ * localSide;
+        const ty = this.sampleRenderedHeight(tx, tz);
+        const s = 0.72 + tuftRnd() * 0.65;
+        dummy.position.set(tx, ty - 0.02, tz);
+        dummy.rotation.set(0, tuftRnd() * Math.PI * 2, 0);
+        dummy.scale.set(s * (0.9 + tuftRnd() * 0.3), s, s * (0.9 + tuftRnd() * 0.3));
+        dummy.updateMatrix();
+        tufts.setMatrixAt(i, dummy.matrix);
+      }
+      tufts.instanceMatrix.needsUpdate = true;
+      this.activeHoleGroup.add(tufts);
+    }
+  }
+
+  private createGolfStandBag(): THREE.Group {
+    const bag = new THREE.Group();
+    const parts = new PaintedParts();
+    const metal = '#b7c8d1';
+    const accent = this.theme.id === 'golden-hour' ? '#cb7041' : '#328877';
+    parts.add(new THREE.CylinderGeometry(0.14, 0.11, 0.86, 12), '#20303b', 0, 0.48, 0);
+    for (const y of [0.07, 0.88]) {
+      parts.add(new THREE.CylinderGeometry(0.15, 0.15, 0.055, 12), accent, 0, y, 0);
+    }
+    parts.box('#eee9dc', 0, 0.36, 0.09, 0.16, 0.42, 0.16);
+    parts.box(accent, 0, 0.51, 0.175, 0.16, 0.045, 0.02);
+    for (let i = 0; i < 6; i++) {
+      const x = Math.cos(i * Math.PI / 3) * 0.085;
+      const z = Math.sin(i * Math.PI / 3) * 0.085;
+      const len = 0.39 - i * 0.035;
+      parts.add(new THREE.CylinderGeometry(0.008, 0.008, len, 6), metal, x, 0.91 + len / 2, z);
+      parts.box(i < 2 ? accent : metal, x * 1.22, 0.91 + len, z, 0.085, 0.045, 0.055);
+    }
+    for (const side of [-1, 1]) {
+      parts.add(new THREE.CylinderGeometry(0.012, 0.01, 0.95, 6).rotateX(0.52).rotateZ(side * 0.14),
+        metal, side * 0.12, 0.32, -0.22);
+    }
+    const model = parts.mesh(this.quality === 'tv');
+    model.rotation.x = 0.24;
+    bag.add(model);
+    return bag;
+  }
+
+  private buildActivePins(hole: HoleDefinition): void {
+    const pin = getPinPosition(hole);
+    const groundY = this.sampleRenderedHeight(pin.x, pin.z);
+    const normal = this.sampleRenderedNormal(pin.x, pin.z);
+
+    // Slope-aligned cup + liner with polygonOffset so it never clips into curved/sloped greens
+    const cupGroup = new THREE.Group();
+    cupGroup.position.set(pin.x, groundY + 0.008, pin.z);
+    cupGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+
+    const cup = new THREE.Mesh(
+      new THREE.CircleGeometry(0.106, 24),
+      new THREE.MeshBasicMaterial({
+        color: '#0d1216',
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4
+      })
+    );
+    cup.rotation.x = -Math.PI / 2;
+    cup.renderOrder = 5;
+    cupGroup.add(cup);
+
+    const cupLiner = new THREE.Mesh(
+      new THREE.RingGeometry(0.102, 0.118, 24),
+      new THREE.MeshBasicMaterial({
+        color: '#f3f4f6',
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4
+      })
+    );
+    cupLiner.rotation.x = -Math.PI / 2;
+    cupLiner.position.y = 0.002;
+    cupLiner.renderOrder = 5;
+    cupGroup.add(cupLiner);
+    this.activeHoleGroup.add(cupGroup);
+
+    const pinParts = new PaintedParts();
+    for (let i = 0; i < 5; i++) {
+      pinParts.add(new THREE.CylinderGeometry(0.024, 0.024, 0.51, 8, 1, true),
+        i % 2 ? '#273b3f' : '#f5f6f2', 0, (i - 2) * 0.51, 0);
+    }
+    pinParts.add(new THREE.SphereGeometry(0.045, 8, 5), '#fff4da', 0, 1.275, 0);
+    const pole = pinParts.mesh(this.quality === 'tv');
+    pole.position.set(pin.x, groundY + 1.275, pin.z);
+    pole.castShadow = true;
+    this.activeHoleGroup.add(pole);
+
+    const flagGeo = new THREE.PlaneGeometry(0.95, 0.56, 8, 3);
+    flagGeo.translate(0.475, 0, 0);
+    const flagMat = this.makeCourseMat({
+      color: this.theme.palette.flag,
+      side: THREE.DoubleSide,
+      roughness: 0.68
+    });
+    const flag = new THREE.Mesh(flagGeo, flagMat);
+    flag.position.set(pin.x, groundY + 2.22, pin.z);
+    flag.castShadow = true;
+    this.flagClothMesh = flag;
+    this.activeHoleGroup.add(flag);
+  }
+
+  private buildSecondaryPins(activeHole: HoleDefinition): void {
+    const others = getActiveHoles().filter((h) => h.number !== activeHole.number);
+    if (others.length === 0) return;
+
+    const poleGeo = new THREE.CylinderGeometry(0.02, 0.022, 2.4, 6);
+    const poleMat = this.makeCourseMat({ color: '#eceee9', roughness: 0.5 });
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, others.length);
+
+    const cupGeo = new THREE.CircleGeometry(0.102, 14);
+    cupGeo.rotateX(-Math.PI / 2);
+    const cupMat = new THREE.MeshBasicMaterial({
+      color: '#10161a',
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
+    });
+    const cups = new THREE.InstancedMesh(cupGeo, cupMat, others.length);
+
+    const flagGeo = new THREE.PlaneGeometry(0.76, 0.45);
+    flagGeo.translate(0.38, 0, 0);
+    const flagMat = this.makeCourseMat({
+      color: this.theme.id === 'sunlit' ? '#f59e0b' : this.theme.palette.flag,
+      side: THREE.DoubleSide,
+      roughness: 0.72
+    });
+    const flags = new THREE.InstancedMesh(flagGeo, flagMat, others.length);
+
+    const dummy = new THREE.Object3D();
+    others.forEach((h, idx) => {
+      const pin = getPinPosition(h);
+      const y = this.sampleRenderedHeight(pin.x, pin.z);
+      dummy.position.set(pin.x, y + 0.015, pin.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      cups.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(pin.x, y + 1.2, pin.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      poles.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(pin.x, y + 2.15, pin.z);
+      dummy.rotation.set(0, idx * 0.45, 0);
+      dummy.updateMatrix();
+      flags.setMatrixAt(idx, dummy.matrix);
+    });
+    cups.instanceMatrix.needsUpdate = true;
+    poles.instanceMatrix.needsUpdate = true;
+    flags.instanceMatrix.needsUpdate = true;
+    this.activeHoleGroup.add(cups, poles, flags);
+  }
+
+  private buildGreenSlopeGrid(hole: HoleDefinition): void {
+    const grid = new THREE.Group();
+    const g = hole.green;
+    const lineMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: this.theme.id === 'nordic' ? 0.55 : 0.64
+    });
+    const contourPoly = g.contour && g.contour.length >= 3 ? sampleOrganicContour(g.contour, 4) : null;
+    const isInsideGreen = (wx: number, wz: number, lx: number, lz: number) => {
+      if (contourPoly) return pointInPolygon(wx, wz, contourPoly);
+      return (lx * lx) / (g.rx * g.rx) + (lz * lz) / (g.rz * g.rz) <= 0.94;
+    };
+    const points: number[] = [];
+    const colors: number[] = [];
+    const sin = Math.sin(g.rotation ?? 0);
+    const cos = Math.cos(g.rotation ?? 0);
+    // Compare each vertex with the cup, regardless of viewing direction.
+    const pin = getPinPosition(hole);
+    const pinHeight = sampleMacroTerrainHeight(pin.x, pin.z);
+    const low = new THREE.Color('#56d8ff');
+    const level = new THREE.Color('#f3fff2');
+    const high = new THREE.Color('#ff9b48');
+    const color = new THREE.Color();
+    lineMat.depthWrite = false;
+    lineMat.toneMapped = false;
+    // One batch for both grid axes. Break lines at concave edges.
+    for (const alongX of [true, false]) {
+      const across = alongX ? g.rz : g.rx;
+      const along = alongX ? g.rx : g.rz;
+      for (let row = -across; row <= across; row += 2.4) {
+        let prev: number[] | undefined;
+        for (let j = 0; j <= 2 * along; j++) {
+          const x = alongX ? j - along : row;
+          const z = alongX ? row : j - along;
+          const wx = g.x + x * cos - z * sin;
+          const wz = g.z + x * sin + z * cos;
+          if (!isInsideGreen(wx, wz, x, z)) {
+            prev = undefined;
+            continue;
+          }
+          const h = sampleMacroTerrainHeight(wx, wz);
+          const y = Math.max(h, this.sampleRenderedHeight(wx, wz)) + 0.035;
+          const relative = h - pinHeight;
+          color.copy(level).lerp(relative < 0 ? low : high,
+            THREE.MathUtils.smoothstep(Math.abs(relative), 0.005, 0.14));
+          if (prev) {
+            points.push(prev[0], prev[1], prev[2], wx, y, wz);
+            colors.push(prev[3], prev[4], prev[5], color.r, color.g, color.b);
+          }
+          prev = [wx, y, wz, color.r, color.g, color.b];
+        }
+      }
+    }
+    const lines = new THREE.BufferGeometry();
+    lines.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    lines.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    grid.add(new THREE.LineSegments(lines, lineMat));
+    grid.visible = this.greenGridVisible;
+    this.greenGridMesh = grid;
+    this.activeHoleGroup.add(grid);
+  }
+
+  private buildCourseTrees(hole: HoleDefinition): void {
+    const activeTee = getTeePosition(hole, this.teeCategory);
+    const pin = getPinPosition(hole);
+    const trees: TreeInstanceInput[] = [];
+    const seen = new Set<string>();
+
+    const dx = pin.x - activeTee.x;
+    const dz = pin.z - activeTee.z;
+    const sightLen = Math.hypot(dx, dz) || 1;
+    const dirX = dx / sightLen;
+    const dirZ = dz / sightLen;
+
+    const addTree = (x: number, z: number, height: number, seed: number, kind: TreeInstanceInput['kind']) => {
+      const key = `${kind === 'bush' ? 'b' : 't'}_${Math.round(x * 0.45)}_${Math.round(z * 0.45)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      // Protect active hole's tee sightline & green from awkward blocker trees
+      const relX = x - activeTee.x;
+      const relZ = z - activeTee.z;
+      const proj = relX * dirX + relZ * dirZ;
+      const perp = Math.abs(-relX * dirZ + relZ * dirX);
+      const sightMax = kind === 'bush' ? 16 : Math.min(54, sightLen * 0.55);
+      const perpMin = kind === 'bush' ? 6 : 12;
+      const pinClear = kind === 'bush' ? 12 : 18;
+      if (proj > -8 && proj < sightMax && perp < perpMin) return;
+      if (Math.hypot(x - pin.x, z - pin.z) < pinClear) return;
+
+      trees.push({
+        x,
+        z,
+        y: this.sampleRenderedHeight(x, z),
+        height,
+        seed,
+        kind
+      });
+    };
+
+    const resolveKind = (raw: string | undefined, idx: number): TreeInstanceInput['kind'] => {
+      if (raw === 'bush') return 'bush';
+      if (raw === 'cypress') return 'cypress';
+      if (raw === 'pine') return 'pine';
+      if (raw === 'poplar' || (raw === 'deciduous' && idx % 4 === 0)) return 'poplar';
+      return 'broadleaf';
+    };
+
+    const resolveHeight = (kind: TreeInstanceInput['kind'], scale: number | undefined, baseTreeH: number): number =>
+      kind === 'bush' ? (scale ?? 1) * 2.1 : (scale ?? 1) * baseTreeH;
+
+    // Active hole authored trees & bushes
+    hole.trees.forEach((t, idx) => {
+      const k = resolveKind(t.kind, idx);
+      addTree(t.x, t.z, resolveHeight(k, t.scale, 14.5), hole.number * 100 + idx * 7.3, k);
+    });
+
+    // Course-level backdrop trees & bushes + vegetation from all other holes
+    const course = getActiveCourse();
+    (course.trees ?? []).forEach((t, idx) => {
+      const k = resolveKind(t.kind, idx);
+      addTree(t.x, t.z, resolveHeight(k, t.scale, 14.2), 9000 + idx * 9.7, k);
+    });
+    for (const h of course.holes) {
+      if (h.number === hole.number) continue;
+      h.trees.forEach((t, idx) => {
+        const k = resolveKind(t.kind, idx);
+        addTree(t.x, t.z, resolveHeight(k, t.scale, 14.2), h.number * 100 + idx * 11.1, k);
+      });
+    }
+
+    this.lastActiveTrees = trees;
+    this.rebuildCollidableTrees();
+    disposeGroupResources(this.activeTreesGroup);
+    if (this.quality === 'tv') {
+      // Classify once per hole, keeping the full collision set even for distant trees.
+      const near: TreeInstanceInput[] = [];
+      const far: TreeInstanceInput[] = [];
+      const route = [activeTee, ...hole.fairwayPath, pin];
+      for (const tree of trees) {
+        const detailed = route.some((point, i) => {
+          if (!i) return false;
+          const start = route[i - 1];
+          const dx = point.x - start.x;
+          const dz = point.z - start.z;
+          const x = tree.x - start.x;
+          const z = tree.z - start.z;
+          const t = THREE.MathUtils.clamp((x * dx + z * dz) / (dx * dx + dz * dz || 1), 0, 1);
+          return (x - t * dx) ** 2 + (z - t * dz) ** 2 < 55 ** 2;
+        });
+        (detailed ? near : far).push(tree);
+      }
+      this.activeTreesGroup.add(
+        buildThemedTreesGroup(near, this.theme, { quality: 'tv' }),
+        buildThemedTreesGroup(far, this.theme, { quality: 'tv', isBackdrop: true })
+      );
+    } else {
+      this.activeTreesGroup.add(buildThemedTreesGroup(trees, this.theme, { quality: this.quality }));
+    }
+    this.ensurePackTreesLoaded();
+  }
+}

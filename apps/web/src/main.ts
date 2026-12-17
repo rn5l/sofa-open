@@ -1,0 +1,2396 @@
+import './styles/main.css';
+import * as THREE from 'three';
+import savedGolfer from './avatar/avatarConfig.json';
+import { AVATAR_PRESETS, GolferAvatar, type AvatarConfig } from './avatar/GolferAvatar';
+import { SoundEngine } from './audio/SoundEngine';
+import {
+  CLUB_BAG,
+  computeFastShotEstimate,
+  createInitialBallState,
+  DEFAULT_PLAYER_PROFILE,
+  getActiveCourse,
+  getActiveHoles,
+  getAvailableCourses,
+  getEffectiveClubMaxMeters,
+  getHazardReason,
+  getPinPosition,
+  getScaledClubSpec,
+  getTeePosition,
+  launchBall,
+  resolveClubId,
+  sampleHoleTerrain,
+  selectRecommendedClubIndex,
+  setActiveCourse,
+  solvePinPowerMarkers,
+  stepBallPhysics,
+  swingEventToShotCommand,
+  type AvatarStyle,
+  type BallState,
+  type CastShotPayload,
+  type GameQuality,
+  type HoleDefinition,
+  type PinPowerMarkers,
+  type PlayerSkillProfile,
+  type ShotCommand,
+  type SpinMode,
+  type SwingPreviewState,
+  type TeeBoxCategory
+} from '@golf2/golf-core';
+import { SwingInputManager } from './input/SwingInputManager';
+import { ImpactParticles } from './scene/ImpactParticles';
+import { CourseBuilder } from './scene/CourseBuilder';
+import { createBallDimpleTexture } from './scene/ProceduralTextures';
+import {
+  createAtmosphericSkyMaterial,
+  resolveCourseTheme,
+  type CourseThemeId,
+  type HudThemeId,
+  type ThemeDefinition
+} from './scene/themes';
+import { MinimapRenderer } from './ui/MinimapRenderer';
+import {
+  formatRelativeToPar,
+  getScoreLabel,
+  renderScorecardTable,
+  type PlayerRoundState
+} from './ui/ScorecardView';
+
+const PLAYER_COLORS = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399'];
+const HANDICAP_STORAGE_KEY = 'golf2.handicap';
+
+function loadSavedHandicap(): number {
+  try {
+    const raw = window.localStorage.getItem(HANDICAP_STORAGE_KEY);
+    if (raw !== null) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) return Math.max(0, Math.min(54, Math.round(parsed)));
+    }
+  } catch {
+    // Ignore storage access errors in restricted frames
+  }
+  return DEFAULT_PLAYER_PROFILE.handicap;
+}
+
+type CameraMode = 'address' | 'green' | 'flyover';
+
+interface ActivePlayerShotState {
+  playerIdx: number;
+  ball: BallState;
+  strokes: number;
+  holedOut: boolean;
+  lastSafePos: THREE.Vector3;
+}
+
+class GolfGameApp {
+  private readonly canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(44, 1, 0.2, 1800);
+  private readonly hemiLight = new THREE.HemisphereLight('#ffe3b8', '#243d32', 0.95);
+  private readonly sunLight = new THREE.DirectionalLight('#ffcf86', 2.1);
+  private skyMesh!: THREE.Mesh;
+
+  private readonly courseBuilder: CourseBuilder;
+  private readonly avatar: GolferAvatar;
+  private readonly impact = new ImpactParticles();
+  private readonly sound = new SoundEngine();
+  private readonly minimap = new MinimapRenderer(
+    document.getElementById('minimap-canvas') as HTMLCanvasElement
+  );
+  private readonly swingInput: SwingInputManager;
+
+  // Ball, tee peg, ground blob shadow, aim ribbon, and pre-allocated flight trail
+  private readonly ballVisualRadius = 0.052;
+  private readonly ballMesh: THREE.Mesh;
+  private readonly teePegMesh: THREE.Mesh;
+  private readonly ballShadow: THREE.Mesh;
+  private readonly aimRibbon: THREE.Mesh;
+  private readonly targetRing: THREE.Mesh;
+  private readonly rollPreviewLine: THREE.Line;
+  private readonly maxTrailPoints = 120;
+  private readonly trailPositions = new Float32Array(120 * 3);
+  private readonly trailLine: THREE.Line;
+  private trailPoints: THREE.Vector3[] = [];
+
+  // Game configuration & round state
+  private readonly tvMode: boolean;
+  private readonly benchMode: boolean;
+  private readonly tvFpsCap: number;
+  private readonly tvMaxHeight: number;
+  private readonly tvShadowMode: 'off' | 'basic' | 'soft';
+  private activeTheme: ThemeDefinition;
+  private hudOverride: HudThemeId | 'auto' = 'auto';
+  private avatarManualOverride = false;
+  private quality: GameQuality = 'high';
+  private avatarStyle: AvatarStyle = 'solid';
+  private teeCategory: TeeBoxCategory = 'men';
+  private playerCount = 1;
+  private customPlayerNames: string[] = [];
+  private players: PlayerRoundState[] = [];
+  private activeHoleIdx = 0;
+  private holeStates: ActivePlayerShotState[] = [];
+  private currentTurnIdx = 0; // index into holeStates
+
+  // Shot state
+  private clubIdx = 0;
+  private spinMode: SpinMode = 'normal';
+  private playerProfile: PlayerSkillProfile = { handicap: loadSavedHandicap() };
+  private cachedMarkersKey = '';
+  private cachedMarkers: PinPowerMarkers | null = null;
+  private landingPoint: THREE.Vector3 | null = null;
+  private flightTime = 0;
+  private shotResultTimer = 0;
+  private readonly flightReadout = document.getElementById('flight-readout')!;
+  private readonly powerBar = document.getElementById('tv-power') as HTMLMeterElement;
+  private readonly result = document.getElementById('shot-result')!;
+  private readonly range = document.getElementById('tv-range')!;
+  private lastFlightUpdate = -1;
+  private turnId = 0;
+  private gridOverride: boolean | undefined;
+  private gridEnabled(): boolean {
+    return this.gridOverride ?? this.currentShotState.ball.surface === 'green';
+  }
+  private toggleGrid(value?: boolean): void {
+    this.gridOverride = value ?? !this.gridEnabled();
+    this.updateHUD();
+  }
+
+  private followYaw = 0;
+  private returnOrbit?: { elapsed: number; yaw: number; sweep?: number; radius: number; height: number; look: THREE.Vector3 };
+  private aimYawRad = 0;
+  private pinBaseYawRad = 0;
+  private windAngleRad = 0.6;
+  private windSpeed = 2.4;
+  private windVec = new THREE.Vector2();
+  private cameraMode: CameraMode = 'address';
+
+  private shotInProgress = false;
+  private shotStartPos = new THREE.Vector3();
+  private flyoverAngle = 0;
+  private cameraTargetPos = new THREE.Vector3();
+  private cameraLookAt = new THREE.Vector3();
+  private currentLookAt = new THREE.Vector3();
+  private calloutTimer = 0;
+  private pendingResetTimer = 0;
+  private canvasOrbitYawOffset = 0;
+  private cameraZoomOffset = 0;
+  private cameraHeightOffset = 0;
+
+  // TV Cast & benchmark telemetry
+  private pendingCastRequest: { token: number; mode: 'golfPreview' | 'golfGame' } | null = null;
+  private shotFrames = 0;
+  private shotStartWallMs = 0;
+  private lastRenderWallMs = 0;
+  private benchFpsSmooth = 30;
+  private benchEl: HTMLDivElement | null = null;
+  private tvHintEl: HTMLDivElement | null = null;
+  private sunDirection = new THREE.Vector3(0.75, 0.25, 0.55).normalize();
+  private holeSunAzimuthRad = 0.55;
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+
+  // Timing
+  private lastFrameMs = performance.now();
+  private elapsedSec = 0;
+  private keysPressed = new Set<string>();
+
+  constructor() {
+    const params = new URLSearchParams(window.location.search);
+    this.tvMode = params.get('tv') === '1';
+    this.benchMode = params.get('bench') === '1';
+    this.tvFpsCap = this.tvMode && params.get('fps') !== '60' ? 30 : 60;
+    const resParam = Number(params.get('res'));
+    this.tvMaxHeight = Number.isFinite(resParam) && resParam >= 360 ? Math.min(1080, Math.round(resParam)) : 540;
+    const shadowsParam = params.get('shadows');
+    if (!this.tvMode) {
+      this.tvShadowMode = 'soft';
+    } else if (shadowsParam === '0' || shadowsParam === 'off') {
+      this.tvShadowMode = 'off';
+    } else if (shadowsParam !== 'soft') {
+      this.tvShadowMode = 'basic';
+    } else {
+      this.tvShadowMode = 'soft';
+    }
+    this.activeTheme = resolveCourseTheme(params.get('theme') ?? 'sunlit');
+    const hudParam = params.get('hud');
+    if (hudParam === 'clubhouse' || hudParam === 'sunlit' || hudParam === 'nordic') {
+      this.hudOverride = hudParam;
+    }
+    if (this.tvMode) {
+      this.quality = 'tv';
+      document.documentElement.classList.add('is-tv-mode');
+      document.body.classList.add('tv-mode');
+    }
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: !this.tvMode,
+      powerPreference: this.tvMode ? 'default' : 'high-performance'
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = this.activeTheme.lighting.exposure;
+    this.renderer.shadowMap.enabled = this.tvShadowMode !== 'off';
+    this.renderer.shadowMap.type =
+      this.tvShadowMode === 'basic' ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    if (this.tvMode) {
+      this.renderer.shadowMap.autoUpdate = false;
+    } else {
+      this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      this.pmremGenerator.compileEquirectangularShader();
+    }
+
+    this.setupLightingAndSky();
+
+    this.courseBuilder = new CourseBuilder(this.scene, this.activeTheme);
+    this.courseBuilder.setOnAssetsReady(() => this.requestShadowMapUpdate());
+    const initialAvatar = AVATAR_PRESETS[this.activeTheme.defaultAvatarPreset];
+    this.avatar = new GolferAvatar(initialAvatar.style, this.quality, initialAvatar);
+    this.scene.add(this.avatar.root);
+
+    // Golf ball (proportioned to sit cleanly atop turf / tee peg without half-burying) + tee peg + shadow
+    const ballTex = createBallDimpleTexture();
+    this.ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(this.ballVisualRadius, 16, 14),
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: ballTex,
+        roughness: 0.35,
+        metalness: 0.0
+      })
+    );
+    this.ballMesh.castShadow = !this.tvMode;
+    this.scene.add(this.ballMesh);
+
+    this.teePegMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.006, 0.048, 8),
+      new THREE.MeshStandardMaterial({ color: '#eadcb4', roughness: 0.65 })
+    );
+    this.teePegMesh.castShadow = !this.tvMode;
+    this.scene.add(this.teePegMesh);
+
+    this.ballShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.14, 12),
+      new THREE.MeshBasicMaterial({
+        color: '#0b1c12',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false
+      })
+    );
+    this.ballShadow.rotation.x = -Math.PI / 2;
+    this.scene.add(this.ballShadow, this.impact.points);
+
+    // Luminous glowing tapered 3D shot preview ribbon
+    const aimMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(this.activeTheme.palette.aimRibbon) },
+        uOpacity: { value: 0.72 }
+      },
+      vertexShader: `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+      fragmentShader: `
+uniform vec3 uColor;
+uniform float uOpacity;
+varying vec2 vUv;
+void main() {
+  float edge = abs(vUv.x * 2.0 - 1.0);
+  float glow = 0.36 + 0.64 * pow(edge, 1.35);
+  float startFade = smoothstep(0.0, 0.04, vUv.y);
+  float endFade = 1.0 - smoothstep(0.84, 1.0, vUv.y);
+  float alpha = glow * startFade * endFade * uOpacity;
+  vec3 col = mix(uColor, vec3(1.0, 1.0, 0.92), pow(edge, 2.5) * 0.45);
+  gl_FragColor = vec4(col, alpha);
+}`
+    });
+    this.aimRibbon = new THREE.Mesh(new THREE.BufferGeometry(), aimMat);
+    this.aimRibbon.renderOrder = 15;
+    this.scene.add(this.aimRibbon);
+
+    // Target landing ring (inner crisp ring + outer soft glow ring when enabled by style pack)
+    this.targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.96, 36),
+      new THREE.MeshBasicMaterial({
+        color: this.activeTheme.shotArc.ringColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      })
+    );
+    this.targetRing.rotation.x = -Math.PI / 2;
+    this.targetRing.renderOrder = 15;
+
+    const targetOuterGlow = new THREE.Mesh(
+      new THREE.RingGeometry(1.14, 1.82, 36),
+      new THREE.MeshBasicMaterial({
+        color: this.activeTheme.shotArc.ringColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false
+      })
+    );
+    targetOuterGlow.name = 'target-ring-glow';
+    this.targetRing.add(targetOuterGlow);
+    this.scene.add(this.targetRing);
+
+    this.rollPreviewLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false
+      })
+    );
+    this.rollPreviewLine.renderOrder = 15;
+    this.rollPreviewLine.visible = false;
+    this.scene.add(this.rollPreviewLine);
+
+    // Pre-allocated shot flight trail (zero GC/GPU allocations in flight)
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3));
+    trailGeo.setDrawRange(0, 0);
+    this.trailLine = new THREE.Line(
+      trailGeo,
+      new THREE.LineBasicMaterial({ color: this.activeTheme.palette.trail, transparent: true, opacity: 0.85 })
+    );
+    this.scene.add(this.trailLine);
+
+    // Swing Controller (Drag + 3-Click)
+    this.swingInput = new SwingInputManager(
+      {
+        onModeChange: (mode) => {
+          document.getElementById('mode-drag-btn')?.classList.toggle('is-active', mode === 'drag');
+          document.getElementById('mode-click-btn')?.classList.toggle('is-active', mode === 'click');
+        },
+        onPreviewUpdate: (preview) => this.handleSwingPreview(preview),
+        onShotCommit: (shot) => this.executeShot(shot)
+      },
+      {
+        wrap: document.getElementById('click-meter-wrap')!,
+        fill: document.getElementById('click-meter-fill')!,
+        target: document.getElementById('click-meter-target')!,
+        cursor: document.getElementById('click-meter-cursor')!,
+        button: document.getElementById('btn-click-swing') as HTMLButtonElement,
+        prompt: document.getElementById('swing-prompt')!,
+        stats: document.getElementById('swing-stats')!
+      },
+      {
+        wrap: document.getElementById('drag-swing-wrap')!,
+        pad: document.getElementById('drag-swing-pad')!,
+        arc: document.getElementById('drag-power-arc')!,
+        handle: document.getElementById('drag-handle')!,
+        prompt: document.getElementById('swing-prompt')!,
+        stats: document.getElementById('swing-stats')!
+      }
+    );
+
+    setActiveCourse('dortmund');
+    this.syncCourseSelectorOptions();
+
+    this.applyQualitySettings();
+    this.applyTheme(this.activeTheme.id, this.hudOverride, true);
+    this.courseBuilder.buildUnifiedCourseWorld(this.quality);
+    this.bindUIEvents();
+    this.syncHandicapUI();
+    this.installDialogFallbacks();
+    this.installTvOverlays();
+    this.installCastBridge();
+    this.handleResize();
+
+    window.addEventListener('resize', () => this.handleResize());
+
+    const initialHoleParam = Number(params.get('hole') || '1');
+    const holes = getActiveHoles();
+    const startIdx = Math.max(0, Math.min(holes.length - 1, initialHoleParam - 1));
+    this.startNewRound(startIdx);
+    this.postToCastParent({ type: 'ready', ...this.getTelemetry() });
+    requestAnimationFrame(this.loop);
+  }
+
+  private setupLightingAndSky(): void {
+    this.scene.fog =
+      this.activeTheme.id === 'golden-hour'
+        ? new THREE.FogExp2(this.activeTheme.lighting.fogColor, 0.00185)
+        : new THREE.Fog(
+            this.activeTheme.lighting.fogColor,
+            this.activeTheme.lighting.fogNear,
+            this.activeTheme.lighting.fogFar
+          );
+
+    const skyGeo = new THREE.SphereGeometry(1150, 32, 20);
+    this.sunDirection.set(...this.activeTheme.lighting.sunPos).normalize();
+    const skyMat = createAtmosphericSkyMaterial(this.activeTheme, this.sunDirection);
+    this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyMesh);
+
+    this.scene.add(this.hemiLight);
+
+    this.sunLight.castShadow = this.tvShadowMode !== 'off';
+    const shadowRes = this.tvMode ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = this.tvMode ? 0.05 : 0.04;
+    const halfSpan = this.tvMode ? 110 : 125;
+    this.sunLight.shadow.camera.left = -halfSpan;
+    this.sunLight.shadow.camera.right = halfSpan;
+    this.sunLight.shadow.camera.top = halfSpan;
+    this.sunLight.shadow.camera.bottom = -halfSpan;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 520;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+  }
+
+  private requestShadowMapUpdate(): void {
+    if (this.tvMode && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  private updateEnvironmentIBL(): void {
+    if (this.tvMode || !this.pmremGenerator) {
+      this.scene.environment = null;
+      return;
+    }
+    const envScene = new THREE.Scene();
+    const domeGeo = new THREE.SphereGeometry(40, 24, 14);
+    const domeMat = createAtmosphericSkyMaterial(this.activeTheme, this.sunDirection);
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    const groundMat = new THREE.MeshBasicMaterial({
+      color: this.activeTheme.lighting.hemiGround,
+      side: THREE.BackSide
+    });
+    const groundGeo = new THREE.SphereGeometry(38, 16, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5);
+    envScene.add(new THREE.Mesh(groundGeo, groundMat));
+
+    const nextRT = this.pmremGenerator.fromScene(envScene, 0.04);
+    this.envRT?.dispose();
+    this.envRT = nextRT;
+    this.scene.environment = nextRT.texture;
+    (this.scene as unknown as { environmentIntensity?: number }).environmentIntensity =
+      this.activeTheme.id === 'golden-hour' ? 0.68 : 0.42;
+
+    domeGeo.dispose();
+    (domeMat as THREE.Material & { map?: THREE.Texture | null }).map?.dispose();
+    domeMat.dispose();
+    groundGeo.dispose();
+    groundMat.dispose();
+  }
+
+  private updateSunShadowFocus(focusX: number, focusZ: number): void {
+    let sx: number;
+    let sy: number;
+    let sz: number;
+    if (this.activeTheme.id === 'golden-hour') {
+      const dist = 200;
+      sx = Math.sin(this.holeSunAzimuthRad) * dist;
+      sy = 48;
+      sz = Math.cos(this.holeSunAzimuthRad) * dist;
+    } else {
+      [sx, sy, sz] = this.activeTheme.lighting.sunPos;
+    }
+    this.sunDirection.set(sx, sy, sz).normalize();
+    this.sunLight.target.position.set(focusX, 0, focusZ);
+    this.sunLight.target.updateMatrixWorld();
+    this.sunLight.position.set(focusX + sx, sy, focusZ + sz);
+
+    const skyMat = this.skyMesh.material as THREE.ShaderMaterial;
+    if (skyMat.uniforms?.uSunDir) {
+      skyMat.uniforms.uSunDir.value.copy(this.sunDirection);
+    }
+    this.courseBuilder?.setSunDirection(this.sunDirection);
+    this.requestShadowMapUpdate();
+  }
+
+  private switchStylePackWithOverlay(themeId: CourseThemeId, hudOverride: HudThemeId | 'auto'): void {
+    const theme = resolveCourseTheme(themeId);
+    const overlay = document.getElementById('pack-loading-overlay');
+    const titleEl = document.getElementById('pack-loading-title');
+    if (titleEl) titleEl.textContent = `Loading ${theme.name}…`;
+    if (overlay) overlay.hidden = false;
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          this.applyTheme(themeId, hudOverride, false);
+        } finally {
+          if (overlay) overlay.hidden = true;
+        }
+      });
+    });
+  }
+
+  private applyTheme(themeId: CourseThemeId, hudOverride: HudThemeId | 'auto' = this.hudOverride, skipRebuild = false): void {
+    const theme = resolveCourseTheme(themeId);
+    this.activeTheme = theme;
+    this.hudOverride = hudOverride;
+    const hudTheme: HudThemeId = hudOverride === 'auto' ? theme.defaultHud : hudOverride;
+
+    document.documentElement.dataset.theme = theme.id;
+    document.documentElement.dataset.hudTheme = hudTheme;
+    this.renderer.toneMappingExposure = theme.lighting.exposure;
+
+    this.scene.fog =
+      theme.id === 'golden-hour'
+        ? new THREE.FogExp2(theme.lighting.fogColor, theme.lighting.fogDensity ?? 0.0017)
+        : new THREE.Fog(theme.lighting.fogColor, theme.lighting.fogNear, theme.lighting.fogFar);
+
+    const oldSkyMat = this.skyMesh.material as THREE.Material & { map?: THREE.Texture | null };
+    oldSkyMat.map?.dispose();
+    oldSkyMat.dispose();
+    this.skyMesh.material = createAtmosphericSkyMaterial(theme, this.sunDirection);
+
+    this.hemiLight.color.set(theme.lighting.hemiSky);
+    this.hemiLight.groundColor.set(theme.lighting.hemiGround);
+    this.hemiLight.intensity = theme.lighting.hemiIntensity * (this.tvMode ? 1.22 : 1.0);
+
+    this.sunLight.color.set(theme.lighting.sunColor);
+    this.sunLight.intensity = theme.lighting.sunIntensity;
+    if (this.holeStates.length > 0) {
+      const p = this.currentShotState.ball.pos;
+      const dirX = Math.sin(this.aimYawRad);
+      const dirZ = Math.cos(this.aimYawRad);
+      this.updateSunShadowFocus(p.x + dirX * 32, p.z + dirZ * 32);
+    } else {
+      this.sunLight.position.set(...theme.lighting.sunPos);
+      this.sunDirection.set(...theme.lighting.sunPos).normalize();
+    }
+
+    const aimMat = this.aimRibbon.material as THREE.ShaderMaterial;
+    aimMat.uniforms.uColor.value.set(theme.shotArc.color);
+    aimMat.uniforms.uOpacity.value = theme.shotArc.opacity;
+    (this.targetRing.material as THREE.MeshBasicMaterial).color.set(theme.shotArc.ringColor);
+    (this.targetRing.material as THREE.MeshBasicMaterial).opacity = theme.shotArc.ringGlow ? 0.88 : 0.68;
+    const glowChild = this.targetRing.getObjectByName('target-ring-glow') as THREE.Mesh | undefined;
+    if (glowChild) {
+      glowChild.visible = theme.shotArc.ringGlow;
+      (glowChild.material as THREE.MeshBasicMaterial).color.set(theme.shotArc.ringColor);
+    }
+    (this.trailLine.material as THREE.LineBasicMaterial).color.set(theme.palette.trail);
+
+    this.minimap.setTheme(theme, hudTheme);
+    if (!this.avatarManualOverride) {
+      const preset = theme.defaultAvatarPreset === 'tour' && savedGolfer.preset === 'tour'
+        ? savedGolfer as AvatarConfig : AVATAR_PRESETS[theme.defaultAvatarPreset];
+      this.avatarStyle = preset.style;
+      this.avatar.applyConfig(preset);
+    }
+
+    if (!skipRebuild) {
+      this.courseBuilder.setTheme(theme);
+      this.courseBuilder.setSunDirection(this.sunDirection);
+      this.updateAimVisuals();
+      this.updateHUD();
+    }
+    this.updateEnvironmentIBL();
+    this.requestShadowMapUpdate();
+
+    const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
+    if (themeSel) themeSel.value = theme.id;
+    const hudSel = document.getElementById('select-hud-skin') as HTMLSelectElement | null;
+    if (hudSel) hudSel.value = hudOverride;
+    const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement | null;
+    if (avatarSel && !this.avatarManualOverride) avatarSel.value = theme.defaultAvatarPreset === 'tour' ? 'tour' : this.avatarStyle;
+  }
+
+  private applyQualitySettings(): void {
+    const dprCap = this.quality === 'tv' ? 1.0 : 1.5;
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    this.renderer.setPixelRatio(dpr);
+  }
+
+  private installDialogFallbacks(): void {
+    // Per Modern Web Guidance: fallback light-dismiss where closedBy isn't supported yet
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+        let pressedOutside = false;
+        const isOutside = (e: PointerEvent) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        dialog.addEventListener('pointerdown', (e) => {
+          pressedOutside = isOutside(e);
+        });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && isOutside(e)) dialog.close();
+        });
+      }
+    }
+  }
+
+  private bindUIEvents(): void {
+    const menuDialog = document.getElementById('menu-dialog') as HTMLDialogElement | null;
+    const scorecardDialog = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+
+    document.getElementById('btn-menu')?.addEventListener('click', () => {
+      const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
+      if (holeSel) holeSel.value = String(this.activeHoleIdx + 1);
+      const qualitySel = document.getElementById('select-quality') as HTMLSelectElement | null;
+      if (qualitySel) qualitySel.value = this.quality;
+      menuDialog?.showModal();
+    });
+
+    for (const closeBtn of document.querySelectorAll<HTMLElement>('[data-close-dialog]')) {
+      closeBtn.addEventListener('click', () => {
+        const id = closeBtn.getAttribute('data-close-dialog');
+        if (id) (document.getElementById(id) as HTMLDialogElement | null)?.close();
+      });
+    }
+
+    document.getElementById('mode-drag-btn')?.addEventListener('click', () => this.swingInput.setMode('drag'));
+    document.getElementById('mode-click-btn')?.addEventListener('click', () => this.swingInput.setMode('click'));
+
+    document.getElementById('btn-club-prev')?.addEventListener('click', () => this.stepClub(1));
+    document.getElementById('btn-club-next')?.addEventListener('click', () => this.stepClub(-1));
+
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-spin]')) {
+      btn.addEventListener('click', () => {
+        const spin = btn.dataset.spin as SpinMode | undefined;
+        const club = CLUB_BAG[this.clubIdx];
+        if (spin === 'bite' && club.loftDeg < 20) return;
+        if (spin === 'roll' || spin === 'normal' || spin === 'bite') {
+          this.setSpinMode(spin);
+        }
+      });
+    }
+
+    const hcpInput = document.getElementById('range-handicap') as HTMLInputElement | null;
+    hcpInput?.addEventListener('input', () => {
+      const hcp = Math.max(0, Math.min(54, Math.round(Number(hcpInput.value) || 0)));
+      this.playerProfile = { ...this.playerProfile, handicap: hcp };
+      try {
+        window.localStorage.setItem(HANDICAP_STORAGE_KEY, String(hcp));
+      } catch {
+        // Ignore storage errors
+      }
+      this.cachedMarkers = null;
+      this.syncHandicapUI();
+      if (this.holeStates.length > 0 && !this.shotInProgress) {
+        this.updateAimVisuals();
+        this.updateHUD();
+      }
+    });
+
+    document.getElementById('btn-aim-left')?.addEventListener('click', () => this.adjustAim(0.045));
+    document.getElementById('btn-aim-right')?.addEventListener('click', () => this.adjustAim(-0.045));
+
+    document.getElementById('btn-green-grid')?.addEventListener('click', () => {
+      this.toggleGrid();
+    });
+
+    document.getElementById('btn-flyover')?.addEventListener('click', () => this.cycleCameraMode());
+
+    const openScorecard = () => {
+      this.refreshScorecard();
+      if (menuDialog?.open) menuDialog.close();
+      scorecardDialog?.showModal();
+    };
+    document.getElementById('btn-scorecard')?.addEventListener('click', openScorecard);
+    document.getElementById('btn-view-card')?.addEventListener('click', openScorecard);
+
+    document.getElementById('btn-next-hole')?.addEventListener('click', () => {
+      const next = (this.activeHoleIdx + 1) % getActiveHoles().length;
+      this.loadHole(next);
+    });
+
+    const courseSel = document.getElementById('select-course') as HTMLSelectElement | null;
+    courseSel?.addEventListener('change', () => {
+      setActiveCourse(courseSel.value);
+      this.syncCourseSelectorOptions();
+    });
+
+    document.getElementById('btn-apply-new-round')?.addEventListener('click', () => {
+      const playersSel = document.getElementById('select-players') as HTMLSelectElement;
+      const teeSel = document.getElementById('select-tee') as HTMLSelectElement;
+      const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement;
+      const qualitySel = document.getElementById('select-quality') as HTMLSelectElement;
+      const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement;
+      const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
+      const hudSel = document.getElementById('select-hud-skin') as HTMLSelectElement | null;
+      const soundChk = document.getElementById('toggle-sound') as HTMLInputElement;
+
+      const prevCourseId = getActiveCourse().id;
+      const requestedCourseId = courseSel?.value ?? prevCourseId;
+      const courseChanged = requestedCourseId !== prevCourseId;
+      if (courseChanged) {
+        setActiveCourse(requestedCourseId);
+        this.syncCourseSelectorOptions();
+      }
+
+      const prevQuality = this.quality;
+      const nextThemeId = (themeSel?.value as CourseThemeId | undefined) ?? this.activeTheme.id;
+      const nextTheme = resolveCourseTheme(nextThemeId);
+      const nextAvatarStyle = avatarSel.value as AvatarStyle | 'tour';
+      const themeChanged = nextThemeId !== this.activeTheme.id;
+
+      this.playerCount = Number(playersSel.value);
+      this.teeCategory = teeSel.value as TeeBoxCategory;
+      this.quality = this.tvMode ? 'tv' : qualitySel.value as GameQuality;
+      this.sound.enabled = soundChk.checked;
+
+      const packAvatar = AVATAR_PRESETS[nextTheme.defaultAvatarPreset];
+      if (nextAvatarStyle === 'tour') {
+        const tour = savedGolfer.preset === 'tour' ? savedGolfer as AvatarConfig : AVATAR_PRESETS.tour;
+        this.avatarManualOverride = true;
+        this.avatarStyle = tour.style;
+        this.avatar.applyConfig(tour);
+      } else {
+        this.avatarManualOverride = !themeChanged && nextAvatarStyle !== packAvatar.style;
+        this.avatarStyle = this.avatarManualOverride ? nextAvatarStyle : packAvatar.style;
+        if (this.avatarManualOverride) {
+          this.avatar.applyConfig({ ...packAvatar, style: this.avatarStyle });
+        }
+      }
+
+      this.applyQualitySettings();
+      this.courseBuilder.setTeeCategory(this.teeCategory);
+      if (prevQuality !== this.quality || courseChanged) {
+        this.courseBuilder.buildUnifiedCourseWorld(this.quality);
+      }
+      if (themeChanged) {
+        this.switchStylePackWithOverlay(nextThemeId, (hudSel?.value as HudThemeId | 'auto') ?? 'auto');
+      } else if (themeSel && hudSel) {
+        this.applyTheme(nextThemeId, hudSel.value as HudThemeId | 'auto');
+      }
+
+      menuDialog?.close();
+      const holes = getActiveHoles();
+      const targetIdx = Math.max(0, Math.min(holes.length - 1, Number(holeSel.value) - 1));
+      this.startNewRound(targetIdx);
+    });
+
+    // Canvas horizontal drag for quick aiming / camera glance
+    let canvasDrag = false;
+    let lastX = 0;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      canvasDrag = true;
+      lastX = e.clientX;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!canvasDrag || this.shotInProgress) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      this.adjustAim(-dx * (CLUB_BAG[this.clubIdx].isPutter ? 0.0015 : 0.0045));
+    });
+    window.addEventListener('pointerup', () => {
+      canvasDrag = false;
+    });
+
+    // Mouse wheel zoom
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.tvMode || document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        this.adjustCameraZoom(e.deltaY * 0.004);
+      },
+      { passive: false }
+    );
+
+    // Menu camera sliders & reset
+    const camZoomInput = document.getElementById('range-cam-zoom') as HTMLInputElement | null;
+    camZoomInput?.addEventListener('input', () => {
+      this.cameraZoomOffset = Math.max(-1.6, Math.min(5.5, Number(camZoomInput.value)));
+      this.syncCameraControlsUI();
+    });
+    const camHeightInput = document.getElementById('range-cam-height') as HTMLInputElement | null;
+    camHeightInput?.addEventListener('input', () => {
+      this.cameraHeightOffset = Math.max(-1.1, Math.min(4.5, Number(camHeightInput.value)));
+      this.syncCameraControlsUI();
+    });
+    document.getElementById('btn-reset-cam')?.addEventListener('click', () => {
+      this.resetCameraOffsets();
+    });
+
+    const clubPill = document.getElementById('hud-club-pill');
+    if (clubPill) {
+      clubPill.style.cursor = 'pointer';
+      clubPill.title = 'Click or press ↑/↓ (Q/E) to switch club';
+      clubPill.addEventListener('click', () => this.stepClub(1));
+    }
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT')) return;
+      if (document.querySelector('dialog[open]')) return;
+
+      this.keysPressed.add(e.code);
+
+      if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        this.stepClub(-1);
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        this.stepClub(1);
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        this.swingInput.handleSpacebar();
+      } else if (e.code === 'KeyQ') {
+        this.stepClub(1);
+      } else if (e.code === 'KeyE') {
+        this.stepClub(-1);
+      } else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'KeyX' || e.key === '+') {
+        this.adjustCameraZoom(-0.45);
+      } else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'KeyZ' || e.key === '-') {
+        this.adjustCameraZoom(0.45);
+      } else if (e.code === 'KeyR' || e.code === 'Digit0') {
+        this.resetCameraOffsets(true);
+      } else if (e.code === 'KeyV') {
+        this.cycleCameraMode();
+      } else if (e.code === 'KeyG') {
+        this.toggleGrid();
+      } else if (e.code === 'KeyC') {
+        const club = CLUB_BAG[this.clubIdx];
+        if (club.isPutter) return;
+        const order: SpinMode[] = club.loftDeg < 20 ? ['roll', 'normal'] : ['roll', 'normal', 'bite'];
+        const next = order[(order.indexOf(this.spinMode) + 1) % order.length];
+        this.setSpinMode(next);
+      } else if (e.code === 'KeyM') {
+        const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
+        if (holeSel) holeSel.value = String(this.activeHoleIdx + 1);
+        (document.getElementById('menu-dialog') as HTMLDialogElement | null)?.showModal();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keysPressed.delete(e.code);
+    });
+  }
+
+  private syncCourseSelectorOptions(): void {
+    const course = getActiveCourse();
+    document.title = `SwingClub · ${course.name}`;
+    const menuTitle = document.getElementById('menu-course-title');
+    if (menuTitle) menuTitle.textContent = course.name;
+    const scorecardTitle = document.getElementById('scorecard-title');
+    if (scorecardTitle) scorecardTitle.textContent = `Scorecard — ${course.name}`;
+
+    const courseSel = document.getElementById('select-course') as HTMLSelectElement | null;
+    if (courseSel) {
+      courseSel.innerHTML = '';
+      for (const c of getAvailableCourses()) {
+        if (c.id !== 'dortmund' || c.holesCount === 0) continue;
+        courseSel.add(new Option(`${c.name} (${c.holesCount} Holes)`, c.id));
+      }
+      courseSel.value = course.id;
+    }
+
+    const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
+    if (holeSel) {
+      holeSel.innerHTML = '';
+      for (const h of course.holes) {
+        holeSel.add(new Option(`Hole ${h.number} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
+      }
+      holeSel.value = String(Math.min(course.holes.length, Math.max(1, this.activeHoleIdx + 1)));
+    }
+  }
+
+  private get activeHole(): HoleDefinition {
+    return getActiveHoles()[this.activeHoleIdx];
+  }
+
+  private get currentShotState(): ActivePlayerShotState {
+    return this.holeStates[this.currentTurnIdx];
+  }
+
+  private startNewRound(startHoleIdx: number): void {
+    window.clearTimeout(this.pendingResetTimer);
+    const holes = getActiveHoles();
+    this.players = Array.from({ length: this.playerCount }, (_, idx) => ({
+      name: this.customPlayerNames[idx]?.trim() || `Spieler ${idx + 1}`,
+      color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+      scores: holes.map(() => null)
+    }));
+    document.documentElement.classList.remove('has-last-shot');
+    document.getElementById('hud-last-dist')!.textContent = '—';
+    document.getElementById('hud-last-shape')!.textContent = '—';
+    this.loadHole(startHoleIdx);
+  }
+
+  private loadHole(holeIdx: number): void {
+    window.clearTimeout(this.pendingResetTimer);
+    this.result.hidden = true;
+    this.impact.points.visible = false;
+    this.activeHoleIdx = holeIdx;
+    const hole = this.activeHole;
+    const hcCard = document.getElementById('hole-complete-card')!;
+    hcCard.hidden = true;
+
+    this.courseBuilder.setTeeCategory(this.teeCategory);
+    this.courseBuilder.setActiveHole(hole);
+
+    // Center shadow frustum over active hole with dramatic diagonal hole sun alignment
+    const tee = getTeePosition(hole, this.teeCategory);
+    const pin = getPinPosition(hole);
+    this.pinBaseYawRad = Math.atan2(pin.x - tee.x, pin.z - tee.z);
+    this.holeSunAzimuthRad = this.pinBaseYawRad + 1.05;
+    this.updateSunShadowFocus(tee.x * 0.7 + pin.x * 0.3, tee.z * 0.7 + pin.z * 0.3);
+
+    // Generate breezy Dortmund racecourse wind
+    this.windAngleRad = Math.random() * Math.PI * 2;
+    this.windSpeed = Number((1.2 + Math.random() * 4.4).toFixed(1));
+    this.windVec.set(
+      Math.sin(this.windAngleRad) * this.windSpeed,
+      Math.cos(this.windAngleRad) * this.windSpeed
+    );
+
+    // Initialize each player's ball on tee
+    this.holeStates = this.players.map((_, idx) => {
+      const ball = createInitialBallState(hole, tee.x, tee.z);
+      const teeHeight = sampleHoleTerrain(hole, tee.x, tee.z, this.teeCategory).height;
+      ball.pos.y = teeHeight + 0.042;
+      return {
+        playerIdx: idx,
+        ball,
+        strokes: 0,
+        holedOut: false,
+        lastSafePos: new THREE.Vector3(tee.x, teeHeight + 0.042, tee.z)
+      };
+    });
+
+    this.currentTurnIdx = 0;
+    this.shotInProgress = false;
+    this.cameraMode = 'address';
+    this.trailPoints = [];
+    this.updateTrailGeometry();
+
+    this.prepareNextTurn();
+    this.snapCameraImmediate();
+    this.requestShadowMapUpdate();
+    this.showCallout(`LOCH ${hole.number} • PAR ${hole.par}`, 'default', 1800);
+  }
+
+  private prepareNextTurn(): void {
+    const hole = this.activeHole;
+    const pin = getPinPosition(hole);
+
+    // Pick player farthest from pin who hasn't holed out
+    let bestIdx = -1;
+    let maxDist = -1;
+    this.holeStates.forEach((st, idx) => {
+      if (st.holedOut) return;
+      const d = Math.hypot(st.ball.pos.x - pin.x, st.ball.pos.z - pin.z);
+      if (d > maxDist) {
+        maxDist = d;
+        bestIdx = idx;
+      }
+    });
+
+    if (bestIdx === -1) {
+      this.onHoleFinished();
+      return;
+    }
+
+    this.currentTurnIdx = bestIdx;
+    this.turnId++;
+    this.gridOverride = undefined;
+    this.powerBar.hidden = true;
+    if (this.tvHintEl) this.tvHintEl.hidden = true;
+    document.body.classList.remove('in-flight', 'finished');
+    this.flightReadout.hidden = true;
+    const state = this.currentShotState;
+    state.lastSafePos.copy(state.ball.pos);
+
+    const ballGroundY = Math.max(
+      sampleHoleTerrain(hole, state.ball.pos.x, state.ball.pos.z, this.teeCategory).height,
+      this.courseBuilder.sampleRenderedHeight(state.ball.pos.x, state.ball.pos.z)
+    );
+    this.ballShadow.position.set(state.ball.pos.x, ballGroundY + 0.02, state.ball.pos.z);
+    this.ballShadow.scale.setScalar(1);
+    (this.ballShadow.material as THREE.MeshBasicMaterial).opacity = 0.42;
+    this.ballShadow.visible = true;
+
+    this.aimYawRad = Math.atan2(pin.x - state.ball.pos.x, pin.z - state.ball.pos.z);
+    this.canvasOrbitYawOffset = 0;
+
+    const dirX = Math.sin(this.aimYawRad);
+    const dirZ = Math.cos(this.aimYawRad);
+    this.updateSunShadowFocus(state.ball.pos.x + dirX * 32, state.ball.pos.z + dirZ * 32);
+    if (this.activeTheme.id === 'golden-hour') {
+      this.updateEnvironmentIBL();
+      this.requestShadowMapUpdate();
+    }
+
+    const isOnGreen = state.ball.surface === 'green';
+    const isInBunker = state.ball.surface === 'bunker';
+    this.clubIdx = selectRecommendedClubIndex(
+      maxDist,
+      isOnGreen,
+      isInBunker,
+      state.ball.surface,
+      this.playerProfile
+    );
+    this.setSpinMode('normal', true);
+    this.cachedMarkers = null;
+
+    this.syncVisualBallPosition(state, ballGroundY);
+    this.ballMesh.visible = true;
+
+    this.avatar.root.visible = true;
+    this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
+    this.alignAvatarToBall(state.ball.pos, ballGroundY);
+    this.avatar.resetToIdle();
+
+    this.swingInput.setEnabled(true);
+    this.updateAimVisuals();
+    this.updateHUD();
+    this.requestShadowMapUpdate();
+  }
+
+  private handleSwingPreview(preview: SwingPreviewState): void {
+    if (this.shotInProgress) return;
+    this.avatar.setLiveBackswing(preview.backswing, preview.faceAngleDeg);
+    this.powerBar.hidden = !this.tvMode || !preview.active || preview.backswing < 0.01;
+    this.powerBar.value = preview.backswing;
+  }
+
+  private executeShot(shot: ShotCommand): void {
+    if (this.shotInProgress) return;
+    const state = this.currentShotState;
+    const club = CLUB_BAG[this.clubIdx];
+
+    this.shotInProgress = true;
+    this.avatar.root.visible = true;
+    this.result.hidden = this.powerBar.hidden = true;
+    this.lastFlightUpdate = -1;
+    this.swingInput.setEnabled(false);
+    this.aimRibbon.visible = false;
+    this.targetRing.visible = false;
+    this.rollPreviewLine.visible = false;
+    this.cameraMode = 'address';
+
+    this.shotStartPos.copy(state.ball.pos);
+    this.shotFrames = 0;
+    this.flightTime = 0;
+    this.followYaw = this.aimYawRad;
+    this.returnOrbit = undefined;
+    this.shotStartWallMs = performance.now();
+    this.trailPoints = [state.ball.pos.clone()];
+    this.updateTrailGeometry();
+
+    state.strokes += 1;
+    this.updateHUD();
+
+    const pin = getPinPosition(this.activeHole);
+    const distToPin = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+    const effectiveMax = getEffectiveClubMaxMeters(
+      club,
+      distToPin,
+      state.ball.surface,
+      this.playerProfile
+    );
+    const activeSpin = shot.spinMode ?? this.spinMode;
+
+    this.avatar.triggerSwing(
+      shot.power,
+      shot.faceAngleDeg,
+      () => {
+        // Ball impact!
+        document.body.classList.add('in-flight');
+        this.courseBuilder.setGreenGridVisible(false);
+        this.teePegMesh.visible = false;
+        const sand = state.ball.surface === 'bunker';
+        this.sound.playClubHit(shot.power, club, sand, shot.sweetSpot);
+        if (!club.isPutter && (sand || state.ball.surface === 'rough' || state.ball.surface === 'fairway')) {
+          this.impact.emit(this.ballMesh.position, sand ? 'bunker' : 'grass', this.aimYawRad, shot.power);
+        }
+        launchBall(
+          state.ball,
+          this.activeHole,
+          club,
+          this.aimYawRad,
+          { ...shot, spinMode: activeSpin },
+          effectiveMax,
+          this.playerProfile
+        );
+
+        const shapeEl = document.getElementById('hud-last-shape')!;
+        if (Math.abs(shot.faceAngleDeg) < 2) shapeEl.textContent = 'Straight';
+        else if (shot.faceAngleDeg < 0) shapeEl.textContent = 'Draw / Hook';
+        else shapeEl.textContent = 'Fade / Slice';
+      }
+    );
+  }
+
+  private alignAvatarToBall(ballPos: THREE.Vector3, knownGroundY?: number): void {
+    const renderedBallGroundY =
+      knownGroundY ?? this.courseBuilder.sampleRenderedHeight(ballPos.x, ballPos.z);
+    const effectiveBallY = Math.max(ballPos.y, renderedBallGroundY + 0.042);
+    const stance = this.avatar.getStancePosition(ballPos, this.aimYawRad);
+    const stanceGroundY = this.courseBuilder.sampleRenderedHeight(stance.x, stance.z);
+    this.avatar.alignToShot(
+      new THREE.Vector3(ballPos.x, effectiveBallY, ballPos.z),
+      this.aimYawRad,
+      stanceGroundY,
+      this.teePegMesh.visible ? 0.036 : 0
+    );
+  }
+
+  private stepClub(delta: number): void {
+    if (this.shotInProgress) return;
+    this.clubIdx = (this.clubIdx + delta + CLUB_BAG.length) % CLUB_BAG.length;
+    const club = CLUB_BAG[this.clubIdx];
+    if (club.loftDeg < 20 && this.spinMode === 'bite') {
+      this.setSpinMode('normal', true);
+    }
+    this.avatar.setClubVisual(club);
+    this.syncVisualBallPosition(this.currentShotState);
+    this.alignAvatarToBall(this.currentShotState.ball.pos);
+    this.updateAimVisuals();
+    this.updateHUD();
+  }
+
+  private syncVisualBallPosition(state: ActivePlayerShotState, knownGroundY?: number): void {
+    const club = CLUB_BAG[this.clubIdx];
+    const groundY =
+      knownGroundY ?? this.courseBuilder.sampleRenderedHeight(state.ball.pos.x, state.ball.pos.z);
+    const onTeePeg = !this.shotInProgress && state.ball.surface === 'tee' && !club.isPutter;
+    this.teePegMesh.visible = onTeePeg;
+    if (onTeePeg) {
+      this.teePegMesh.position.set(state.ball.pos.x, groundY + 0.022, state.ball.pos.z);
+    }
+    const visualY = Math.max(state.ball.pos.y, groundY + 0.042);
+    this.ballMesh.position.set(
+      state.ball.pos.x,
+      visualY + (this.ballVisualRadius - 0.042) + (onTeePeg ? 0.036 : 0),
+      state.ball.pos.z
+    );
+  }
+
+  private adjustAim(deltaRad: number): void {
+    if (this.shotInProgress) return;
+    this.aimYawRad += deltaRad;
+    this.alignAvatarToBall(this.currentShotState.ball.pos);
+    this.updateAimVisuals();
+    this.updateDirectionHUD();
+  }
+
+  private cycleCameraMode(): void {
+    if (this.shotInProgress) return;
+    const order: CameraMode[] = ['address', 'green', 'flyover'];
+    const next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+    this.cameraMode = next;
+    this.avatar.root.visible = next === 'address';
+    this.updateHUD();
+  }
+
+  private setSpinMode(mode: SpinMode, silent = false): void {
+    this.spinMode = mode;
+    this.cachedMarkers = null;
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-spin]')) {
+      btn.classList.toggle('is-active', btn.dataset.spin === mode);
+    }
+    if (!silent && !this.shotInProgress && this.holeStates.length > 0) {
+      this.updateAimVisuals();
+      this.updateHUD();
+    }
+  }
+
+  private syncHandicapUI(): void {
+    const hcp = this.playerProfile.handicap;
+    const input = document.getElementById('range-handicap') as HTMLInputElement | null;
+    if (input) input.value = String(hcp);
+    const valEl = document.getElementById('val-handicap');
+    if (valEl) valEl.textContent = `HCP ${hcp}`;
+    const previewEl = document.getElementById('handicap-preview');
+    if (previewEl) {
+      const ids = ['driver', '7i', 'pw', 'lw'];
+      const parts = ids
+        .map((id) => CLUB_BAG.find((c) => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((c) => `${c.shortName} ${getScaledClubSpec(c, this.playerProfile).nominalMeters} m`);
+      previewEl.textContent = parts.join(' · ');
+    }
+  }
+
+  private getPinMarkers(distToPin: number, effectiveMax: number): PinPowerMarkers {
+    const state = this.currentShotState;
+    const club = CLUB_BAG[this.clubIdx];
+    const key = [
+      this.activeHole.number,
+      state.ball.pos.x.toFixed(2),
+      state.ball.pos.z.toFixed(2),
+      club.id,
+      this.spinMode,
+      this.playerProfile.handicap,
+      Math.round(distToPin * 10),
+      effectiveMax
+    ].join('|');
+    if (this.cachedMarkers && this.cachedMarkersKey === key) {
+      return this.cachedMarkers;
+    }
+    const pin = getPinPosition(this.activeHole);
+    const pinYawRad = Math.atan2(pin.x - state.ball.pos.x, pin.z - state.ball.pos.z);
+    this.cachedMarkersKey = key;
+    this.cachedMarkers = solvePinPowerMarkers(
+      this.activeHole,
+      state.ball.pos,
+      club,
+      pinYawRad,
+      distToPin,
+      this.spinMode,
+      effectiveMax,
+      this.playerProfile,
+      state.ball.surface,
+      this.windVec
+    );
+    return this.cachedMarkers;
+  }
+
+  private updateAimVisuals(): void {
+    const state = this.currentShotState;
+    const club = CLUB_BAG[this.clubIdx];
+    const pin = getPinPosition(this.activeHole);
+    const distToPin = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+    const effectiveMax = getEffectiveClubMaxMeters(
+      club,
+      distToPin,
+      state.ball.surface,
+      this.playerProfile
+    );
+
+    const liftedPts: THREE.Vector3[] = [];
+    let simCarryPos: THREE.Vector3 | null = null;
+    let simCarryDist = 0;
+
+
+    if (club.isPutter) {
+      // Straight putting guide line (no physics simulation needed)
+      const straightLen = Math.min(effectiveMax, Math.max(4, distToPin * 1.15));
+      const dirX = Math.sin(this.aimYawRad);
+      const dirZ = Math.cos(this.aimYawRad);
+      const steps = 10;
+      for (let i = 0; i <= steps; i++) {
+        const d = (straightLen * i) / steps;
+        const px = state.ball.pos.x + dirX * d;
+        const pz = state.ball.pos.z + dirZ * d;
+        const py = this.courseBuilder.sampleRenderedHeight(px, pz) + 0.06;
+        liftedPts.push(new THREE.Vector3(px, py, pz));
+      }
+    } else {
+      const sim = computeFastShotEstimate(
+        this.activeHole,
+        state.ball.pos,
+        club,
+        this.aimYawRad,
+        1.0,
+        this.spinMode,
+        effectiveMax,
+        this.playerProfile,
+        state.ball.surface,
+        this.windVec
+      );
+      simCarryPos = sim.carryPos;
+      simCarryDist = sim.carryDist;
+
+
+      for (let idx = 0; idx < sim.carryPoints.length; idx++) {
+        const p = sim.carryPoints[idx];
+        const groundH = this.courseBuilder.sampleRenderedHeight(p.x, p.z);
+        const minOffset = idx === 0 ? 0.04 : 0.05;
+        liftedPts.push(new THREE.Vector3(p.x, Math.max(p.y, groundH + minOffset), p.z));
+      }
+      if (liftedPts.length < 2) {
+        const fallbackEnd = sim.carryPos.clone();
+        fallbackEnd.y = Math.max(
+          fallbackEnd.y,
+          this.courseBuilder.sampleRenderedHeight(fallbackEnd.x, fallbackEnd.z) + 0.06
+        );
+        liftedPts.push(fallbackEnd);
+      }
+    }
+
+
+    const nPts = liftedPts.length;
+    const sideX = Math.cos(this.aimYawRad);
+    const sideZ = -Math.sin(this.aimYawRad);
+    const baseHalfWidth = club.isPutter ? 0.032 : this.activeTheme.shotArc.baseWidth * 0.5;
+    const geometry = this.aimRibbon.geometry;
+    // Keep GPU buffers across aim changes. Each sample has two vertices per strip.
+    if (!geometry.index || geometry.attributes.position.count < nPts * 4) {
+      geometry.dispose();
+      const capacity = Math.max(256, nPts);
+      const dynamic = <T extends THREE.BufferAttribute>(attr: T) => attr.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('position', dynamic(new THREE.BufferAttribute(new Float32Array(capacity * 12), 3)));
+      geometry.setAttribute('uv', dynamic(new THREE.BufferAttribute(new Float32Array(capacity * 8), 2)));
+      geometry.setIndex(dynamic(new THREE.BufferAttribute(new Uint16Array(capacity * 12), 1)));
+      this.aimRibbon.frustumCulled = false;
+    }
+    const positions = geometry.attributes.position;
+    const uvs = geometry.attributes.uv;
+    const indices = geometry.index!;
+    let count = 0;
+    for (let strip = 0; strip < (club.isPutter ? 1 : 2); strip++) {
+      for (let i = 0; i < nPts; i++) {
+        const t = i / (nPts - 1);
+        const pt = liftedPts[i];
+        const hw = baseHalfWidth * (1 - t * 0.42);
+        const idx = (strip * nPts + i) * 2;
+        const x = strip ? 0 : sideX * hw;
+        const z = strip ? 0 : sideZ * hw;
+        const y = strip ? hw : 0;
+        positions.setXYZ(idx, pt.x - x, pt.y - y, pt.z - z);
+        positions.setXYZ(idx + 1, pt.x + x, pt.y + y, pt.z + z);
+        uvs.setXY(idx, 0, t);
+        uvs.setXY(idx + 1, 1, t);
+        if (i + 1 < nPts) {
+          indices.set([idx, idx + 1, idx + 2, idx + 1, idx + 3, idx + 2], count);
+          count += 6;
+        }
+      }
+    }
+    geometry.setDrawRange(0, count);
+    positions.needsUpdate = uvs.needsUpdate = indices.needsUpdate = true;
+    this.aimRibbon.visible = !this.shotInProgress;
+
+    if (!this.shotInProgress && !club.isPutter && simCarryPos) {
+      this.landingPoint = simCarryPos;
+      const carryGroundY = this.courseBuilder.sampleRenderedHeight(simCarryPos.x, simCarryPos.z);
+      const ringScale = Math.max(0.85, Math.min(4.8, simCarryDist / 38));
+      this.targetRing.scale.setScalar(ringScale);
+      this.targetRing.position.set(simCarryPos.x, Math.max(simCarryPos.y, carryGroundY) + 0.06, simCarryPos.z);
+      this.targetRing.visible = true;
+    } else {
+      this.landingPoint = null;
+      this.targetRing.visible = false;
+    }
+
+    // Keep 3D view focused on carry arc + ground ring; rollout stop is shown on the blue meter bar
+
+    this.rollPreviewLine.visible = false;
+  }
+
+  private updateTrailGeometry(): void {
+    const count = Math.min(this.trailPoints.length, this.maxTrailPoints);
+    const posAttr = this.trailLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < count; i++) {
+      const pt = this.trailPoints[i];
+      const base = i * 3;
+      this.trailPositions[base] = pt.x;
+      this.trailPositions[base + 1] = pt.y;
+      this.trailPositions[base + 2] = pt.z;
+    }
+    posAttr.needsUpdate = true;
+    this.trailLine.geometry.setDrawRange(0, count);
+  }
+
+  private showCallout(text: string, variant: 'default' | 'gold' | 'hazard' = 'default', durationMs = 2000): void {
+    const el = document.getElementById('hud-callout')!;
+    el.textContent = text;
+    el.hidden = false;
+    el.className = 'hud-callout';
+    if (variant === 'gold') el.classList.add('is-gold');
+    if (variant === 'hazard') el.classList.add('is-hazard');
+    window.clearTimeout(this.calloutTimer);
+    this.calloutTimer = window.setTimeout(() => {
+      el.hidden = true;
+    }, durationMs);
+  }
+
+  private onShotSettled(): void {
+    const state = this.currentShotState;
+    const hole = this.activeHole;
+    const pin = getPinPosition(hole);
+    const distMoved = Math.hypot(
+      state.ball.pos.x - this.shotStartPos.x,
+      state.ball.pos.z - this.shotStartPos.z
+    );
+    document.body.classList.remove('in-flight');
+    this.flightReadout.hidden = true;
+    if (this.tvMode && !state.ball.holedOut && state.ball.hazard === 'none') {
+      const remaining = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+      const fmt = (v: number) => v.toFixed(v < 10 ? 2 : 1).replace('.', ',');
+      const carry = state.ball.carryDistance;
+      const split = carry > 0 ? ' · Flug ' + fmt(carry) + ' m · Roll ' + fmt(distMoved - carry) + ' m' : '';
+      this.result.textContent = fmt(distMoved) + ' m' + split + ' · Rest ' + fmt(remaining) + ' m';
+      this.result.hidden = false;
+      window.clearTimeout(this.shotResultTimer);
+      this.shotResultTimer = window.setTimeout(() => { this.result.hidden = true; }, 2200);
+    }
+    document.documentElement.classList.add('has-last-shot');
+    document.getElementById('hud-last-dist')!.textContent = `${Math.round(distMoved)} m`;
+
+    if (state.ball.holedOut) {
+      state.holedOut = true;
+      this.players[state.playerIdx].scores[this.activeHoleIdx] = state.strokes;
+      const res = getScoreLabel(state.strokes, hole.par);
+      this.sound.playCupRattle();
+      this.sound.playFanfare(state.strokes <= hole.par);
+      this.showCallout(state.strokes > 1 && distMoved > 12 ? `CHIP IN! ${res.label}` : res.label, 'gold', 2400);
+      this.shotInProgress = false;
+      this.completeCastShotIfPending({ scoreLabel: res.label });
+      this.pendingResetTimer = window.setTimeout(() => {
+        this.prepareNextTurn();
+        const holeFinished = this.holeStates.every((s) => s.holedOut);
+        if (!holeFinished) {
+          this.postToCastParent({ type: 'turn', ...this.getTelemetry() });
+          if (this.players.length > 1) {
+            this.showCallout(`${this.players[this.currentShotState.playerIdx].name.toUpperCase()} IST DRAN`, 'default', 1600);
+          }
+        }
+      }, 1700);
+      return;
+    }
+
+    const prevPlayerIdx = state.playerIdx;
+    const distToPin = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+    let hazard: 'water' | 'ob' | undefined;
+    let specialCalloutShown = false;
+
+    if (state.ball.hazard === 'water' || state.ball.hazard === 'ob') {
+      hazard = state.ball.hazard;
+      if (hazard === 'water') {
+        this.sound.playWaterSplash();
+        this.impact.emit(state.ball.pos, 'water', 0, 1);
+        this.ballMesh.visible = this.ballShadow.visible = false;
+      }
+      const reason =
+        hazard === 'water' ? 'water' : (getHazardReason(hole, state.ball.pos.x, state.ball.pos.z) ?? 'ob');
+      const reasonMsg =
+        reason === 'water'
+          ? 'WASSER · +1 Strafschlag'
+          : reason === 'deep_rough'
+            ? 'UNSPIELBAR · +1 Strafschlag'
+            : reason === 'track'
+              ? 'RENNBAHN · +1 Strafschlag'
+              : 'AUS · +1 Strafschlag';
+      this.showCallout(reasonMsg, 'hazard', 2400);
+
+      const settledState = state;
+      const settledHole = hole;
+      const settledHazard = hazard;
+      const settledPrevPlayerIdx = prevPlayerIdx;
+      window.clearTimeout(this.pendingResetTimer);
+      this.pendingResetTimer = window.setTimeout(() => {
+        if (this.activeHole !== settledHole) return;
+        settledState.strokes += 1;
+        settledState.ball = createInitialBallState(
+          settledHole,
+          settledState.lastSafePos.x,
+          settledState.lastSafePos.z
+        );
+        this.shotInProgress = false;
+        this.prepareNextTurn();
+        if (this.players.length > 1 && this.currentShotState.playerIdx !== settledPrevPlayerIdx) {
+          this.showCallout(
+            `${this.players[this.currentShotState.playerIdx].name.toUpperCase()} IST DRAN`,
+            'default',
+            1600
+          );
+        }
+        this.completeCastShotIfPending({ hazard: settledHazard });
+      }, 1650);
+      return;
+    } else {
+      if (state.ball.surface === 'green' && distMoved > 28) {
+        this.showCallout(distToPin < 3.5 ? 'STARKE ANNÄHERUNG!' : 'AUF DEM GRÜN!', 'default', 1800);
+        specialCalloutShown = true;
+      } else if (distMoved > 150 && state.ball.surface === 'fairway') {
+        this.showCallout('GUTER SCHLAG!', 'default', 1500);
+        specialCalloutShown = true;
+      }
+    }
+
+    this.shotInProgress = false;
+    this.prepareNextTurn();
+    // A linear camera move to the opposite side would pass through the ball.
+    if (this.currentShotState === state && distToPin < 36) {
+      const dx = this.camera.position.x - state.ball.pos.x;
+      const dz = this.camera.position.z - state.ball.pos.z;
+      const yaw = Math.atan2(dx, dz);
+      if (Math.cos(yaw - this.aimYawRad) > 0) {
+        this.returnOrbit = { elapsed: 0, yaw, radius: Math.hypot(dx, dz),
+          height: this.camera.position.y, look: this.currentLookAt.clone() };
+      }
+    }
+    if ((!specialCalloutShown || this.tvMode) && this.players.length > 1 && this.currentShotState.playerIdx !== prevPlayerIdx) {
+      this.showCallout(`${this.players[this.currentShotState.playerIdx].name.toUpperCase()} IST DRAN`, 'default', 1600);
+    }
+    this.completeCastShotIfPending(hazard ? { hazard } : {});
+  }
+
+  private onHoleFinished(): void {
+    const hole = this.activeHole;
+    document.body.classList.add('finished');
+    this.courseBuilder.setGreenGridVisible(false);
+    const p0 = this.players[0];
+    const strokes = p0.scores[this.activeHoleIdx] ?? this.holeStates[0].strokes;
+    const { label } = getScoreLabel(strokes, hole.par);
+
+    let totalDiff = 0;
+    const holes = getActiveHoles();
+    p0.scores.forEach((s, idx) => {
+      if (s !== null && holes[idx]) totalDiff += s - holes[idx].par;
+    });
+
+    document.getElementById('hc-result-label')!.textContent = this.playerCount === 1 ? label : 'LOCH BEENDET';
+    document.getElementById('hc-title')!.textContent = `Loch ${hole.number} beendet`;
+    document.getElementById('hc-summary')!.textContent =
+      this.playerCount === 1
+        ? `${strokes} Schläge · Gesamt ${formatRelativeToPar(totalDiff)}`
+        : this.players.map((p, idx) => `${p.name}: ${p.scores[this.activeHoleIdx] ?? this.holeStates[idx].strokes}`).join(' · ');
+
+    const nextBtn = document.getElementById('btn-next-hole')!;
+    nextBtn.textContent = this.activeHoleIdx === holes.length - 1 ? 'Play Again (Hole 1)' : 'Next Hole';
+
+    document.getElementById('hole-complete-card')!.hidden = false;
+    this.postToCastParent({ type: 'holeComplete', scoreLabel: label, ...this.getTelemetry() });
+  }
+
+  private refreshScorecard(): void {
+    const table = document.getElementById('scorecard-table') as HTMLTableElement;
+    renderScorecardTable(table, this.players, this.teeCategory, this.activeHoleIdx);
+  }
+
+  private updateHUD(): void {
+    const hole = this.activeHole;
+    const state = this.currentShotState;
+    const player = this.players[state.playerIdx];
+    const club = CLUB_BAG[this.clubIdx];
+    const pin = getPinPosition(hole);
+    const distToPin = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+    const displayDist = distToPin < 1 ? Math.round(distToPin * 100) : distToPin.toFixed(distToPin < 10 ? 1 : 0);
+    const unit = distToPin < 1 ? 'cm' : 'm';
+    document.body.classList.toggle('putting', !!club.isPutter);
+    this.range.textContent = (distToPin < 1 ? Math.round(distToPin * 100) : distToPin.toFixed(distToPin < 10 ? 2 : 0).replace('.', ',')) + ' ' + unit;
+    const holeDist = this.teeCategory === 'women' ? hole.distanceWomen : hole.distanceMen;
+    const hudTheme = document.documentElement.dataset.hudTheme ?? 'clubhouse';
+
+    const holePillText = document.getElementById('hud-hole-pill-text');
+    if (holePillText) {
+      holePillText.textContent =
+        hudTheme === 'nordic'
+          ? `${String(hole.number).padStart(2, '0')} / PAR ${hole.par} · ${holeDist} M`
+          : hudTheme === 'sunlit'
+            ? `LOCH ${hole.number} • PAR ${hole.par} • ${holeDist}m`
+            : `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m`;
+    }
+    const numEl = document.getElementById('hud-hole-num');
+    if (numEl) numEl.textContent = String(hole.number);
+    const parEl = document.getElementById('hud-hole-par');
+    if (parEl) parEl.textContent = String(hole.par);
+    const distEl = document.getElementById('hud-hole-dist');
+    if (distEl) distEl.textContent = String(holeDist);
+    const nameEl = document.getElementById('hud-hole-name');
+    if (nameEl) nameEl.textContent = hole.name;
+
+    const playerPill = document.getElementById('hud-player-pill');
+    if (playerPill) {
+      playerPill.hidden = !this.tvMode && this.players.length <= 1;
+    }
+    const hudRoot = document.getElementById('hud-root');
+    if (hudRoot) hudRoot.dataset.multiplayer = String(this.players.length > 1);
+
+    const pNameEl = document.getElementById('hud-player-name');
+    if (pNameEl) pNameEl.textContent = player.name;
+    const dot = document.getElementById('hud-player-dot') as HTMLElement | null;
+    if (dot) dot.style.background = player.color;
+    const strokeEl = document.getElementById('hud-stroke-num');
+    if (strokeEl) strokeEl.textContent = String(state.strokes + (this.shotInProgress ? 0 : 1));
+
+    let relDiff = 0;
+    const holes = getActiveHoles();
+    player.scores.forEach((s, idx) => {
+      if (s !== null && holes[idx]) relDiff += s - holes[idx].par;
+    });
+    const scoreEl = document.getElementById('hud-total-score');
+    if (scoreEl) scoreEl.textContent = formatRelativeToPar(relDiff);
+
+    const effectiveMax = getEffectiveClubMaxMeters(
+      club,
+      distToPin,
+      state.ball.surface,
+      this.playerProfile
+    );
+    const clubNameEl = document.getElementById('hud-club-name');
+    if (clubNameEl) {
+      clubNameEl.textContent =
+        hudTheme === 'nordic'
+          ? club.shortName
+          : hudTheme === 'clubhouse'
+            ? `${club.shortName} ${club.name.toUpperCase()}`
+            : `${club.shortName} ${club.name}`;
+    }
+    if (clubNameEl && this.tvMode) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
+    const clubMaxEl = document.getElementById('hud-club-max');
+    if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m`;
+    const clubDescEl = document.getElementById('hud-club-desc');
+    if (clubDescEl) {
+      clubDescEl.textContent = club.isPutter
+        ? `${club.description} • Pin at ${displayDist} ${unit}`
+        : club.description;
+    }
+
+    const spinPill = document.getElementById('hud-spin-pill');
+    if (spinPill) spinPill.hidden = Boolean(club.isPutter);
+    const biteBtn = document.querySelector<HTMLButtonElement>('[data-spin="bite"]');
+    if (biteBtn) biteBtn.hidden = club.loftDeg < 20;
+
+
+    const isShortGame = Boolean(club.isPutter || club.isChip || (distToPin < 35 && club.loftDeg >= 50));
+    this.swingInput.setSoftTouchMode(isShortGame);
+
+    // Dual physics-solved pin guides: Orange = Carry (first touch), Cyan = Rollout stop
+    const markers = this.getPinMarkers(distToPin, effectiveMax);
+    const orangePower = club.isPutter ? markers.totalPower : markers.carryPower;
+    const rollPower = club.isPutter ? null : markers.totalPower;
+
+    const clickPinEl = document.getElementById('click-meter-pin');
+    const dragPinEl = document.getElementById('drag-pin-line');
+    if (clickPinEl && dragPinEl) {
+      if (orangePower !== null) {
+        const clamped = Math.max(0.05, Math.min(0.99, orangePower));
+        clickPinEl.style.left = `${(0.14 + clamped * 0.86) * 100}%`;
+        clickPinEl.style.opacity = '1';
+        dragPinEl.style.insetBlockEnd = `${Math.round(clamped * 100)}%`;
+        dragPinEl.style.opacity = '1';
+      } else {
+        clickPinEl.style.opacity = '0';
+        dragPinEl.style.opacity = '0';
+      }
+    }
+
+    const clickRollEl = document.getElementById('click-meter-roll');
+    const dragRollEl = document.getElementById('drag-roll-line');
+    if (clickRollEl && dragRollEl) {
+      if (rollPower !== null) {
+        const clamped = Math.max(0.05, Math.min(0.99, rollPower));
+        clickRollEl.style.left = `${(0.14 + clamped * 0.86) * 100}%`;
+        clickRollEl.style.opacity = '1';
+        dragRollEl.style.insetBlockEnd = `${Math.round(clamped * 100)}%`;
+        dragRollEl.style.opacity = '1';
+      } else {
+        clickRollEl.style.opacity = '0';
+        dragRollEl.style.opacity = '0';
+      }
+    }
+
+    // Lie & pin distance
+    const lieChip = document.getElementById('hud-lie-chip');
+    if (lieChip) {
+      const surfaceLabel = state.ball.surface.toUpperCase();
+      lieChip.textContent = ({green:'GRÜN', tee:'ABSCHLAG', fringe:'VORGRÜN', water:'WASSER', ob:'AUS'} as Record<string,string>)[state.ball.surface] ?? surfaceLabel;
+      lieChip.className = `lie-chip ${state.ball.surface}`;
+    }
+    const pinDistEl = document.getElementById('hud-pin-dist');
+    if (pinDistEl) pinDistEl.textContent = String(displayDist);
+    document.getElementById('hud-pin-unit')!.textContent = unit;
+
+    // Green slope grid auto-activates on green or via manual toggle
+    const gridActive = this.gridEnabled();
+    this.courseBuilder.setGreenGridVisible(gridActive);
+    document.getElementById('btn-green-grid')?.classList.toggle('is-active', gridActive);
+    const puttHintEl = document.getElementById('hud-putt-hint');
+    if (puttHintEl) {
+      puttHintEl.hidden = !gridActive || this.shotInProgress;
+      if (!puttHintEl.hidden) {
+        const rise = sampleHoleTerrain(hole, pin.x, pin.z).height -
+          sampleHoleTerrain(hole, state.ball.pos.x, state.ball.pos.z).height;
+        const cm = Math.round(rise * 100);
+        const grade = rise * 100 / Math.max(0.1, distToPin);
+        puttHintEl.querySelector('.pin-rise')!.textContent = 'Pin ' + (cm > 0 ? '+' : '') +
+          cm + ' cm · ' + grade.toFixed(1) + '%';
+      }
+    }
+
+    const camBtn = document.getElementById('btn-flyover');
+    if (camBtn) {
+      camBtn.textContent = this.cameraMode === 'address' ? 'Cam: Shot' : this.cameraMode === 'green' ? 'Cam: Green' : 'Cam: Fly';
+    }
+
+    this.updateDirectionHUD();
+  }
+
+  private updateDirectionHUD(): void {
+    const hole = this.activeHole;
+    const state = this.currentShotState;
+    const club = CLUB_BAG[this.clubIdx];
+    const pin = getPinPosition(hole);
+    const effectiveMax = getEffectiveClubMaxMeters(club,
+      Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z), state.ball.surface, this.playerProfile);
+    // Relative wind angle compared to aim direction
+    const relWind = this.windAngleRad - this.aimYawRad;
+    const windArrow = document.getElementById('hud-wind-arrow') as HTMLElement | null;
+    if (windArrow) windArrow.style.transform = `rotate(${-relWind}rad)`;
+    const windSpeedEl = document.getElementById('hud-wind-speed');
+    if (windSpeedEl) windSpeedEl.textContent = `${this.windSpeed.toFixed(1)} m/s`;
+
+    this.minimap.render(hole, this.teeCategory, state.ball.pos.x, state.ball.pos.z,
+      this.aimYawRad, effectiveMax, club.isPutter ? null : this.landingPoint);
+  }
+
+  private snapCameraImmediate(): void {
+    this.updateCamera(0.016, true);
+  }
+
+  private updateCamera(dt: number, immediate = false): void {
+    const hole = this.activeHole;
+    const state = this.currentShotState;
+    const pin = getPinPosition(hole);
+    const ballPos = state.ball.pos;
+    if (immediate || this.cameraMode !== 'address') this.returnOrbit = undefined;
+    if (state.holedOut && !immediate) return;
+
+    if (this.shotInProgress && (state.ball.moving || state.ball.hazard !== 'none')) {
+      const speed = Math.hypot(state.ball.vel.x, state.ball.vel.z);
+      // Track the flight direction gradually, then retain it through bounce and rollout.
+      if (!state.ball.firstBounceDone && speed > 2) {
+        const delta = Math.atan2(state.ball.vel.x, state.ball.vel.z) - this.followYaw;
+        this.followYaw += THREE.MathUtils.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt, dt);
+      }
+      const vx = Math.sin(this.followYaw);
+      const vz = Math.cos(this.followYaw);
+
+      const dxPin = pin.x - ballPos.x;
+      const dzPin = pin.z - ballPos.z;
+      const distToPin = Math.hypot(dxPin, dzPin);
+
+      if (CLUB_BAG[this.clubIdx].isPutter) {
+        // Keep the original axis through the cup so a near miss never flips the view.
+        const x = Math.sin(this.aimYawRad);
+        const z = Math.cos(this.aimYawRad);
+        const span = Math.min(12, distToPin);
+        this.cameraTargetPos.set(ballPos.x - x * 4.1, ballPos.y + 2.15 + span * 0.13, ballPos.z - z * 4.1);
+        this.cameraLookAt.set(ballPos.x + x * 1.25, ballPos.y, ballPos.z + z * 1.25);
+      } else {
+        // No camera mode switch at the green edge. The pin can influence framing,
+        // never the heading, and gradually leaves the frame after an overshoot.
+        const near = 1 - THREE.MathUtils.smoothstep(distToPin, 8, 40);
+        const ahead = dxPin * vx + dzPin * vz;
+        const focus = near * THREE.MathUtils.smoothstep(ahead, -7, 3);
+        const descent = state.ball.firstBounceDone ? 0 : THREE.MathUtils.smoothstep(-state.ball.vel.y, 0, 12);
+        const back = 8.5 + descent * 2 - near;
+        const up = 3.4 + descent * 1.8 + near * 0.9;
+        this.cameraTargetPos.set(ballPos.x - vx * back, ballPos.y + up, ballPos.z - vz * back);
+        const follow = THREE.MathUtils.smoothstep(this.flightTime, 0.12, 0.65);
+        this.cameraTargetPos.lerp(this.camera.position, 1 - follow);
+        const lead = (1 - near) * 6 + near * 0.6;
+        this.cameraLookAt.set(ballPos.x + vx * lead + dxPin * focus * 0.16,
+          ballPos.y + 0.4 - descent * 2.8, ballPos.z + vz * lead + dzPin * focus * 0.16);
+      }
+    } else if (this.cameraMode === 'green') {
+      const dirX = Math.sin(this.aimYawRad);
+      const dirZ = Math.cos(this.aimYawRad);
+      this.cameraTargetPos.set(pin.x - dirX * 16, hole.green.elevation + 11, pin.z - dirZ * 16);
+      this.cameraLookAt.set(pin.x, hole.green.elevation + 0.3, pin.z);
+    } else if (this.cameraMode === 'flyover') {
+      this.flyoverAngle += 0.45 * dt;
+      const cx = (ballPos.x + pin.x) * 0.5;
+      const cz = (ballPos.z + pin.z) * 0.5;
+      const span = Math.max(45, Math.hypot(pin.x - ballPos.x, pin.z - ballPos.z) * 0.55);
+      this.cameraTargetPos.set(
+        cx + Math.cos(this.flyoverAngle) * span,
+        28 + span * 0.25,
+        cz + Math.sin(this.flyoverAngle) * span
+      );
+      this.cameraLookAt.set(cx, 0.5, cz);
+    } else {
+      // 3/4 behind-the-shoulder diorama address camera: frames golfer comfortably above bottom edge
+      const yaw = this.aimYawRad + this.canvasOrbitYawOffset;
+      const dirX = Math.sin(yaw);
+      const dirZ = Math.cos(yaw);
+      const leftX = dirZ;
+      const leftZ = -dirX;
+      const isPutting = CLUB_BAG[this.clubIdx].isPutter;
+      const baseBack = isPutting ? 4.35 : 6.2;
+      const baseUp = isPutting ? 2.3 : 3.05;
+      const offsetScale = isPutting ? 0.65 : 1.0;
+      const back = Math.max(2.6, baseBack + this.cameraZoomOffset * offsetScale);
+      const up = Math.max(1.15, baseUp + this.cameraHeightOffset * offsetScale);
+      const side = isPutting ? 0.35 : 0.72;
+      const posH = Math.max(0, this.cameraHeightOffset);
+      const lookAhead = isPutting ? 3.8 : Math.max(9.0, 20.0 - posH * 1.8);
+      const lookY = (isPutting ? -0.35 : -0.32) - this.cameraHeightOffset * 0.72;
+      this.cameraTargetPos.set(
+        ballPos.x - dirX * back + leftX * side,
+        ballPos.y + up,
+        ballPos.z - dirZ * back + leftZ * side
+      );
+      this.cameraLookAt.set(
+        ballPos.x + dirX * lookAhead + leftX * (isPutting ? 0.0 : 0.14),
+        ballPos.y + lookY,
+        ballPos.z + dirZ * lookAhead + leftZ * (isPutting ? 0.0 : 0.14)
+      );
+    }
+
+    const orbit = this.returnOrbit;
+    if (orbit) {
+      orbit.elapsed += dt;
+      const t = THREE.MathUtils.smoothstep(orbit.elapsed, 0.32, 1.65);
+      const dx = this.cameraTargetPos.x - ballPos.x;
+      const dz = this.cameraTargetPos.z - ballPos.z;
+      const delta = Math.atan2(dx, dz) - orbit.yaw;
+      // Unwrap around the previous sweep when the player aims across ±π.
+      const change = delta - (orbit.sweep ?? 0);
+      orbit.sweep = (orbit.sweep ?? 0) + Math.atan2(Math.sin(change), Math.cos(change));
+      const yaw = orbit.yaw + orbit.sweep * t;
+      const radius = THREE.MathUtils.lerp(orbit.radius, Math.hypot(dx, dz), t);
+      this.cameraTargetPos.set(ballPos.x + Math.sin(yaw) * radius,
+        THREE.MathUtils.lerp(orbit.height, this.cameraTargetPos.y, t) + Math.sin(Math.PI * t) * 1.5,
+        ballPos.z + Math.cos(yaw) * radius);
+      this.cameraLookAt.lerp(orbit.look, 1 - t);
+      if (t >= 1) this.returnOrbit = undefined;
+    }
+
+    const camSpeed = this.shotInProgress ? 6.5 : 5.5;
+    const damp = immediate ? 1 : 1 - Math.exp(-camSpeed * dt);
+    this.camera.position.lerp(this.cameraTargetPos, damp);
+    this.currentLookAt.lerp(this.cameraLookAt, damp);
+    this.camera.lookAt(this.currentLookAt);
+  }
+
+  private adjustCameraZoom(delta: number): void {
+    this.cameraZoomOffset = Math.max(-1.6, Math.min(5.5, this.cameraZoomOffset + delta));
+    this.syncCameraControlsUI();
+  }
+
+  private adjustCameraHeight(delta: number): void {
+    this.cameraHeightOffset = Math.max(-1.1, Math.min(4.5, this.cameraHeightOffset + delta));
+    this.syncCameraControlsUI();
+  }
+
+  private resetCameraOffsets(announce = false): void {
+    this.cameraZoomOffset = 0;
+    this.cameraHeightOffset = 0;
+    this.canvasOrbitYawOffset = 0;
+    this.syncCameraControlsUI();
+    if (announce) {
+      this.showCallout('Camera Reset', 'default', 1100);
+    }
+  }
+
+  private syncCameraControlsUI(): void {
+    const zoomInput = document.getElementById('range-cam-zoom') as HTMLInputElement | null;
+    if (zoomInput) zoomInput.value = this.cameraZoomOffset.toFixed(1);
+    const zoomVal = document.getElementById('val-cam-zoom');
+    if (zoomVal) zoomVal.textContent = `${this.cameraZoomOffset >= 0 ? '+' : ''}${this.cameraZoomOffset.toFixed(1)} m`;
+
+    const heightInput = document.getElementById('range-cam-height') as HTMLInputElement | null;
+    if (heightInput) heightInput.value = this.cameraHeightOffset.toFixed(1);
+    const heightVal = document.getElementById('val-cam-height');
+    if (heightVal) heightVal.textContent = `${this.cameraHeightOffset >= 0 ? '+' : ''}${this.cameraHeightOffset.toFixed(1)} m`;
+  }
+
+  private handleResize(): void {
+    const cssW = this.canvas.clientWidth || window.innerWidth;
+    const cssH = this.canvas.clientHeight || window.innerHeight;
+    this.camera.aspect = cssW / cssH;
+    this.camera.updateProjectionMatrix();
+    if (this.tvMode) {
+      // Strictly cap internal WebGL buffer (default 960x540, override via ?res=480) for Cast TV GPUs
+      const maxH = this.tvMaxHeight;
+      const maxW = Math.round((maxH * 16) / 9);
+      const scale = Math.min(1, maxW / cssW, maxH / cssH);
+      const bufW = Math.max(320, Math.round(cssW * scale));
+      const bufH = Math.max(180, Math.round(cssH * scale));
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(bufW, bufH, false);
+    } else {
+      this.renderer.setSize(cssW, cssH, false);
+    }
+  }
+
+  private installTvOverlays(): void {
+    if (this.tvMode) {
+      const hint = document.createElement('div');
+      hint.id = 'tv-hint-banner';
+      hint.className = 'tv-hint-banner';
+      hint.hidden = true;
+      document.body.appendChild(hint);
+      this.tvHintEl = hint;
+
+      const showTvError = (msg: string) => {
+        hint.textContent = `TV Error: ${msg}`;
+        hint.hidden = false;
+      };
+      window.addEventListener('error', (ev) => showTvError(ev.message || 'Runtime error'));
+      window.addEventListener('unhandledrejection', (ev) => showTvError(String(ev.reason || 'Unhandled rejection')));
+    }
+    if (this.benchMode) {
+      const bench = document.getElementById('bench-stats') as HTMLDivElement | null;
+      if (bench) {
+        bench.hidden = false;
+        this.benchEl = bench;
+      }
+    }
+  }
+
+  private postToCastParent(payload: Record<string, unknown>): void {
+    if (window.parent === window) return;
+    window.parent.postMessage(
+      { source: 'swingclub-golf', engine: 'three', ...payload },
+      window.location.origin
+    );
+  }
+
+  private getTelemetry(): Record<string, unknown> {
+    const hole = this.activeHole;
+    const holes = getActiveHoles();
+    const state = this.currentShotState;
+    const pin = getPinPosition(hole);
+    const dist = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
+    const club = CLUB_BAG[this.clubIdx];
+    const effectiveMaxM = getEffectiveClubMaxMeters(
+      club,
+      dist,
+      state.ball.surface,
+      this.playerProfile
+    );
+    const holeComplete = this.holeStates.length > 0 && this.holeStates.every((s) => s.holedOut);
+    const roundComplete = holeComplete && this.activeHoleIdx === holes.length - 1;
+
+    const playersSummary = this.players.map((p, idx) => {
+      let playedPar = 0;
+      let playedStrokes = 0;
+      p.scores.forEach((s, hIdx) => {
+        if (s !== null && holes[hIdx]) {
+          playedPar += holes[hIdx].par;
+          playedStrokes += s;
+        }
+      });
+      const st = this.holeStates[idx];
+      return {
+        name: p.name,
+        color: p.color,
+        holeStrokes: st?.strokes ?? 0,
+        holed: Boolean(st?.holedOut),
+        totalStrokes: playedStrokes,
+        scores: p.scores,
+        relPar: playedStrokes > 0 ? formatRelativeToPar(playedStrokes - playedPar) : 'E'
+      };
+    });
+
+    const activePlayerSummary = playersSummary[state.playerIdx];
+    const readyForShot = !this.shotInProgress && !state.holedOut && !holeComplete;
+    const guide = readyForShot ? this.getPinMarkers(dist, effectiveMaxM) : null;
+    const scorecardDialog = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+    const bufSize = this.renderer.getSize(new THREE.Vector2());
+
+    return {
+      hole: hole.number,
+      holeCount: holes.length,
+      courseName: getActiveCourse().name,
+      holeName: hole.name,
+      par: hole.par,
+      lie: state.ball.surface,
+      distance: Number(dist.toFixed(2)),
+      turnId: this.turnId,
+      readyForShot,
+      inFlight: this.shotInProgress,
+      aimOffsetDeg: (Math.atan2(pin.x - state.ball.pos.x, pin.z - state.ball.pos.z) - this.aimYawRad) * 180 / Math.PI,
+      carryPower: guide?.carryPower ?? null,
+      totalPower: guide?.totalPower ?? null,
+      carryDistance: guide?.fullCarryDist ?? null,
+      totalDistance: guide?.fullTotalDist ?? null,
+      elevationDelta: sampleHoleTerrain(hole, pin.x, pin.z).height - sampleHoleTerrain(hole, state.ball.pos.x, state.ball.pos.z).height,
+      windRelativeDeg: (this.aimYawRad - this.windAngleRad) * 180 / Math.PI,
+      clubId: club.id,
+      clubName: club.name,
+      effectiveMaxM,
+      spinMode: this.spinMode,
+      handicap: this.playerProfile.handicap,
+      strokes: state.strokes,
+      holed: state.holedOut,
+      holeComplete,
+      roundComplete,
+      playerIdx: state.playerIdx,
+      playerCount: this.players.length,
+      playerName: this.players[state.playerIdx]?.name ?? 'Player 1',
+      playerColor: this.players[state.playerIdx]?.color ?? PLAYER_COLORS[0],
+      playerRelPar: activePlayerSummary?.relPar ?? 'E',
+      players: playersSummary,
+      cameraMode: this.cameraMode,
+      greenGrid: this.gridEnabled(),
+      scorecardOpen: Boolean(scorecardDialog?.open),
+      tee: this.teeCategory,
+      bufW: bufSize.x,
+      bufH: bufSize.y,
+      shadows: this.renderer.shadowMap.enabled,
+      shadowMode: this.tvShadowMode,
+      shadowRes: this.tvMode ? 1024 : 2048,
+      fpsCap: this.tvFpsCap,
+      windSpeed: Number(this.windSpeed.toFixed(1)),
+      windDeg: Math.round(((this.windAngleRad * 180) / Math.PI + 360) % 360)
+    };
+  }
+
+  private completeCastShotIfPending(extra: Record<string, unknown> = {}): void {
+    const pending = this.pendingCastRequest;
+    if (!pending) return;
+    this.pendingCastRequest = null;
+    const ms = Math.max(1, Math.round(performance.now() - this.shotStartWallMs));
+    this.postToCastParent({
+      request: pending.token,
+      type: 'complete',
+      frames: Math.max(1, this.shotFrames),
+      milliseconds: ms,
+      ...extra,
+      ...this.getTelemetry()
+    });
+  }
+
+  private closeScorecardDialog(): void {
+    const sc = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+    if (sc?.open) sc.close();
+  }
+
+  private installCastBridge(): void {
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const msg = event.data as Record<string, unknown> | null;
+      if (!msg || typeof msg !== 'object') return;
+      const command = typeof msg.command === 'string' ? msg.command : null;
+      const token = typeof msg.request === 'number' ? msg.request : 0;
+      const mode: 'golfPreview' | 'golfGame' = msg.mode === 'golfGame' ? 'golfGame' : 'golfPreview';
+      if (!command) return;
+
+      if (typeof msg.theme === 'string' && msg.theme !== this.activeTheme.id) {
+        const hudArg =
+          msg.hud === 'clubhouse' || msg.hud === 'sunlit' || msg.hud === 'nordic' || msg.hud === 'auto'
+            ? msg.hud
+            : 'auto';
+        this.applyTheme(msg.theme as CourseThemeId, hudArg);
+      }
+
+      if (command === 'resume') {
+        this.postToCastParent({ request: token, type: 'snapshot', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'reset' || command === 'start' || command === 'selectHole') {
+        this.closeScorecardDialog();
+        const holeNum =
+          typeof msg.hole === 'number'
+            ? msg.hole
+            : command === 'reset' && mode === 'golfPreview'
+              ? 8
+              : this.activeHole.number;
+        if (typeof msg.players === 'number') {
+          this.playerCount = Math.max(1, Math.min(4, Math.round(msg.players)));
+        }
+        if (command === 'start' && Array.isArray(msg.playerNames)) {
+          this.customPlayerNames = msg.playerNames
+            .slice(0, 4)
+            .map((n) => (typeof n === 'string' ? n.trim().slice(0, 18) : ''));
+        }
+        if (msg.tee === 'men' || msg.tee === 'women') {
+          this.teeCategory = msg.tee;
+        }
+        if (typeof msg.handicap === 'number' && Number.isFinite(msg.handicap)) {
+          this.playerProfile = {
+            ...this.playerProfile,
+            handicap: Math.max(0, Math.min(54, Math.round(msg.handicap)))
+          };
+          this.syncHandicapUI();
+        }
+        const holeIdx = Math.max(0, Math.min(getActiveHoles().length - 1, holeNum - 1));
+        if (command === 'start') {
+          this.startNewRound(holeIdx);
+        } else {
+          this.loadHole(holeIdx);
+        }
+        this.pinBaseYawRad = this.aimYawRad;
+        this.postToCastParent({
+          request: token,
+          type: command === 'reset' ? 'reset' : 'state',
+          ...this.getTelemetry()
+        });
+        return;
+      }
+
+      if (command === 'nextHole') {
+        this.closeScorecardDialog();
+        const nextIdx = (this.activeHoleIdx + 1) % getActiveHoles().length;
+        this.loadHole(nextIdx);
+        this.pinBaseYawRad = this.aimYawRad;
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'camera') {
+        if (!this.shotInProgress) {
+          if (msg.cameraMode === 'address' || msg.cameraMode === 'green' || msg.cameraMode === 'flyover') {
+            this.cameraMode = msg.cameraMode;
+            this.avatar.root.visible = this.cameraMode === 'address';
+            this.updateHUD();
+          } else {
+            this.cycleCameraMode();
+          }
+        }
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'greenGrid') {
+        this.toggleGrid(typeof msg.greenGrid === 'boolean' ? msg.greenGrid : undefined);
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'scorecard') {
+        const sc = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+        const shouldOpen = typeof msg.scorecard === 'boolean' ? msg.scorecard : !sc?.open;
+        if (shouldOpen) {
+          this.refreshScorecard();
+          if (sc && !sc.open) sc.showModal();
+        } else if (sc?.open) {
+          sc.close();
+        }
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'state') {
+        if (!this.shotInProgress && !this.currentShotState.holedOut &&
+            (typeof msg.turnId !== 'number' || msg.turnId === this.turnId)) {
+          // Live swing packets often repeat every other field. Only update the
+          // expensive guides if the actual shot setup changed.
+          const prevClub = this.clubIdx;
+          const prevSpin = this.spinMode;
+          const prevHandicap = this.playerProfile.handicap;
+          const prevYaw = this.aimYawRad;
+          if (typeof msg.clubId === 'string') {
+            const mapped = resolveClubId(msg.clubId);
+            const idx = CLUB_BAG.findIndex((c) => c.id === mapped);
+            if (idx >= 0 && idx !== this.clubIdx) {
+              this.clubIdx = idx;
+              if (CLUB_BAG[this.clubIdx].loftDeg < 20 && this.spinMode === 'bite') {
+                this.setSpinMode('normal', true);
+              }
+              this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
+            }
+          }
+          if (msg.spinMode === 'roll' || msg.spinMode === 'normal' || msg.spinMode === 'bite') {
+            const clampedSpin =
+              CLUB_BAG[this.clubIdx].loftDeg < 20 && msg.spinMode === 'bite' ? 'normal' : msg.spinMode;
+            if (clampedSpin !== this.spinMode) this.setSpinMode(clampedSpin, true);
+          }
+          if (typeof msg.handicap === 'number' && Number.isFinite(msg.handicap)) {
+            this.playerProfile = {
+              ...this.playerProfile,
+              handicap: Math.max(0, Math.min(54, Math.round(msg.handicap)))
+            };
+            if (prevHandicap !== this.playerProfile.handicap) this.syncHandicapUI();
+          }
+          if (typeof msg.aimOffsetDeg === 'number' && Number.isFinite(msg.aimOffsetDeg)) {
+            const state = this.currentShotState;
+            const pin = getPinPosition(this.activeHole);
+            this.pinBaseYawRad = Math.atan2(pin.x - state.ball.pos.x, pin.z - state.ball.pos.z);
+            this.aimYawRad = this.pinBaseYawRad - (msg.aimOffsetDeg * Math.PI) / 180;
+            if (prevYaw !== this.aimYawRad) this.alignAvatarToBall(state.ball.pos);
+          }
+          const faceDeg =
+            typeof msg.liveFaceDeg === 'number' && Number.isFinite(msg.liveFaceDeg)
+              ? Math.max(-18, Math.min(18, msg.liveFaceDeg))
+              : 0;
+          if (typeof msg.liveBackswing === 'number') {
+            this.handleSwingPreview({
+              active: true,
+              backswing: Math.max(0, Math.min(1, msg.liveBackswing)),
+              faceAngleDeg: faceDeg
+            });
+          } else if (msg.liveBackswing === null) {
+            this.handleSwingPreview({ active: false, backswing: 0, faceAngleDeg: 0 });
+          }
+          if (prevClub !== this.clubIdx || prevSpin !== this.spinMode || prevHandicap !== this.playerProfile.handicap) {
+            this.updateAimVisuals();
+            this.updateHUD();
+          } else if (prevYaw !== this.aimYawRad) {
+            this.updateAimVisuals();
+            this.updateDirectionHUD();
+          }
+        }
+        if (this.tvHintEl) {
+          const hintText = typeof msg.hint === 'string' ? msg.hint.trim() : '';
+          this.tvHintEl.textContent = hintText;
+          this.tvHintEl.hidden = !hintText || hintText === 'Bereit für den Schlag' || hintText.endsWith('ist dran');
+        }
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        return;
+      }
+
+      if (command === 'shot') {
+        if (this.shotInProgress || this.currentShotState.holedOut ||
+            (typeof msg.turnId === 'number' && msg.turnId !== this.turnId)) {
+          this.postToCastParent({ request: token, type: 'busy' });
+          return;
+        }
+        const shotPayload = msg.shot as CastShotPayload | undefined;
+        if (!shotPayload || typeof shotPayload.power !== 'number') {
+          this.postToCastParent({ request: token, type: 'invalid' });
+          return;
+        }
+        if (typeof shotPayload.club === 'string') {
+          const mapped = resolveClubId(shotPayload.club);
+          const idx = CLUB_BAG.findIndex((c) => c.id === mapped);
+          if (idx >= 0) {
+            this.clubIdx = idx;
+            this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
+          }
+        }
+        this.closeScorecardDialog();
+        if (typeof msg.aimOffsetDeg === 'number' && Number.isFinite(msg.aimOffsetDeg)) {
+          const pin = getPinPosition(this.activeHole);
+          const ball = this.currentShotState.ball.pos;
+          this.aimYawRad = Math.atan2(pin.x - ball.x, pin.z - ball.z) - THREE.MathUtils.degToRad(msg.aimOffsetDeg);
+          this.alignAvatarToBall(ball);
+        }
+        this.pendingCastRequest = { token, mode };
+        this.postToCastParent({ request: token, type: 'started' });
+        this.executeShot(swingEventToShotCommand(shotPayload));
+      }
+    });
+  }
+
+  private loop = (nowMs: number): void => {
+    requestAnimationFrame(this.loop);
+
+    // TV frame pacing: default to 30 fps on receivers, with explicit 60 fps opt-in
+    if (this.tvMode) {
+      const minFrameMs = this.tvFpsCap <= 30 ? 28 : 0;
+      if (nowMs - this.lastRenderWallMs < minFrameMs) {
+        return;
+      }
+    }
+    const frameStartMs = performance.now();
+    const rawDeltaMs = Math.max(1, nowMs - this.lastFrameMs);
+    const dt = Math.min(0.05, rawDeltaMs / 1000);
+    this.lastFrameMs = nowMs;
+    this.lastRenderWallMs = nowMs;
+    this.elapsedSec += dt;
+
+    // Continuous keyboard aiming & camera height adjustment
+    if (!this.shotInProgress && !document.querySelector('dialog[open]')) {
+      const aimStep = (CLUB_BAG[this.clubIdx].isPutter ? 0.28 : 1.1) * dt;
+      if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) {
+        this.adjustAim(aimStep);
+      }
+      if (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight')) {
+        this.adjustAim(-aimStep);
+      }
+      if (this.keysPressed.has('KeyW')) {
+        this.adjustCameraHeight(2.4 * dt);
+      }
+      if (this.keysPressed.has('KeyS')) {
+        this.adjustCameraHeight(-2.4 * dt);
+      }
+    }
+
+    const state = this.currentShotState;
+    if (this.shotInProgress) {
+      this.shotFrames += 1;
+      if (
+        state.ball.moving &&
+        !this.avatar.getIsSwinging() &&
+        this.avatar.root.visible &&
+        state.ball.pos.distanceToSquared(this.shotStartPos) > 196
+      ) {
+        this.avatar.root.visible = false;
+      }
+    }
+    if (this.avatar.root.visible) {
+      this.avatar.update(dt, this.elapsedSec);
+    }
+
+    if (this.shotInProgress && state.ball.moving) {
+      const events = stepBallPhysics(
+        state.ball,
+        this.activeHole,
+        this.windVec,
+        dt,
+        this.shotStartPos,
+        false,
+        this.courseBuilder.getCollidableTrees()
+      );
+      const groundH = this.courseBuilder.sampleRenderedHeight(state.ball.pos.x, state.ball.pos.z);
+      const visualBallY = Math.max(state.ball.pos.y, groundH + 0.042);
+      this.ballMesh.position.set(
+        state.ball.pos.x,
+        visualBallY + (this.ballVisualRadius - 0.042),
+        state.ball.pos.z
+      );
+      const alt = Math.max(0, visualBallY - groundH);
+      this.ballShadow.position.set(state.ball.pos.x, groundH + 0.02, state.ball.pos.z);
+      this.ballShadow.scale.setScalar(Math.min(2.6, 1 + alt * 0.08));
+      (this.ballShadow.material as THREE.MeshBasicMaterial).opacity = 0.42 / (1 + alt * 0.14);
+      this.flightTime += dt;
+      if (this.tvMode && this.flightTime - this.lastFlightUpdate >= 0.125) {
+        this.lastFlightUpdate = this.flightTime;
+        const pos = state.ball.pos;
+        const meters = Math.hypot(pos.x - this.shotStartPos.x, pos.z - this.shotStartPos.z);
+        this.flightReadout.textContent = meters.toLocaleString('de-DE', {maximumFractionDigits: 1}) + ' m';
+        this.flightReadout.hidden = false;
+        this.minimap.render(this.activeHole, this.teeCategory, pos.x, pos.z, this.aimYawRad, 0);
+      }
+      if (state.ball.holedOut) {
+        this.ballMesh.visible = false;
+        this.ballShadow.visible = false;
+      }
+
+      const lastPt = this.trailPoints[this.trailPoints.length - 1];
+      if (!lastPt || lastPt.distanceTo(state.ball.pos) > 0.65) {
+        this.trailPoints.push(state.ball.pos.clone());
+        if (this.trailPoints.length > this.maxTrailPoints) this.trailPoints.shift();
+        this.updateTrailGeometry();
+      }
+
+      for (const ev of events) {
+        if (ev.type === 'bounce' && ev.speed && ev.speed > 1.2) {
+          this.sound.playBounce(ev.speed, ev.surface === 'bunker');
+        } else if (ev.type === 'tree') {
+          this.sound.playBounce(6, false);
+        } else if (ev.type === 'lipout') {
+          this.sound.playCupRattle();
+          this.showCallout('AM RAND VORBEI!', 'hazard', 1100);
+        }
+      }
+
+      if (!state.ball.moving) {
+        this.onShotSettled();
+      }
+    }
+
+    this.impact.update(dt);
+    this.courseBuilder.update(
+      this.elapsedSec,
+      { x: this.windVec.x, z: this.windVec.y },
+      this.windSpeed
+    );
+
+    this.updateCamera(dt);
+    if (this.tvMode) {
+      // Maintain a readable ball during the initial camera hold at low receiver resolutions.
+      const distance = this.camera.position.distanceTo(this.ballMesh.position);
+      const pixelHeight = this.canvas.height * this.camera.projectionMatrix.elements[5];
+      const minScale = 5 * distance / (this.ballVisualRadius * pixelHeight);
+      this.ballMesh.scale.setScalar(state.ball.moving ? THREE.MathUtils.clamp(minScale, 1, 4) : 1);
+    }
+    this.renderer.render(this.scene, this.camera);
+
+    if (this.benchEl) {
+      const instFps = 1000 / rawDeltaMs;
+      this.benchFpsSmooth = this.benchFpsSmooth * 0.85 + instFps * 0.15;
+      const renderMs = performance.now() - frameStartMs;
+      const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      const stats = this.renderer.info.render;
+      this.benchEl.textContent =
+        `${this.benchFpsSmooth.toFixed(1)} fps · ${renderMs.toFixed(1)} ms · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? 'TV' : this.quality.toUpperCase()}`;
+    }
+  };
+}
+
+new GolfGameApp();

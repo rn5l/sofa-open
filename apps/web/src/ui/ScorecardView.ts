@@ -1,0 +1,135 @@
+import { getActiveHoles, type HoleDefinition, type TeeBoxCategory } from '@golf2/golf-core';
+
+export interface PlayerRoundState {
+  name: string;
+  color: string;
+  scores: Array<number | null>;
+}
+
+export function formatRelativeToPar(diff: number): string {
+  if (diff === 0) return 'E';
+  return diff > 0 ? `+${diff}` : `${diff}`;
+}
+
+export function getScoreLabel(strokes: number, par: number): { label: string; className: string } {
+  if (strokes === 1) return { label: 'HOLE IN ONE!', className: 'eagle' };
+  const diff = strokes - par;
+  if (diff <= -2) return { label: 'EAGLE!', className: 'eagle' };
+  if (diff === -1) return { label: 'BIRDIE!', className: 'birdie' };
+  if (diff === 0) return { label: 'PAR', className: 'par' };
+  if (diff === 1) return { label: 'BOGEY', className: 'bogey' };
+  if (diff === 2) return { label: 'DOUBLE BOGEY', className: 'double' };
+  return { label: `+${diff}`, className: 'double' };
+}
+
+function renderNineSection(
+  holesSlice: HoleDefinition[],
+  offset: number,
+  subtotalLabel: string,
+  players: PlayerRoundState[],
+  teeCategory: TeeBoxCategory,
+  activeHoleIdx: number,
+  includeGrandTotal: boolean,
+  allHoles: HoleDefinition[]
+): string {
+  const subPar = holesSlice.reduce((sum, h) => sum + h.par, 0);
+  const subDist = holesSlice.reduce(
+    (sum, h) => sum + (teeCategory === 'women' ? h.distanceWomen : h.distanceMen),
+    0
+  );
+  const totalPar = allHoles.reduce((sum, h) => sum + h.par, 0);
+  const totalDist = allHoles.reduce(
+    (sum, h) => sum + (teeCategory === 'women' ? h.distanceWomen : h.distanceMen),
+    0
+  );
+
+  const headCells = holesSlice
+    .map((h, i) => `<th${offset + i === activeHoleIdx ? ' style="color:#38d375"' : ''}>${h.number}</th>`)
+    .join('');
+  const distCells = holesSlice
+    .map((h) => `<td>${teeCategory === 'women' ? h.distanceWomen : h.distanceMen}</td>`)
+    .join('');
+  const parCells = holesSlice.map((h) => `<td>${h.par}</td>`).join('');
+
+  const playerRows = players
+    .map((p) => {
+      let subStrokes = 0;
+      const cells = holesSlice
+        .map((h, i) => {
+          const s = p.scores[offset + i];
+          if (s === null || s === undefined) return '<td>—</td>';
+          subStrokes += s;
+          const { className } = getScoreLabel(s, h.par);
+          return `<td><span class="score-cell ${className}" style="padding:2px 6px">${s}</span></td>`;
+        })
+        .join('');
+
+      let totalCell = '';
+      if (includeGrandTotal) {
+        let playedPar = 0;
+        let playedStrokes = 0;
+        p.scores.forEach((s, idx) => {
+          if (s !== null && allHoles[idx]) {
+            playedPar += allHoles[idx].par;
+            playedStrokes += s;
+          }
+        });
+        const rel = playedStrokes > 0 ? formatRelativeToPar(playedStrokes - playedPar) : 'E';
+        totalCell = `<td><strong>${playedStrokes || '—'}</strong> <small style="opacity:0.75">(${rel})</small></td>`;
+      }
+
+      return `
+        <tr>
+          <td><span style="color:${p.color}">●</span> ${p.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</td>
+          ${cells}
+          <td><strong>${subStrokes || '—'}</strong></td>
+          ${totalCell}
+        </tr>
+      `;
+    })
+    .join('');
+
+  return `
+    <thead>
+      <tr>
+        <th>Loch</th>
+        ${headCells}
+        <th>${subtotalLabel}</th>
+        ${includeGrandTotal ? '<th>Total</th>' : ''}
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Meter (${teeCategory === 'women' ? 'Rot' : 'Gelb'})</td>
+        ${distCells}
+        <td><strong>${subDist} m</strong></td>
+        ${includeGrandTotal ? `<td><strong>${totalDist} m</strong></td>` : ''}
+      </tr>
+      <tr>
+        <td>Par</td>
+        ${parCells}
+        <td><strong>${subPar}</strong></td>
+        ${includeGrandTotal ? `<td><strong>${totalPar}</strong></td>` : ''}
+      </tr>
+      ${playerRows}
+    </tbody>
+  `;
+}
+
+export function renderScorecardTable(
+  tableEl: HTMLTableElement,
+  players: PlayerRoundState[],
+  teeCategory: TeeBoxCategory,
+  activeHoleIdx: number,
+  holes: HoleDefinition[] = getActiveHoles()
+): void {
+  if (holes.length <= 9) {
+    tableEl.innerHTML = renderNineSection(holes, 0, 'Gesamt', players, teeCategory, activeHoleIdx, false, holes);
+    return;
+  }
+  const front = holes.slice(0, 9);
+  const back = holes.slice(9);
+  tableEl.innerHTML =
+    renderNineSection(front, 0, 'Out', players, teeCategory, activeHoleIdx, false, holes) +
+    renderNineSection(back, 9, 'In', players, teeCategory, activeHoleIdx, true, holes);
+}

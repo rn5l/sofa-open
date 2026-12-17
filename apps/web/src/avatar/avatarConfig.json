@@ -1,0 +1,18 @@
+{
+  "preset": "switch-clean",
+  "heightScale": 1.0,
+  "headScale": 1.04,
+  "torsoWidth": 1.0,
+  "shoulderWidth": 1.05,
+  "armThickness": 1.0,
+  "stanceLeanDeg": 22,
+  "style": "solid",
+  "colors": {
+    "shirt": "#225634",
+    "pants": "#ddd2b4",
+    "cap": "#f5f5f0",
+    "skin": "#f0c29e",
+    "shoes": "#f8fafc",
+    "glove": "#f8fafc"
+  }
+}

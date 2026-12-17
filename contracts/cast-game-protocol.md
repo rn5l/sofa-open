@@ -1,0 +1,109 @@
+# Cast Game Protocol (`urn:x-cast:com.swingclub.game`)
+
+Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/lib/cast_game_bridge.dart`), Cast Receiver Host (`apps/web/public/golf-cast.js` / `apps/web/public/receiver.js`) und 3D-Spiel-Iframe (`apps/web/play.html` / `apps/web/src/main.ts`).
+
+---
+
+## 1. Transport & Architektur
+
+- **Cast App ID:** `8BF2C0C8`
+- **Custom Namespace:** `urn:x-cast:com.swingclub.game`
+- **Nachrichtenfluss:**
+  1. **Sender ↔ Receiver Host:** JSON-Payloads über den Google-Cast-Message-Channel.
+  2. **Receiver Host ↔ 3D-Iframe (`./play.html?tv=1&...`):** Same-Origin `window.postMessage`.
+     - Der Receiver Host puffert Nachrichten in `pendingQueue`, bis das Iframe `{ source: 'swingclub-golf', type: 'ready' }` sendet (neuere `state`-Updates überschreiben ältere gepufferte `state`-Updates).
+     - Das Iframe antwortet mit `{ source: 'swingclub-golf', engine: 'three', ... }`; der Receiver Host ergänzt `[mode]: revision` (bzw. `0` bei unaufgeforderten Broadcasts) und leitet an `senderId` zurück.
+
+---
+
+## 2. Modi & Befehle
+
+### A) `golfGame` (Interaktiver Spielmodus — Mobile Controller)
+Anfrage enthält `"golfGame": "<command>"` und `"revision": <non-negative safe int>`.
+
+Erlaubte Befehle:
+- `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
+- `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`).
+- `state` — Live-Update während des Zielens/Ausholens (Fire-and-forget; wird verworfen, solange ein `shot` aktiv ist).
+- `shot` — Löst einen Schlag aus (`turnId`, `aimOffsetDeg`, `shot`).
+- `selectHole` — Wechselt direkt zu `hole` (1–9).
+- `nextHole` — Schaltet auf das nächste Loch weiter.
+- `reset` — Setzt das aktuelle Loch zurück.
+- `close` — Entfernt das Spiel-Iframe und meldet `closed`.
+- `camera` — Wechselt Kameramodus (`cameraMode`: `'address' | 'green' | 'flyover'`, oder zyklisch ohne Feld).
+- `greenGrid` — Schaltet Grün-Neigungsraster (`greenGrid`: boolean oder Toggle).
+- `scorecard` — Öffnet/schließt die TV-Scorekarte (`scorecard`: boolean oder Toggle).
+
+### B) `golfPreview` (CLI-Smoketest — `tools/cast_golf_preview.py`)
+Anfrage enthält `"golfPreview": "<command>"` und `"revision": <non-negative safe int>`.
+
+Erlaubte Befehle: `reset`, `shot`, `close`.
+
+### C) SensorLab Snapshot (`version: 1` — `apps/web/public/receiver.js`)
+Unabhängig von `golfGame`/`golfPreview`:
+- **Request:** `{ version: 1, revision, hint, livePower, shot: { club, power, deviationDeg, sideSpin } | null }` (im SensorLab ist `club` eine der 4 Kategorien `driver | iron | wedge | putter`).
+- **Reply:** `{ ack: revision }`.
+
+---
+
+## 3. Request-Payload-Felder (`golfGame` / `golfPreview`)
+
+| Feld | Typ | Beschreibung |
+|---|---|---|
+| `revision` | `number` | Pflichtfeld, `Number.isSafeInteger(revision) && revision >= 0` |
+| `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
+| `hole` | `number` | Ziel-Loch (1–9) bei `start`, `selectHole`, `reset` |
+| `players` | `number` | Spielerzahl `1..4` |
+| `playerNames` | `string[]` | Bis zu 4 Namen (je max. 18 Zeichen) bei `start` |
+| `tee` | `'men' \| 'women'` | Abschlag (`Gelb` / `Rot`) |
+| `theme` | `'golden-hour' \| 'sunlit' \| 'nordic'` | Style Pack |
+| `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | HUD-Skin (Standard `'auto'`) |
+| `bench` | `boolean` | FPS-/Draw-Overlay (`?bench=1`) |
+| `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `540`, min. `360`, max. `1080`) |
+| `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'soft'` | TV-Schattenmodus |
+| `fps` | `30 \| 60` | TV-Framerate-Cap (Standard `30`) |
+| `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
+| `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
+| `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus (`bite` wird bei Loft < 20° auf `normal` geklemmt) |
+| `aimOffsetDeg` | `number` | Zielabweichung zur Fahne in Grad (Mobile klemmt auf `-60..+60`) |
+| `liveBackswing` | `number \| null` | Live-Ausholfortschritt `0..1` (oder `null` zum Beenden der Vorschau) |
+| `liveFaceDeg` | `number` | Live-Schlagflächenwinkel `-18..+18` Grad |
+| `hint` | `string` | Status-Banner-Text auf dem TV |
+| `cameraMode` | `'address' \| 'green' \| 'flyover'` | Ziel-Kameraperspektive |
+| `greenGrid` | `boolean` | Sichtbarkeit des Grün-Grids |
+| `scorecard` | `boolean` | Sichtbarkeit des TV-Scorecard-Dialogs |
+| `shot` | `object` | `{ club: string, power: number, deviationDeg: number, sideSpin: number }` |
+
+---
+
+## 4. Antwort-Typen & Telemetrie
+
+### Antwort-Typen (`type`)
+- `idle` — Kein Spiel-Iframe aktiv (Antwort auf `resume`).
+- `closed` — Spiel-Iframe geschlossen (Antwort auf `close`).
+- `started` — Schlag entgegengenommen und gestartet (Zwischenantwort auf `shot`).
+- `complete` — Schlag beendet, Ball liegt; enthält `frames`, `milliseconds`, optional `scoreLabel` / `hazard` + vollständige Telemetrie.
+- `reset` — Loch zurückgesetzt + Telemetrie.
+- `snapshot` — Vollständiger Zustand nach `resume` + Telemetrie.
+- `state` — Antwort auf `start`, `selectHole`, `nextHole`, `camera`, `greenGrid`, `scorecard`, `state`.
+- `turn` — Unaufgeforderter Broadcast (`revision: 0`) nach verzögertem Spielerwechsel / Strafschlag-Reset.
+- `holeComplete` — Unaufgeforderter Broadcast (`revision: 0`), wenn alle Spieler das Loch beendet haben (`scoreLabel` + Telemetrie).
+- `busy` — Schlag abgelehnt (`shotInProgress`, `holedOut` oder `turnId`-Mismatch).
+- `invalid` — Ungültige `shot`-Payload.
+- `timeout` — Receiver-Host-Timeout (28 s nach `shot` ohne `complete`).
+
+### Telemetrie-Felder (von `getTelemetry()` in `apps/web/src/main.ts`)
+- **Loch & Platz:** `hole`, `holeCount`, `courseName`, `holeName`, `par`, `tee`
+- **Ball & Zug:** `lie`, `distance` (m zur Fahne), `turnId`, `readyForShot`, `inFlight`, `strokes`, `holed`, `holeComplete`, `roundComplete`
+- **Zielen & Marker:** `aimOffsetDeg`, `carryPower`, `totalPower`, `carryDistance`, `totalDistance`, `elevationDelta` (m), `windRelativeDeg`, `windSpeed`, `windDeg`
+- **Schläger & Setup:** `clubId`, `clubName`, `effectiveMaxM`, `spinMode`, `handicap`
+- **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, holeStrokes, holed, totalStrokes, scores, relPar }`)
+- **UI & Renderer:** `cameraMode`, `greenGrid`, `scorecardOpen`, `bufW`, `bufH`, `shadows`, `shadowMode`, `shadowRes`, `fpsCap`
+
+---
+
+## 5. Synchronisations- & Sicherheitsregeln
+
+1. **Zug-Schutz (`turnId`):** `main.ts` erhöht `turnId` in `prepareNextTurn()`. Eingehende `state`- oder `shot`-Nachrichten mit abweichendem `turnId` werden verworfen bzw. mit `busy` beantwortet.
+2. **Doppelschlag-Sperre:** `CastGameBridge` erlaubt `sendShot()` nur bei `canShoot === true` (`connected && gameActive && readyForShot && !syncing && !shotInFlight && !holeComplete && !scorecardOpen && !holed`) und prüft bei `complete` auf passende `_shotRevision`.
+3. **Throttling & Recovery:** Live-`state`-Updates werden clientseitig auf 90 ms gedrosselt (mit Trailing-Flush). Bleibt eine Antwort aus, greifen im Mobile-Bridge-Layer Timeouts (15 s Sync-Timeout, 28 s Shot-Safety-Timer → automatisches `resumeGame()`).

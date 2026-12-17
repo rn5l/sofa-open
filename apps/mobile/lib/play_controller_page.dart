@@ -1,0 +1,1256 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swing/swing.dart';
+
+import 'address_pose.dart';
+import 'course_banner.dart';
+import 'cast_game_bridge.dart';
+import 'motion.dart';
+import 'swipe_shot_pad.dart';
+import 'swing_meter.dart';
+
+class _ClubItem {
+  const _ClubItem(this.id, this.shortLabel, this.label, this.nominalM);
+  final String id;
+  final String shortLabel;
+  final String label;
+  final int nominalM;
+}
+
+const _dortmundClubs = <_ClubItem>[
+  _ClubItem('driver', '1W', 'Driver', 225),
+  _ClubItem('3w', '3W', 'Holz 3', 198),
+  _ClubItem('4i', '4I', '4 Eisen', 172),
+  _ClubItem('7i', '7I', '7 Eisen', 142),
+  _ClubItem('9i', '9I', '9 Eisen', 115),
+  _ClubItem('pw', 'PW', 'Pitching Wedge', 92),
+  _ClubItem('sw', 'SW', 'Sand Wedge', 64),
+  _ClubItem('lw', 'LW', 'Lob Wedge', 42),
+  _ClubItem('chip', 'CH', 'Chipper', 24),
+  _ClubItem('pt', 'PT', 'Putter', 18),
+];
+
+enum _InputMode { swipe, sensor }
+
+Color _parseHexColor(String hex, {Color fallback = const Color(0xff38bdf8)}) {
+  final clean = hex.replaceFirst('#', '').trim();
+  if (clean.length == 6) {
+    final v = int.tryParse('ff$clean', radix: 16);
+    if (v != null) return Color(v);
+  }
+  return fallback;
+}
+
+/// Streamlined Wii Remote / Switch Sports + Swipe controller for GolfRange Dortmund.
+class PlayControllerPage extends StatefulWidget {
+  const PlayControllerPage({
+    super.key,
+    required this.cast,
+    this.openLab,
+    this.prefs,
+    this.source = deviceMotion,
+  });
+
+  final CastGameBridge cast;
+  final Future<void> Function()? openLab;
+  final SharedPreferences? prefs;
+  final Stream<Motion> Function() source;
+
+  @override
+  State<PlayControllerPage> createState() => _PlayControllerPageState();
+}
+
+class _PlayControllerPageState extends State<PlayControllerPage>
+    with WidgetsBindingObserver {
+  int _selectedHole = 1;
+  int _players = 1;
+  int _clubIdx = 0;
+  double _aimOffsetDeg = 0;
+  bool _leftHanded = false;
+  bool _benchOverlay = false;
+  int _lastTurn = -1;
+  static const _selectedTheme = 'sunlit';
+  String _tee = 'men';
+  _InputMode _inputMode = _InputMode.swipe;
+  bool _straightAssist = true;
+  List<String> _playerNames = [
+    'Spieler 1',
+    'Spieler 2',
+    'Spieler 3',
+    'Spieler 4',
+  ];
+
+  int _lastTrackedHole = 1;
+  int _lastTrackedPlayerIdx = 0;
+  String? _lastSwipeSummary;
+
+  StreamSubscription<Motion>? _motionSub;
+  Detector _detector = Detector();
+  AddressPose _address = AddressPose();
+  Map<String, Object>? _lastShot;
+  int _turn = 0;
+  int _lastPaintUs = 0;
+  final _references = <String, double>{};
+  final _sessionId = DateTime.now().microsecondsSinceEpoch.toString();
+
+  _ClubItem get _club => _dortmundClubs[_clubIdx];
+  bool get _isPutt => _club.id == 'pt';
+  bool get _isShortGame => _club.id == 'pt' || _club.id == 'chip';
+  String get _profile =>
+      '${_leftHanded ? "left" : "right"}-${_isPutt ? "putt" : "swing"}';
+  double get _referenceDeg =>
+      _references[_profile] ??
+      (_isPutt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
+
+  List<String> get _activePlayerNames => [
+    for (var i = 0; i < _players; i++)
+      _playerNames[i].trim().isEmpty
+          ? 'Spieler ${i + 1}'
+          : _playerNames[i].trim(),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.cast.addListener(_onCastChanged);
+    _leftHanded = widget.prefs?.getBool('play-left') ?? false;
+
+    final savedMode = widget.prefs?.getString('play-input-mode');
+    if (savedMode == 'sensor') _inputMode = _InputMode.sensor;
+    _straightAssist = widget.prefs?.getBool('play-straight-assist') ?? true;
+    final savedTee = widget.prefs?.getString('play-tee');
+    if (savedTee != null && (savedTee == 'men' || savedTee == 'women')) {
+      _tee = savedTee;
+    }
+    final savedNames = widget.prefs?.getStringList('play-player-names');
+    if (savedNames != null && savedNames.length == 4) {
+      _playerNames = List<String>.of(savedNames);
+    }
+
+    _loadReferences();
+    if (widget.cast.gameActive) _onCastChanged();
+  }
+
+  void _loadReferences() {
+    for (final key in [
+      'left-swing',
+      'right-swing',
+      'left-putt',
+      'right-putt',
+    ]) {
+      final v = widget.prefs?.getDouble('reference-$key');
+      if (v != null) _references[key] = v;
+    }
+  }
+
+  void _startRound() {
+    widget.prefs?.setStringList('play-player-names', _playerNames);
+    widget.prefs?.setString('play-tee', _tee);
+    if (!mounted) return;
+    unawaited(
+      widget.cast.startGame(
+        hole: _selectedHole,
+        players: _players,
+        playerNames: _activePlayerNames,
+        tee: _tee,
+        bench: _benchOverlay,
+        theme: _selectedTheme,
+      ),
+    );
+  }
+
+  void _onCastChanged() {
+    if (!mounted) return;
+    setState(() {
+      final cast = widget.cast;
+      if (!cast.gameActive || !cast.connected || cast.holeComplete) {
+        if (_motionSub != null) _stopSensors();
+        _lastTurn = -1;
+        return;
+      }
+      if (_lastTurn != cast.turnId ||
+          _lastTrackedPlayerIdx != cast.playerIdx ||
+          _lastTrackedHole != cast.hole) {
+        _aimOffsetDeg = cast.aimOffsetDeg.clamp(-60.0, 60.0);
+        final playerChanged = _lastTrackedPlayerIdx != cast.playerIdx;
+        _lastTurn = cast.turnId;
+        _lastTrackedHole = _selectedHole = cast.hole;
+        _lastTrackedPlayerIdx = cast.playerIdx;
+        _players = cast.playerCount;
+        _tee = cast.tee;
+        for (var i = 0; i < cast.playersSummary.length && i < 4; i++) {
+          _playerNames[i] = cast.playersSummary[i].name;
+        }
+        final idx = _dortmundClubs.indexWhere((c) => c.id == cast.tvClubId);
+        if (idx >= 0) _clubIdx = idx;
+        if (playerChanged) {
+          _lastShot = null;
+          _lastSwipeSummary = null;
+          if (_motionSub != null) _stopSensors();
+        }
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.cast.connected &&
+        widget.cast.gameActive) {
+      unawaited(widget.cast.resumeGame());
+    }
+    if (state != AppLifecycleState.resumed && _motionSub != null) {
+      setState(_stopSensors);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
+    widget.cast.removeListener(_onCastChanged);
+    _motionSub?.cancel();
+    super.dispose();
+  }
+
+  void _stopSensors() {
+    _motionSub?.cancel();
+    _motionSub = null;
+    _detector = Detector();
+    _address = AddressPose();
+    _lastPaintUs = 0;
+  }
+
+  String _currentHint() {
+    if (_inputMode == _InputMode.swipe) {
+      if (widget.cast.shotInFlight) return 'Ball fliegt …';
+      return widget.cast.playerCount > 1
+          ? '${widget.cast.playerName} ist dran'
+          : 'Bereit für den Schlag';
+    }
+    if (_motionSub == null) return 'Sensoren starten für Schwung';
+    switch (_detector.phase) {
+      case Phase.rest:
+        return 'Telefon ruhig halten';
+      case Phase.learn:
+        return 'Kurz in Ausholrichtung drehen';
+      case Phase.ready:
+      case Phase.contact:
+        return _address.ready
+            ? 'Bereit · Schwung starten'
+            : 'Zur Ansprechposition zurück';
+      case Phase.armed:
+        return 'Bereit zum Ausholen!';
+      case Phase.backswing:
+        return 'Ausholen (${(_detector.powerCeiling * 100).round()} %)';
+      case Phase.downswing:
+        return 'Abschwung!';
+    }
+  }
+
+  void _syncLiveState({double? swipePower, double? swipeFaceDeg}) {
+    final swinging =
+        _motionSub != null &&
+        _detector.phase.index >= Phase.armed.index &&
+        _detector.phase != Phase.contact;
+    final liveBackswing = _inputMode == _InputMode.swipe
+        ? swipePower
+        : (swinging ? _detector.powerCeiling : null);
+    widget.cast.sendLiveState(
+      clubId: _club.id,
+      aimOffsetDeg: _aimOffsetDeg,
+      liveBackswing: liveBackswing,
+      liveFaceDeg: swipeFaceDeg,
+      hint: _currentHint(),
+      theme: _selectedTheme,
+    );
+  }
+
+  void _startSensors() {
+    _stopSensors();
+    _motionSub = widget.source().listen(
+      (sample) {
+        final prevPhase = _detector.phase;
+        final wasReady = _address.ready;
+        _address.update(sample.us, sample.gyro, sample.acceleration, prevPhase);
+        final hit = _detector.sample(
+          sample.us,
+          sample.gyro,
+          sample.acceleration,
+        );
+        if (_address.ready && !wasReady) {
+          HapticFeedback.mediumImpact();
+        }
+        if (hit != null) {
+          final event = hit.event(
+            eventId: 'play-$_sessionId-$_turn',
+            sessionId: _sessionId,
+            turnId: 'turn-$_turn',
+            playerId: 'local',
+            club: _isPutt ? 'putter' : 'iron',
+            aimDeg: 0,
+          );
+          _lastShot = event;
+          HapticFeedback.heavyImpact();
+          unawaited(
+            widget.cast.sendShot(
+              clubId: _club.id,
+              aimOffsetDeg: _aimOffsetDeg,
+              power: (event['power'] as num).toDouble(),
+              deviationDeg: (event['deviationDeg'] as num).toDouble(),
+              sideSpin: (event['sideSpin'] as num).toDouble(),
+            ),
+          );
+        }
+        if (sample.us - _lastPaintUs >= 55000 ||
+            prevPhase != _detector.phase ||
+            wasReady != _address.ready) {
+          _lastPaintUs = sample.us;
+          _syncLiveState();
+          if (mounted) setState(() {});
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(_stopSensors);
+      },
+    );
+    setState(() {});
+  }
+
+  void _armOrCancel() {
+    final swinging =
+        _motionSub != null &&
+        _detector.phase.index >= Phase.armed.index &&
+        _detector.phase != Phase.contact;
+    setState(() {
+      if (swinging) {
+        _detector.cancel();
+      } else {
+        _turn++;
+        _detector.arm(
+          putt: _isPutt,
+          left: _leftHanded,
+          fullAngleDeg: _referenceDeg,
+        );
+        HapticFeedback.selectionClick();
+      }
+    });
+    _syncLiveState();
+  }
+
+  void _stepClub(int delta) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _clubIdx =
+          (_clubIdx + delta + _dortmundClubs.length) % _dortmundClubs.length;
+    });
+    _syncLiveState();
+  }
+
+  void _nudgeAim(double deltaDeg) {
+    if ((_aimOffsetDeg + deltaDeg).round() != _aimOffsetDeg.round()) {
+      HapticFeedback.selectionClick();
+    }
+    setState(() {
+      _aimOffsetDeg = (_aimOffsetDeg + deltaDeg).clamp(-60, 60);
+    });
+    _syncLiveState();
+  }
+
+  void _setInputMode(_InputMode mode) {
+    if (_inputMode == mode) return;
+    setState(() {
+      _inputMode = mode;
+      if (mode == _InputMode.swipe && _motionSub != null) {
+        _stopSensors();
+      }
+    });
+    widget.prefs?.setString(
+      'play-input-mode',
+      mode == _InputMode.swipe ? 'swipe' : 'sensor',
+    );
+    _syncLiveState();
+  }
+
+  double _displayedClubMaxM() {
+    if (widget.cast.connected && widget.cast.tvClubId == _club.id) {
+      return widget.cast.effectiveMaxM;
+    }
+    return _club.nominalM.toDouble();
+  }
+
+  double? _computeTargetPowerNorm() {
+    final tv = widget.cast;
+    if (tv.tvClubId != _club.id) return null;
+    return _isPutt || _club.id == 'chip'
+        ? tv.totalPower
+        : tv.carryPower ?? tv.totalPower;
+  }
+
+  Widget _buildHoleCompleteCard() {
+    final cast = widget.cast;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xfff2f1e2),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: DefaultTextStyle(
+          style: const TextStyle(color: Color(0xff112e25)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffd99b1e),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    cast.playerCount > 1
+                        ? 'LOCH ${cast.hole} BEENDET'
+                        : (cast.lastScoreLabel ?? 'LOCH BEENDET'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xff111827),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Loch ${cast.hole} · Par ${cast.par}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: cast.playersSummary.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, idx) {
+                    final p = cast.playersSummary[idx];
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xffe6e5d2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: _parseHexColor(p.colorHex),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              p.name,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${p.holeStrokes} Schläge',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xff195e44),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              p.relPar,
+                              style: const TextStyle(
+                                color: Color(0xffc7f370),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => widget.cast.toggleScorecard(),
+                      icon: const Icon(Icons.scoreboard_outlined),
+                      label: Text(
+                        cast.scorecardOpen ? 'Scorecard zu' : 'Scorecard TV',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                      onPressed: () {
+                        setState(() => _aimOffsetDeg = 0);
+                        if (cast.roundComplete) {
+                          unawaited(
+                            widget.cast.startGame(
+                              hole: 1,
+                              players: _players,
+                              playerNames: _activePlayerNames,
+                              tee: _tee,
+                              bench: _benchOverlay,
+                              theme: _selectedTheme,
+                            ),
+                          );
+                        } else {
+                          unawaited(widget.cast.nextHole());
+                        }
+                      },
+                      icon: Icon(
+                        cast.roundComplete
+                            ? Icons.replay
+                            : Icons.arrow_forward_rounded,
+                      ),
+                      label: Text(
+                        cast.roundComplete ? 'Neue Runde' : 'Nächstes Loch →',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const lime = Color(0xffd5f786);
+  static const paper = Color(0xfff6f7e9);
+  static const muted = Color(0xffb7d5c9);
+  static const ink = Color(0xff0d3933);
+  static const tile = Color(0xff17483e);
+  static const small = TextStyle(
+    fontWeight: FontWeight.w700,
+    color: muted,
+    fontSize: 12,
+    letterSpacing: 1,
+  );
+
+  String _distance(double v) => v < 1
+      ? '${(v * 100).round()} cm'
+      : "${v.toStringAsFixed(v < 10 ? 2 : 0).replaceAll('.', ',')} m";
+
+  Widget _modeSwitch({bool enabled = true}) => SegmentedButton<_InputMode>(
+    showSelectedIcon: false,
+    segments: const [
+      ButtonSegment(
+        value: _InputMode.swipe,
+        icon: Icon(Icons.swipe_vertical_rounded),
+        label: Text('Swipe'),
+      ),
+      ButtonSegment(
+        value: _InputMode.sensor,
+        icon: Icon(Icons.sports_golf),
+        label: Text('Schwung'),
+      ),
+    ],
+    selected: {_inputMode},
+    onSelectionChanged: enabled
+        ? (values) => _setInputMode(values.first)
+        : null,
+  );
+
+  Future<void> _lab() async {
+    await widget.openLab?.call();
+    if (mounted) setState(_loadReferences);
+  }
+
+  Widget _lobby() {
+    final cast = widget.cast;
+    final waiting = cast.busy || cast.syncing || cast.pendingDevice != null;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.golf_course_rounded,
+                      color: lime,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'SwingClub',
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -1,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: cast.connected ? 'TV trennen' : 'TV verbinden',
+                      onPressed: waiting
+                          ? null
+                          : () => cast.chooseDevice(context),
+                      icon: Icon(
+                        cast.connected ? Icons.cast_connected : Icons.cast,
+                        color: lime,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const CourseBanner(),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Spieler',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    for (int i = 1; i <= 4; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          showCheckmark: false,
+                          selected: _players == i,
+                          label: Text('$i'),
+                          onSelected: (_) => setState(() => _players = i),
+                        ),
+                      ),
+                  ],
+                ),
+                for (int i = 0; i < _players; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: TextFormField(
+                      initialValue: _playerNames[i],
+                      maxLength: 18,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        counterText: '',
+                        filled: true,
+                        fillColor: tile,
+                        prefixIcon: const Icon(Icons.person_outline_rounded),
+                        hintText: 'Spieler ${i + 1}',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      onChanged: (v) => _playerNames[i] = v,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _tee,
+                        decoration: const InputDecoration(
+                          labelText: 'Abschlag',
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'men', child: Text('Gelb')),
+                          DropdownMenuItem(value: 'women', child: Text('Rot')),
+                        ],
+                        onChanged: (v) => setState(() => _tee = v!),
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: _selectedHole,
+                        decoration: const InputDecoration(
+                          labelText: 'Startloch',
+                        ),
+                        items: [
+                          for (int i = 1; i <= 9; i++)
+                            DropdownMenuItem(value: i, child: Text('Loch $i')),
+                        ],
+                        onChanged: (v) => setState(() => _selectedHole = v!),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _modeSwitch(),
+                if (_inputMode == _InputMode.sensor)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Linkshändig'),
+                    value: _leftHanded,
+                    onChanged: _setLeft,
+                  ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: lime,
+                    foregroundColor: ink,
+                    minimumSize: const Size.fromHeight(55),
+                  ),
+                  onPressed: waiting
+                      ? null
+                      : cast.connected
+                      ? _startRound
+                      : () => cast.chooseDevice(context),
+                  icon: Icon(cast.connected ? Icons.flag : Icons.cast),
+                  label: Text(
+                    waiting
+                        ? 'Verbindung wird vorbereitet …'
+                        : cast.connected
+                        ? 'Runde starten'
+                        : 'Mit Fernseher verbinden',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (cast.status.contains('fehl') ||
+                    cast.status.contains('nicht') ||
+                    cast.status.contains('Fehler'))
+                  TextButton(
+                    onPressed: cast.connected
+                        ? cast.resumeGame
+                        : () => cast.chooseDevice(context),
+                    child: Text(cast.status),
+                  ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: const Icon(
+                    Icons.sensors_rounded,
+                    color: lime,
+                    size: 30,
+                  ),
+                  title: const Text(
+                    'Schwunglabor',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: const Text(
+                    'Kalibrieren, testen und auswerten',
+                    style: TextStyle(color: muted),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  onTap: _lab,
+                ),
+                if (cast.connected)
+                  CheckboxListTile(
+                    value: _benchOverlay,
+                    title: const Text('TV-Leistung anzeigen'),
+                    onChanged: (v) => setState(() => _benchOverlay = v!),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _setLeft(bool value) {
+    setState(() {
+      _leftHanded = value;
+      if (_motionSub != null) _stopSensors();
+    });
+    widget.prefs?.setBool('play-left', value);
+  }
+
+  Future<void> _scorecard() async {
+    final tv=widget.cast;
+    await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(
+      child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Dortmund · Scorekarte',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800)),
+          for(final player in tv.playersSummary)...[
+            const SizedBox(height:14),
+            Text('${player.name}   ·   ${player.totalStrokes} Schläge   ·   ${player.relPar}',style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),
+            const SizedBox(height:8),
+            Row(children:[for(int i=0;i<tv.holeCount;i++)Expanded(child:Container(
+              padding:const EdgeInsets.symmetric(vertical:6),
+              decoration:BoxDecoration(color:i+1==tv.hole?tile:Colors.transparent,borderRadius:BorderRadius.circular(9)),
+              child:Column(children:[Text('${i+1}',style:small),Text(i<player.scores.length&&player.scores[i]!=null?'${player.scores[i]}':'–')])
+            ))]),
+          ],
+          const SizedBox(height:12),
+          OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);tv.toggleScorecard();},icon:const Icon(Icons.tv),label:Text(tv.scorecardOpen?'Auf TV schließen':'Auf TV anzeigen')),
+        ])))));
+  }
+
+  Future<void> _endRound() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Runde beenden?'),
+        content: const Text(
+          'Der aktuelle Spielstand auf dem TV geht verloren.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Zurück'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Beenden'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await widget.cast.endGame();
+  }
+
+  Widget _clubPicker(bool enabled) {
+    String neighbor(int d) =>
+        _dortmundClubs[(_clubIdx + d) % _dortmundClubs.length].shortLabel;
+    return GestureDetector(
+      onHorizontalDragEnd: enabled
+          ? (e) {
+              if (e.primaryVelocity!.abs() > 60) {
+                _stepClub(e.primaryVelocity! < 0 ? 1 : -1);
+              }
+            }
+          : null,
+      child: Container(
+        decoration: BoxDecoration(
+          color: tile,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            TextButton(
+              onPressed: enabled ? () => _stepClub(-1) : null,
+              child: Text('‹  ${neighbor(-1)}', style: small),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  FittedBox(
+                    child: Text(
+                      _club.label,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text('${_displayedClubMaxM().round()} m', style: small),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: enabled ? () => _stepClub(1) : null,
+              child: Text('${neighbor(1)}  ›', style: small),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _aim(bool enabled) {
+    final step = _isPutt ? 0.1 : 0.5;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Links',
+          onPressed: enabled ? () => _nudgeAim(-step) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? () => _nudgeAim(-_aimOffsetDeg) : null,
+            onHorizontalDragUpdate: enabled
+                ? (e) {
+                    final dx = e.delta.dx;
+                    _nudgeAim(
+                      dx *
+                          (dx.abs() < 3 ? 0.035 : 0.125) *
+                          (_isPutt ? 0.28 : 1),
+                    );
+                  }
+                : null,
+            child: Column(
+              children: [
+                Text(
+                  _aimOffsetDeg.abs() < 0.05
+                      ? 'Zur Fahne'
+                      : '${_aimOffsetDeg.abs().toStringAsFixed(1)}° ${_aimOffsetDeg < 0 ? "links" : "rechts"}',
+                  style: const TextStyle(
+                    color: lime,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(
+                  height: 22,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (int i = 0; i < 31; i++)
+                            Container(
+                              width: 1,
+                              height: i % 5 == 0 ? 13 : 6,
+                              color: muted,
+                            ),
+                        ],
+                      ),
+                      Align(
+                        alignment: Alignment(
+                          (_aimOffsetDeg / (_isPutt ? 8 : 30)).clamp(-1.0, 1.0),
+                          0,
+                        ),
+                        child: Container(width: 4, height: 17, color: lime),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Rechts',
+          onPressed: enabled ? () => _nudgeAim(step) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    );
+  }
+
+  Widget _pad(bool swinging, bool canArm) {
+    final cast = widget.cast;
+    final active = _motionSub != null;
+    if (_inputMode == _InputMode.sensor) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            cast.shotInFlight ? 'Ball unterwegs …' : _currentHint(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: SwingMeter(
+              power: swinging
+                  ? _detector.powerCeiling
+                  : (_lastShot?['power'] as num?)?.toDouble(),
+              deviation: swinging
+                  ? null
+                  : (_lastShot?['deviationDeg'] as num?)?.toDouble(),
+              spin: swinging
+                  ? null
+                  : (_lastShot?['sideSpin'] as num?)?.toDouble(),
+              live: swinging,
+            ),
+          ),
+          Row(
+            children: [
+              TextButton(
+                onPressed: cast.canShoot
+                    ? (active ? () => setState(_stopSensors) : _startSensors)
+                    : null,
+                child: Text(active ? 'Stoppen' : 'Sensoren'),
+              ),
+              Expanded(
+                child: FilledButton(
+                  onPressed: canArm ? _armOrCancel : null,
+                  child: Text(swinging ? 'Abbrechen' : 'Schwung starten'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: paper,
+      ),
+      child: SwipeShotPad(
+        key: ValueKey(cast.turnId),
+        enabled: cast.canShoot,
+        shotInFlight: cast.shotInFlight,
+        isShortGame: _isShortGame,
+        straightAssist: _straightAssist,
+        targetPowerNorm: _computeTargetPowerNorm(),
+        clubShortLabel: _club.shortLabel,
+        effectiveMaxM: _displayedClubMaxM(),
+        distanceToPinM: cast.distanceM,
+        lastShotSummary: _lastSwipeSummary,
+        onPreview: (power, face) =>
+            _syncLiveState(swipePower: power, swipeFaceDeg: face),
+        onShoot: (power, dev, spin) {
+          if (!cast.canShoot) return;
+          setState(
+            () => _lastSwipeSummary =
+                '${(power * 100).round()} % · ${dev.abs() < 1.5
+                    ? "Gerade"
+                    : dev < 0
+                    ? "Draw"
+                    : "Fade"}',
+          );
+          unawaited(
+            cast.sendShot(
+              clubId: _club.id,
+              aimOffsetDeg: _aimOffsetDeg,
+              power: power,
+              deviationDeg: dev,
+              sideSpin: spin,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cast = widget.cast;
+    if (!cast.connected || !cast.gameActive) return _lobby();
+    final swinging =
+        _motionSub != null &&
+        _detector.phase.index >= Phase.armed.index &&
+        _detector.phase != Phase.contact;
+    final ready =
+        _detector.phase == Phase.ready || _detector.phase == Phase.contact;
+    final canArm =
+        cast.canShoot &&
+        _motionSub != null &&
+        (swinging || (ready && _address.ready));
+    final enabled = cast.canShoot && !swinging;
+    final lie =
+        const {
+          'tee': 'Abschlag',
+          'green': 'Grün',
+          'fringe': 'Vorgrün',
+          'rough': 'Rough',
+          'fairway': 'Fairway',
+          'bunker': 'Bunker',
+        }[cast.lie] ??
+        cast.lie;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          'Loch ${cast.hole}  ·  Par ${cast.par}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'TV abgleichen',
+            onPressed: cast.syncing ? null : cast.resumeGame,
+            icon: const Icon(Icons.cast_connected, color: lime),
+          ),
+          PopupMenuButton<String>(
+            enabled: !swinging && !cast.shotInFlight,
+            onSelected: (v) {
+              if (v == 'end') _endRound();
+              if (v == 'scores') _scorecard();
+              if (v == 'left') _setLeft(!_leftHanded);
+              if (v == 'assist') {
+                setState(() => _straightAssist = !_straightAssist);
+                widget.prefs?.setBool('play-straight-assist', _straightAssist);
+              }
+            },
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                value: 'assist',
+                checked: _straightAssist,
+                child: const Text('Gerade-Hilfe'),
+              ),
+              CheckedPopupMenuItem(
+                value: 'left',
+                checked: _leftHanded,
+                child: const Text('Linkshändig'),
+              ),
+              const PopupMenuItem(value: 'scores', child: Text('Scorekarte auf dem Handy')),
+              const PopupMenuItem(value: 'end', child: Text('Runde beenden')),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (cast.holeComplete)
+                _buildHoleCompleteCard()
+              else ...[
+                Row(
+                  children: [
+                    if (cast.playerCount > 1)
+                      Icon(
+                        Icons.circle,
+                        color: _parseHexColor(cast.playerColor),
+                        size: 11,
+                      ),
+                    Expanded(
+                      child: Text(
+                        ' ${cast.playerName}  ·  Schlag ${cast.strokes + (cast.shotInFlight ? 0 : 1)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    ),
+                    Text(
+                      cast.playerRelPar,
+                      style: const TextStyle(
+                        color: lime,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _distance(cast.distanceM),
+                          style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -1,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Text(lie, style: small),
+                    const SizedBox(width: 12),
+                    if (_isPutt)
+                      Text(
+                        '${cast.elevationDelta >= 0 ? "+" : ""}${(cast.elevationDelta * 100).round()} cm',
+                      )
+                    else ...[
+                      Transform.rotate(
+                        angle: cast.windRelativeDeg * math.pi / 180,
+                        child: const Icon(Icons.north, color: lime, size: 19),
+                      ),
+                      Text('${cast.windSpeed.toStringAsFixed(1)} m/s'),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                _clubPicker(enabled),
+                _aim(enabled),
+                _modeSwitch(enabled: enabled),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (_, box) {
+                      final min = _inputMode == _InputMode.sensor
+                          ? 300.0
+                          : 180.0;
+                      final pad = _pad(swinging, canArm);
+                      if (box.maxHeight >= min) return pad;
+                      return SingleChildScrollView(
+                        child: SizedBox(height: min, child: pad),
+                      );
+                    },
+                  ),
+                ),
+                if (cast.syncing) const LinearProgressIndicator(),
+                if (!cast.readyForShot && !cast.syncing && !cast.shotInFlight)
+                  TextButton(
+                    onPressed: cast.resumeGame,
+                    child: const Text('Spielstand abgleichen'),
+                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      tooltip: 'Kamera',
+                      onPressed: enabled ? () => cast.cycleCamera() : null,
+                      icon: const Icon(Icons.videocam_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Grün lesen',
+                      isSelected: cast.greenGrid,
+                      onPressed: enabled ? () => cast.toggleGreenGrid() : null,
+                      icon: const Icon(Icons.grid_on),
+                    ),
+                    Flexible(
+                      child: TextButton.icon(
+                        onPressed: cast.shotInFlight || swinging
+                            ? null
+                            : cast.scorecardOpen ? () => cast.toggleScorecard(false) : _scorecard,
+                        icon: const Icon(Icons.scoreboard_outlined),
+                        label: Text(
+                          cast.scorecardOpen ? 'Schließen' : 'Scorekarte',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,8 @@
+Source: Human Base Meshes v1.4.1 by Blender Studio and community contributors.
+License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+https://www.blender.org/download/demo-files/#asset-bundles
+https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip
+
+Mesh: GEO-body_male_stylized and its two eyes.
+SwingClub added a deformation skeleton, skin weights, and a slate clay material.
+Export recipe: tools/export_blender_golfer.py.

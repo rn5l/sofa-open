@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "eventId": "lab-1796318833247920-14",
+  "sessionId": "1796318833247920",
+  "turnId": "turn-14",
+  "playerId": "local",
+  "club": "iron",
+  "aimDeg": 0.0,
+  "deviationDeg": -25.0,
+  "power": 0.04095980280306106,
+  "sideSpin": 0.5426046755352473,
+  "backswingMs": 409,
+  "downswingMs": 1568,
+  "detectorVersion": "0.4.0",
+  "profile": "right-swing",
+  "backswingDeg": 19.696919508402516,
+  "referenceDeg": 179.0,
+  "sampleRateHz": 100.09668108403497,
+  "selectedAsReference": false,
+  "timeUtc": "2026-12-03T17:32:15.859200Z"
+}

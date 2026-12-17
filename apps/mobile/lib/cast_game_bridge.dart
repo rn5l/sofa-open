@@ -1,0 +1,632 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _castAppId = '8BF2C0C8';
+const _castChannel = 'urn:x-cast:com.swingclub.game';
+
+class PlayerScoreSummary {
+  const PlayerScoreSummary({
+    required this.name,
+    required this.colorHex,
+    required this.holeStrokes,
+    required this.holed,
+    required this.totalStrokes,
+    required this.relPar,
+    this.scores = const [],
+  });
+
+  final String name;
+  final String colorHex;
+  final int holeStrokes;
+  final bool holed;
+  final int totalStrokes;
+  final String relPar;
+  final List<int?> scores;
+}
+
+/// Bidirectional Google Cast bridge shared across Play Mode and SensorLab.
+class CastGameBridge extends ChangeNotifier {
+  static bool _sdkConfigured = false;
+
+  late final _sessions = GoogleCastSessionManager.instance;
+  late final _discovery = GoogleCastDiscoveryManager.instance;
+
+  StreamSubscription<GoogleCastSession?>? _sessionSub;
+  StreamSubscription<GoogleCastMessage>? _messageSub;
+  Timer? _launchTimeout;
+  Timer? _shotSafetyTimer;
+
+  bool initialized = false;
+  bool busy = false;
+  bool connected = false;
+  bool shotInFlight = false;
+  bool gameActive = false;
+  bool readyForShot = false;
+  bool syncing = false;
+  int turnId = 0;
+  int? _shotRevision;
+  Timer? _syncTimeout;
+  Timer? _trailingState;
+  double? carryPower, totalPower, carryDistance, totalDistance;
+  double elevationDelta = 0, windRelativeDeg = 0, aimOffsetDeg = 0;
+  String spinMode = 'normal';
+  bool get canShoot =>
+      connected &&
+      gameActive &&
+      readyForShot &&
+      !syncing &&
+      !shotInFlight &&
+      !holeComplete &&
+      !scorecardOpen &&
+      !holed;
+
+  void _awaitGame() {
+    _trailingState?.cancel();
+    syncing = true;
+    readyForShot = false;
+    _syncTimeout?.cancel();
+    _syncTimeout = Timer(const Duration(seconds: 15), () {
+      syncing = false;
+      status = 'TV antwortet nicht · erneut verbinden';
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  Future<void> resumeGame() async {
+    if (!connected) return;
+    _awaitGame();
+    await sendCommand('resume');
+  }
+
+  Future<void> endGame() async {
+    if (shotInFlight) return;
+    _awaitGame();
+    await sendCommand('close');
+  }
+
+  String? pendingDevice;
+  String status = 'TV verbinden';
+
+  /// Called once each time a Cast session transitions into connected.
+  VoidCallback? onConnected;
+
+  // Live telemetry echoed from the TV Web Receiver
+  int hole = 1;
+  int holeCount = 9;
+  String holeName = 'GolfRange Dortmund';
+  int par = 4;
+  double distanceM = 0;
+  String lie = 'tee';
+  int strokes = 0;
+  bool holed = false;
+  bool holeComplete = false;
+  bool roundComplete = false;
+  int playerIdx = 0;
+  int playerCount = 1;
+  String playerName = 'Player 1';
+  String playerColor = '#38bdf8';
+  String playerRelPar = 'E';
+  String? lastScoreLabel;
+  String? lastHazard;
+  double windSpeed = 0;
+  String? tvClubId;
+  double effectiveMaxM = 225;
+  String cameraMode = 'address';
+  bool greenGrid = false;
+  bool scorecardOpen = false;
+  String tee = 'men';
+  List<PlayerScoreSummary> playersSummary = const [];
+
+  // SensorLab ack tracking
+  int labAck = -1;
+
+  int _revision = 0;
+  final Stopwatch _throttleClock = Stopwatch()..start();
+  int _lastStateSentMs = -200;
+
+  Future<void> _configure() async {
+    if (initialized) return;
+    if (!_sdkConfigured) {
+      await GoogleCastContext.instance.setSharedInstanceWithOptions(
+        Platform.isIOS
+            ? IOSGoogleCastOptions(
+                GoogleCastDiscoveryCriteriaInitialize.initWithApplicationID(
+                  _castAppId,
+                ),
+              )
+            : GoogleCastOptionsAndroid(appId: _castAppId),
+      );
+      await _sessions.addMessageChannel(_castChannel);
+      _sdkConfigured = true;
+    }
+
+    _sessionSub = _sessions.currentSessionStream.listen((session) {
+      final wasConnected = connected;
+      final online =
+          session?.connectionState == GoogleCastConnectState.connected;
+      if (online) {
+        _launchTimeout?.cancel();
+        pendingDevice = null;
+      }
+      connected = online;
+      if (!online) {
+        _trailingState?.cancel();
+        _syncTimeout?.cancel();
+        syncing = readyForShot = false;
+        _clearShotInFlight();
+        holeComplete = false;
+        roundComplete = false;
+      }
+      status = online
+          ? 'TV verbunden'
+          : session?.connectionState == GoogleCastConnectState.connecting
+          ? 'TV verbindet …'
+          : 'TV verbinden';
+      notifyListeners();
+      if (online && !wasConnected) {
+        unawaited(resumeGame());
+        onConnected?.call();
+      }
+    });
+
+    _messageSub = _sessions.messageStream.listen((msg) {
+      if (msg.namespace != _castChannel) return;
+      try {
+        final data = jsonDecode(msg.message);
+        if (data is! Map<String, dynamic>) return;
+
+        if (data['ack'] is int) {
+          labAck = data['ack'] as int;
+          notifyListeners();
+          return;
+        }
+
+        acceptGameMessage(data);
+      } on FormatException {
+        return;
+      }
+    });
+
+    initialized = true;
+  }
+
+  void acceptGameMessage(Map<String, dynamic> data) {
+    if (!connected || !data.containsKey('golfGame')) return;
+    final type = data['type'];
+    final revision = data['golfGame'];
+    if (type == 'idle' || type == 'closed') {
+      _syncTimeout?.cancel();
+      gameActive = readyForShot = syncing = false;
+      holeComplete = roundComplete = scorecardOpen = false;
+      _clearShotInFlight();
+      status = 'TV verbunden';
+      notifyListeners();
+      return;
+    }
+    if (type == 'started') return;
+    if (type == 'invalid' || type == 'busy' || type == 'timeout') {
+      if (_shotRevision == null || revision == _shotRevision) {
+        unawaited(resumeGame());
+      }
+      return;
+    }
+    if (type == 'complete' &&
+        _shotRevision != null &&
+        revision != _shotRevision) {
+      return;
+    }
+    if (shotInFlight && type == 'state') return;
+    if (type == 'state' && !gameActive && !syncing) return;
+    if (type == 'state' &&
+        !syncing &&
+        (data['turnId'] as int? ?? turnId) < turnId) {
+      return;
+    }
+    if (data['readyForShot'] is! bool) return;
+    if (type == 'complete' ||
+        type == 'turn' ||
+        type == 'holeComplete' ||
+        type == 'snapshot' ||
+        type == 'reset') {
+      _clearShotInFlight();
+    }
+    _syncTimeout?.cancel();
+    syncing = false;
+    gameActive = true;
+    shotInFlight = data['inFlight'] == true;
+    if (shotInFlight) _watchShot();
+    readyForShot = data['readyForShot'] == true;
+    turnId = (data['turnId'] as num?)?.toInt() ?? turnId;
+    carryPower = (data['carryPower'] as num?)?.toDouble();
+    totalPower = (data['totalPower'] as num?)?.toDouble();
+    carryDistance = (data['carryDistance'] as num?)?.toDouble();
+    totalDistance = (data['totalDistance'] as num?)?.toDouble();
+    elevationDelta = (data['elevationDelta'] as num?)?.toDouble() ?? 0;
+    windRelativeDeg = (data['windRelativeDeg'] as num?)?.toDouble() ?? 0;
+    aimOffsetDeg = (data['aimOffsetDeg'] as num?)?.toDouble() ?? 0;
+    spinMode = data['spinMode'] as String? ?? 'normal';
+    if (data['hole'] is num) hole = (data['hole'] as num).toInt();
+    if (data['holeCount'] is num) {
+      holeCount = (data['holeCount'] as num).toInt().clamp(1, 18);
+    }
+    if (data['holeName'] is String) holeName = data['holeName'] as String;
+    if (data['par'] is num) par = (data['par'] as num).toInt();
+    if (data['distance'] is num) {
+      distanceM = (data['distance'] as num).toDouble();
+    }
+    if (data['lie'] is String) lie = data['lie'] as String;
+    if (data['strokes'] is num) strokes = (data['strokes'] as num).toInt();
+    if (data['holed'] is bool) holed = data['holed'] as bool;
+    if (data['holeComplete'] is bool) {
+      holeComplete = data['holeComplete'] as bool;
+    } else if (type == 'holeComplete') {
+      holeComplete = true;
+    }
+    if (data['roundComplete'] is bool) {
+      roundComplete = data['roundComplete'] as bool;
+    }
+    if (data['playerIdx'] is num) {
+      playerIdx = (data['playerIdx'] as num).toInt();
+    }
+    if (data['playerCount'] is num) {
+      playerCount = (data['playerCount'] as num).toInt().clamp(1, 4);
+    }
+    if (data['playerName'] is String) {
+      playerName = data['playerName'] as String;
+    }
+    if (data['playerColor'] is String) {
+      playerColor = data['playerColor'] as String;
+    }
+    if (data['playerRelPar'] is String) {
+      playerRelPar = data['playerRelPar'] as String;
+    }
+    if (data['scoreLabel'] is String) {
+      lastScoreLabel = data['scoreLabel'] as String;
+    } else if (type == 'reset' || (type == 'state' && !holeComplete)) {
+      lastScoreLabel = null;
+    }
+    if (data['hazard'] is String) {
+      lastHazard = data['hazard'] as String;
+    } else if (type == 'started' || type == 'reset' || type == 'turn') {
+      lastHazard = null;
+    }
+    if (data['windSpeed'] is num) {
+      windSpeed = (data['windSpeed'] as num).toDouble();
+    }
+    if (data['clubId'] is String) tvClubId = data['clubId'] as String;
+    if (data['effectiveMaxM'] is num) {
+      effectiveMaxM = (data['effectiveMaxM'] as num).toDouble();
+    }
+    if (data['cameraMode'] is String) {
+      cameraMode = data['cameraMode'] as String;
+    }
+    if (data['greenGrid'] is bool) {
+      greenGrid = data['greenGrid'] as bool;
+    }
+    if (data['scorecardOpen'] is bool) {
+      scorecardOpen = data['scorecardOpen'] as bool;
+    }
+    if (data['tee'] is String) {
+      tee = data['tee'] as String;
+    }
+    if (data['players'] is List) {
+      final parsed = <PlayerScoreSummary>[];
+      for (final item in data['players'] as List) {
+        if (item is Map<String, dynamic>) {
+          parsed.add(
+            PlayerScoreSummary(
+              scores: (item['scores'] as List? ?? const []).map((s) => (s as num?)?.toInt()).toList(),
+              name: (item['name'] as String?) ?? 'Spieler',
+              colorHex: (item['color'] as String?) ?? '#38bdf8',
+              holeStrokes: (item['holeStrokes'] as num?)?.toInt() ?? 0,
+              holed: item['holed'] == true,
+              totalStrokes: (item['totalStrokes'] as num?)?.toInt() ?? 0,
+              relPar: (item['relPar'] as String?) ?? 'E',
+            ),
+          );
+        }
+      }
+      playersSummary = parsed;
+    }
+
+    status = 'TV · Loch $hole (Par $par)';
+    notifyListeners();
+  }
+
+  void _watchShot() {
+    _shotSafetyTimer?.cancel();
+    _shotSafetyTimer = Timer(const Duration(seconds: 28), () {
+      if (shotInFlight) unawaited(resumeGame());
+    });
+  }
+
+  void _clearShotInFlight() {
+    _shotSafetyTimer?.cancel();
+    _shotSafetyTimer = null;
+    _shotRevision = null;
+    shotInFlight = false;
+  }
+
+  /// Manual recovery escape hatch if a TV reply is lost over Wi-Fi.
+  void clearShotLock() {
+    if (shotInFlight) unawaited(resumeGame());
+  }
+
+  Future<void> chooseDevice(BuildContext context) async {
+    if (busy) return;
+    busy = true;
+    notifyListeners();
+    try {
+      final disconnectRequested = connected;
+      await _configure();
+      if (connected && !disconnectRequested) return;
+      if (connected) {
+        await sendCommand('close');
+        await _sessions.endSessionAndStopCasting();
+        return;
+      }
+      await _discovery.startDiscovery(activeScan: true);
+      if (!context.mounted) return;
+      final device = await showDialog<GoogleCastDevice>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Cast-Fernseher wählen'),
+          content: StreamBuilder<List<GoogleCastDevice>>(
+            stream: _discovery.devicesStream,
+            initialData: _discovery.devices,
+            builder: (_, snap) => SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if ((snap.data ?? []).isEmpty) const Text('Suche im WLAN …'),
+                  for (final d in snap.data ?? <GoogleCastDevice>[])
+                    ListTile(
+                      title: Text(d.friendlyName),
+                      onTap: () => Navigator.pop(ctx, d),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Schließen'),
+            ),
+          ],
+        ),
+      );
+      if (device != null && context.mounted) {
+        pendingDevice = device.friendlyName;
+        status = 'TV wird gestartet …';
+        notifyListeners();
+        _launchTimeout?.cancel();
+        _launchTimeout = Timer(const Duration(seconds: 15), () {
+          if (pendingDevice != null) {
+            pendingDevice = null;
+            status = 'TV-Start fehlgeschlagen';
+            notifyListeners();
+          }
+        });
+        final ok = await _sessions.startSessionWithDevice(device);
+        if (!ok) {
+          pendingDevice = null;
+          status = 'TV-Start fehlgeschlagen';
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      status = 'Cast-Fehler';
+      notifyListeners();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Cast: $e')));
+      }
+    } finally {
+      if (initialized) await _discovery.stopDiscovery();
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> sendCommand(
+    String command, [
+    Map<String, dynamic> extra = const {},
+  ]) async {
+    if (!connected) return;
+    _revision++;
+    final payload = <String, dynamic>{
+      'golfGame': command,
+      'revision': _revision,
+      ...extra,
+    };
+    try {
+      await _sessions
+          .sendMessage(_castChannel, jsonEncode(payload))
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      if (connected && command != 'state') {
+        _syncTimeout?.cancel();
+        syncing = false;
+        readyForShot = false;
+        status = 'TV antwortet nicht · erneut verbinden';
+        notifyListeners();
+        if (command == 'shot') unawaited(resumeGame());
+      }
+    }
+  }
+
+  Future<void> startGame({
+    required int hole,
+    int players = 1,
+    List<String>? playerNames,
+    String tee = 'men',
+    bool bench = false,
+    String theme = 'sunlit',
+  }) {
+    if (!connected || shotInFlight || syncing) return Future.value();
+    _awaitGame();
+    holeComplete = false;
+    roundComplete = false;
+    lastScoreLabel = null;
+    lastHazard = null;
+    _clearShotInFlight();
+    notifyListeners();
+    return sendCommand('start', {
+      'hole': hole,
+      'players': players,
+      'playerNames': ?playerNames,
+      'tee': tee,
+      'bench': bench,
+      'theme': theme,
+    });
+  }
+
+  Future<void> selectHole(int targetHole) {
+    if (!connected || shotInFlight || syncing) return Future.value();
+    _awaitGame();
+    holeComplete = false;
+    roundComplete = false;
+    lastScoreLabel = null;
+    lastHazard = null;
+    notifyListeners();
+    return sendCommand('selectHole', {'hole': targetHole});
+  }
+
+  Future<void> nextHole() {
+    if (!connected || shotInFlight || syncing) return Future.value();
+    _awaitGame();
+    holeComplete = false;
+    roundComplete = false;
+    lastScoreLabel = null;
+    lastHazard = null;
+    notifyListeners();
+    return sendCommand('nextHole');
+  }
+
+  Future<void> resetHole() {
+    if (!connected || shotInFlight || syncing) return Future.value();
+    _awaitGame();
+    holeComplete = false;
+    roundComplete = false;
+    lastScoreLabel = null;
+    lastHazard = null;
+    notifyListeners();
+    return sendCommand('reset');
+  }
+
+  Future<void> cycleCamera([String? mode]) =>
+      sendCommand('camera', {'cameraMode': ?mode});
+
+  Future<void> toggleGreenGrid([bool? enabled]) =>
+      sendCommand('greenGrid', {'greenGrid': ?enabled});
+
+  Future<void> toggleScorecard([bool? open]) =>
+      sendCommand('scorecard', {'scorecard': ?open});
+
+  void sendLiveState({
+    required String clubId,
+    required double aimOffsetDeg,
+    double? liveBackswing,
+    double? liveFaceDeg,
+    required String hint,
+    String? theme,
+  }) {
+    if (!canShoot) return;
+    final turn = turnId;
+    void flush() {
+      if (!canShoot || turn != turnId) return;
+      _lastStateSentMs = _throttleClock.elapsedMilliseconds;
+      unawaited(
+        sendCommand('state', {
+          'turnId': turn,
+          'clubId': clubId,
+          'aimOffsetDeg': aimOffsetDeg,
+          'liveBackswing': liveBackswing,
+          'liveFaceDeg': ?liveFaceDeg,
+          'hint': hint,
+          'theme': ?theme,
+        }),
+      );
+    }
+
+    _trailingState?.cancel();
+    final delay = 90 - (_throttleClock.elapsedMilliseconds - _lastStateSentMs);
+    if (delay <= 0) {
+      flush();
+    } else {
+      _trailingState = Timer(Duration(milliseconds: delay), flush);
+    }
+  }
+
+  Future<void> sendShot({
+    required String clubId,
+    required double power,
+    required double deviationDeg,
+    required double sideSpin,
+    double aimOffsetDeg = 0,
+  }) async {
+    if (!canShoot) return;
+    _trailingState?.cancel();
+    shotInFlight = true;
+    readyForShot = false;
+    lastHazard = null;
+    _shotRevision = _revision + 1;
+    _watchShot();
+    notifyListeners();
+    await sendCommand('shot', {
+      'turnId': turnId,
+      'aimOffsetDeg': aimOffsetDeg,
+      'shot': {
+        'club': clubId,
+        'power': power,
+        'deviationDeg': deviationDeg,
+        'sideSpin': sideSpin,
+      },
+    });
+  }
+
+  Future<void> sendLabSnapshot({
+    required int revision,
+    required Map<String, dynamic>? shot,
+    required String hint,
+    double? livePower,
+  }) async {
+    if (!connected) return;
+    final data = {
+      'version': 1,
+      'revision': revision,
+      'hint': hint,
+      'livePower': livePower,
+      'shot': shot == null
+          ? null
+          : {
+              for (final k in ['club', 'power', 'deviationDeg', 'sideSpin'])
+                k: shot[k],
+            },
+    };
+    try {
+      await _sessions
+          .sendMessage(_castChannel, jsonEncode(data))
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Timer retries the latest snapshot after a transport interruption.
+    }
+  }
+
+  @override
+  void dispose() {
+    _launchTimeout?.cancel();
+    _shotSafetyTimer?.cancel();
+    _syncTimeout?.cancel();
+    _trailingState?.cancel();
+    _sessionSub?.cancel();
+    _messageSub?.cancel();
+    super.dispose();
+  }
+}

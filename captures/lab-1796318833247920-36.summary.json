@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "eventId": "lab-1796318833247920-36",
+  "sessionId": "1796318833247920",
+  "turnId": "turn-36",
+  "playerId": "local",
+  "club": "driver",
+  "aimDeg": 0.0,
+  "deviationDeg": 8.331124272070497,
+  "power": 0.6633822938278323,
+  "sideSpin": 1.0,
+  "backswingMs": 679,
+  "downswingMs": 399,
+  "detectorVersion": "0.4.0",
+  "profile": "right-swing",
+  "backswingDeg": 124.71413236552756,
+  "referenceDeg": 175.0,
+  "sampleRateHz": 100.08800550253679,
+  "selectedAsReference": false,
+  "timeUtc": "2026-12-03T17:36:41.249739Z"
+}
