@@ -23,7 +23,7 @@ Anfrage enthält `"golfGame": "<command>"` und `"revision": <non-negative safe i
 
 Erlaubte Befehle:
 - `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
-- `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`).
+- `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`). Der Host leitet `activeRequest.senderId` laufender Anfragen (inkl. Timeout) auf die neue `senderId` um und quittiert `snapshot` mit der `revision` des `resume`-Aufrufs.
 - `state` — Live-Update während des Zielens/Ausholens (Fire-and-forget; wird verworfen, solange ein `shot` aktiv ist).
 - `shot` — Löst einen Schlag aus (`turnId`, `aimOffsetDeg`, `shot`).
 - `selectHole` — Wechselt direkt zu `hole` (1–9).
@@ -105,5 +105,6 @@ Unabhängig von `golfGame`/`golfPreview`:
 ## 5. Synchronisations- & Sicherheitsregeln
 
 1. **Zug-Schutz (`turnId`):** `main.ts` erhöht `turnId` in `prepareNextTurn()`. Eingehende `state`- oder `shot`-Nachrichten mit abweichendem `turnId` werden verworfen bzw. mit `busy` beantwortet.
-2. **Doppelschlag-Sperre:** `CastGameBridge` erlaubt `sendShot()` nur bei `canShoot === true` (`connected && gameActive && readyForShot && !syncing && !shotInFlight && !holeComplete && !scorecardOpen && !holed`) und prüft bei `complete` auf passende `_shotRevision`.
-3. **Throttling & Recovery:** Live-`state`-Updates werden clientseitig auf 90 ms gedrosselt (mit Trailing-Flush). Bleibt eine Antwort aus, greifen im Mobile-Bridge-Layer Timeouts (15 s Sync-Timeout, 28 s Shot-Safety-Timer → automatisches `resumeGame()`).
+2. **Monotone Zug- & Revisionsprüfung im Sender:** `CastGameBridge` verwirft jede Nachricht mit kleinerem `turnId` als dem aktuellen Zug (inkl. `turn`, `state`, `complete`, `holeComplete` — auch mit `revision: 0` und nach Reconnect/`snapshot`). Bei `start`/`resume` ist ein expliziter Zug-Reset erlaubt; bei `nextHole`/`selectHole`/`reset` wird die Sperre erst durch einen neuen `turnId` (`> _syncFromTurnId`) gelöst. Innerhalb desselben Zugs werden ältere `state`-Antworten (`rev < _lastAppliedStateRev` oder `rev < _latestSentStateRev`) verworfen.
+3. **Doppelschlag-Sperre:** `CastGameBridge` erlaubt `sendShot()` nur bei `canShoot === true` (`connected && gameActive && readyForShot && !syncing && !shotInFlight && !holeComplete && !scorecardOpen && !holed`) und prüft bei `complete` auf passende `_shotRevision`.
+4. **Throttling & Recovery:** Live-`state`-Updates werden clientseitig auf 90 ms gedrosselt (mit Trailing-Flush). Bleibt eine Antwort aus, greifen im Mobile-Bridge-Layer Timeouts (15 s Sync-Timeout, 28 s Shot-Safety-Timer → automatisches `resumeGame()`).

@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-18 — P0 Cast-Sync & Reconnect-Schutz ([2026-12-18-cast-sync](plans/review/2026-12-18-cast-sync.md))
+
+- `[mobile]` `CastGameBridge.acceptGameMessage` prüft eingehende Nachrichten jetzt vor Lock-/Timer-Änderungen strikt auf Zug-Monotonie (`turnId`), Sync-Erwartungen (`start`/`resume`/`nextHole`) und Revisionsreihenfolge innerhalb desselben Zugs.
+- `[web]` `[protocol]` `golf-cast.js` verfolgt `resume`-Antworten über `pendingResumes` mit passender Revision und leitet `activeRequest.senderId` inkl. Shot-Timeout nach Reconnect auf den neuen Sender um (`contracts/cast-game-protocol.md` aktualisiert).
+- **Checks:** `flutter analyze && flutter test` (20/20) ✓ · `npm run test:golf` (54 Carry-Fälle + 2/2 Cast-Tests) ✓ · `npm run build` ✓ *(offen: realer TV-Reconnect-Test während Ballflug)*
+
 ## 2026-12-18 — SwingClub App-Review
 
 - `[meta]` Vier Folgepläne in `plans/backlog/` angelegt. Zuerst Cast-Zugschutz, danach Schwungsteuerung, Controller und Geräteabnahme.

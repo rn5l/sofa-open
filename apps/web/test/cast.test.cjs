@@ -47,10 +47,12 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('state');
   assert.equal(commands.at(-1), shot);
   send('resume', {}, 'b');
+  const resumeRev = revision;
   assert.equal(original, frame);
   assert.equal(commands.at(-1).command,'resume');
   reply('snapshot', commands.at(-1).request, {hole:4, playerIdx:2, inFlight:true});
   assert.equal(replies.at(-1).id, 'b');
+  assert.equal(replies.at(-1).golfGame, resumeRev);
   assert.equal(replies.at(-1).hole, 4);
   send('shot', {shot: {power:0.8}}, 'b');
   assert.equal(replies.at(-1).type, 'busy');
@@ -60,4 +62,68 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('close', {}, 'b');
   send('resume', {}, 'b');
   assert.equal(replies.at(-1).type, 'idle');
+});
+
+test('Timeout after reconnect notifies the new sender and config change recreates frame', () => {
+  const commands = [];
+  const replies = [];
+  const timeouts = [];
+  let receive, frame;
+  let frameCount = 0;
+  const sandbox = {
+    window: { addEventListener: (_, fn) => { receive = fn; } },
+    location: { origin: 'https://receiver.example' },
+    document: {
+      createElement: () => {
+        const current = {
+          id: ++frameCount,
+          style: {},
+          dataset: {},
+          removed: false,
+          remove() { this.removed = true; },
+          contentWindow: { postMessage: data => commands.push({ frameId: current.id, ...data }) }
+        };
+        return current;
+      },
+      body: { append: element => { frame = element; } }
+    },
+    setTimeout: fn => { timeouts.push(fn); }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/golf-cast.js'), 'utf8'), sandbox);
+  const handle = sandbox.createGolfPreview({
+    sendCustomMessage: (_, id, message) => replies.push({ id, ...message })
+  }, 'golf');
+  let revision = 0;
+  const send = (golfGame, extra = {}, sender = 'a') =>
+    handle(sender, { golfGame, revision: ++revision, ...extra });
+  const reply = (type, request, extra = {}) => receive({
+    source: frame.contentWindow, origin: sandbox.location.origin,
+    data: { source: 'swingclub-golf', type, request, ...extra }
+  });
+
+  send('start', { players: 2, theme: 'sunlit', hole: 1 });
+  const firstFrame = frame;
+  reply('ready');
+  reply('state', commands.at(-1).request, { turnId: 1 });
+
+  send('shot', { turnId: 1, shot: { club: 'driver', power: 0.9 } }, 'a');
+  const shotRev = revision;
+  reply('started', commands.at(-1).request);
+
+  // Reconnect from sender 'b' before shot finishes, then fire timeout
+  send('resume', {}, 'b');
+  timeouts.at(-1)();
+  assert.equal(replies.at(-1).id, 'b');
+  assert.equal(replies.at(-1).type, 'timeout');
+  assert.equal(replies.at(-1).golfGame, shotRev);
+
+  // Starting with changed bench flag recreates iframe and delivers fresh turn state
+  send('start', { players: 1, theme: 'sunlit', hole: 2, bench: true }, 'b');
+  assert.equal(firstFrame.removed, true);
+  assert.notEqual(frame, firstFrame);
+  assert.match(frame.src, /bench=1/);
+  reply('ready');
+  reply('state', commands.at(-1).request, { hole: 2, turnId: 1 });
+  assert.equal(replies.at(-1).hole, 2);
+  assert.equal(replies.at(-1).turnId, 1);
 });

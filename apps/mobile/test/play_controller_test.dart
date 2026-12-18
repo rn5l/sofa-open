@@ -7,6 +7,7 @@ import 'package:swingclub/swipe_shot_pad.dart';
 
 class _MockCastBridge extends CastGameBridge {
   final List<String> sentCommands = [];
+  final List<Map<String, dynamic>> sentPayloads = [];
 
   @override
   Future<void> sendCommand(
@@ -14,6 +15,7 @@ class _MockCastBridge extends CastGameBridge {
     Map<String, dynamic> extra = const {},
   ]) async {
     sentCommands.add(command);
+    sentPayloads.add({'command': command, ...extra});
   }
 }
 
@@ -47,6 +49,164 @@ void main() {
       'readyForShot': true,
       'turnId': 3,
     });
+    expect(tv.canShoot, isTrue);
+    tv.dispose();
+  });
+
+  test('Rejects stale turn, complete and holeComplete after snapshot and during flight', () async {
+    final tv = _MockCastBridge()..connected = true;
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'snapshot',
+      'readyForShot': true,
+      'turnId': 8,
+      'playerIdx': 1,
+      'playerName': 'Papa',
+      'clubId': '7i',
+    });
+    expect(tv.turnId, 8);
+    expect(tv.canShoot, isTrue);
+
+    // Delayed broadcast from turn 7 must not overwrite turn 8
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'turn',
+      'readyForShot': true,
+      'turnId': 7,
+      'playerIdx': 0,
+      'playerName': 'Malte',
+      'clubId': 'driver',
+    });
+    expect(tv.turnId, 8);
+    expect(tv.playerName, 'Papa');
+    expect(tv.tvClubId, '7i');
+
+    // Start shot on turn 8
+    await tv.sendShot(clubId: '7i', power: 0.75, deviationDeg: 0, sideSpin: 0);
+    expect(tv.shotInFlight, isTrue);
+    expect(tv.canShoot, isFalse);
+
+    // Older complete, older holeComplete, and delayed turn(8) must not clear flight lock
+    tv.acceptGameMessage({
+      'golfGame': 1,
+      'type': 'complete',
+      'readyForShot': true,
+      'turnId': 7,
+      'clubId': 'driver',
+    });
+    expect(tv.shotInFlight, isTrue);
+    expect(tv.canShoot, isFalse);
+
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'holeComplete',
+      'readyForShot': false,
+      'turnId': 7,
+    });
+    expect(tv.shotInFlight, isTrue);
+    expect(tv.holeComplete, isFalse);
+
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'turn',
+      'readyForShot': true,
+      'turnId': 8,
+    });
+    expect(tv.shotInFlight, isTrue);
+    expect(tv.canShoot, isFalse);
+
+    // Matching complete on turn 9 resolves flight
+    tv.acceptGameMessage({
+      'golfGame': 1,
+      'type': 'complete',
+      'readyForShot': true,
+      'turnId': 9,
+    });
+    expect(tv.shotInFlight, isFalse);
+    expect(tv.canShoot, isTrue);
+    expect(tv.turnId, 9);
+    tv.dispose();
+  });
+
+  test('Allows turn reset on start/resume, keeps latest same-turn state, and blocks old state during nextHole', () async {
+    final tv = _MockCastBridge()..connected = true;
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'snapshot',
+      'readyForShot': true,
+      'turnId': 8,
+      'clubId': 'pw',
+    });
+    expect(tv.turnId, 8);
+
+    // Same-turn out-of-order state replies: rev 6 then rev 5 -> keep rev 6 aim/club
+    tv.acceptGameMessage({
+      'golfGame': 6,
+      'type': 'state',
+      'readyForShot': true,
+      'turnId': 8,
+      'clubId': '9i',
+      'aimOffsetDeg': 12.5,
+    });
+    tv.acceptGameMessage({
+      'golfGame': 5,
+      'type': 'state',
+      'readyForShot': true,
+      'turnId': 8,
+      'clubId': 'pw',
+      'aimOffsetDeg': -3.0,
+    });
+    expect(tv.tvClubId, '9i');
+    expect(tv.aimOffsetDeg, 12.5);
+
+    // nextHole must stay locked if an old state from turn 8 arrives
+    await tv.nextHole();
+    expect(tv.syncing, isTrue);
+    expect(tv.canShoot, isFalse);
+    tv.acceptGameMessage({
+      'golfGame': 7,
+      'type': 'state',
+      'readyForShot': true,
+      'turnId': 8,
+    });
+    expect(tv.syncing, isTrue);
+    expect(tv.canShoot, isFalse);
+
+    // Real nextHole state on turn 9 unlocks
+    tv.acceptGameMessage({
+      'golfGame': 8,
+      'type': 'state',
+      'readyForShot': true,
+      'turnId': 9,
+      'hole': 2,
+    });
+    expect(tv.syncing, isFalse);
+    expect(tv.canShoot, isTrue);
+    expect(tv.turnId, 9);
+    expect(tv.hole, 2);
+
+    // Fresh iframe restart via startGame resets turnId back to 1
+    await tv.startGame(hole: 1);
+    expect(tv.syncing, isTrue);
+    tv.acceptGameMessage({
+      'golfGame': 9,
+      'type': 'state',
+      'readyForShot': true,
+      'turnId': 1,
+      'hole': 1,
+    });
+    expect(tv.syncing, isFalse);
+    expect(tv.turnId, 1);
+    expect(tv.canShoot, isTrue);
+
+    // Reject older turn 0 after reset
+    tv.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'turn',
+      'readyForShot': false,
+      'turnId': 0,
+    });
+    expect(tv.turnId, 1);
     expect(tv.canShoot, isTrue);
     tv.dispose();
   });

@@ -49,6 +49,14 @@ class CastGameBridge extends ChangeNotifier {
   bool syncing = false;
   int turnId = 0;
   int? _shotRevision;
+  int _syncMinRevision = 0;
+  int _syncFromTurnId = 0;
+  bool _allowTurnReset = false;
+  bool _expectSnapshot = false;
+  bool _expectClose = false;
+  bool _requireNewTurn = false;
+  int _lastAppliedStateRev = 0;
+  int _latestSentStateRev = 0;
   Timer? _syncTimeout;
   Timer? _trailingState;
   double? carryPower, totalPower, carryDistance, totalDistance;
@@ -64,13 +72,39 @@ class CastGameBridge extends ChangeNotifier {
       !scorecardOpen &&
       !holed;
 
-  void _awaitGame() {
+  void _resetSyncTracking() {
+    _syncMinRevision = 0;
+    _syncFromTurnId = 0;
+    _allowTurnReset = false;
+    _expectSnapshot = false;
+    _expectClose = false;
+    _requireNewTurn = false;
+    _lastAppliedStateRev = 0;
+    _latestSentStateRev = 0;
+  }
+
+  void _awaitGame({
+    bool allowTurnReset = false,
+    bool expectSnapshot = false,
+    bool expectClose = false,
+    bool requireNewTurn = false,
+  }) {
     _trailingState?.cancel();
+    _syncMinRevision = _revision + 1;
+    _syncFromTurnId = turnId;
+    _allowTurnReset = allowTurnReset;
+    _expectSnapshot = expectSnapshot;
+    _expectClose = expectClose;
+    _requireNewTurn = requireNewTurn;
     syncing = true;
     readyForShot = false;
     _syncTimeout?.cancel();
     _syncTimeout = Timer(const Duration(seconds: 15), () {
       syncing = false;
+      _allowTurnReset = false;
+      _expectSnapshot = false;
+      _expectClose = false;
+      _requireNewTurn = false;
       status = 'TV antwortet nicht · erneut verbinden';
       notifyListeners();
     });
@@ -79,13 +113,13 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> resumeGame() async {
     if (!connected) return;
-    _awaitGame();
+    _awaitGame(allowTurnReset: true, expectSnapshot: true);
     await sendCommand('resume');
   }
 
   Future<void> endGame() async {
     if (shotInFlight) return;
-    _awaitGame();
+    _awaitGame(expectClose: true);
     await sendCommand('close');
   }
 
@@ -158,6 +192,7 @@ class CastGameBridge extends ChangeNotifier {
         _trailingState?.cancel();
         _syncTimeout?.cancel();
         syncing = readyForShot = false;
+        _resetSyncTracking();
         _clearShotInFlight();
         holeComplete = false;
         roundComplete = false;
@@ -199,10 +234,24 @@ class CastGameBridge extends ChangeNotifier {
     if (!connected || !data.containsKey('golfGame')) return;
     final type = data['type'];
     final revision = data['golfGame'];
+    if (revision is! int) return;
+    final incomingTurn = (data['turnId'] is num)
+        ? (data['turnId'] as num).toInt()
+        : null;
+
     if (type == 'idle' || type == 'closed') {
+      if (syncing &&
+          !_expectSnapshot &&
+          !_expectClose &&
+          revision > 0 &&
+          revision < _syncMinRevision) {
+        return;
+      }
       _syncTimeout?.cancel();
       gameActive = readyForShot = syncing = false;
       holeComplete = roundComplete = scorecardOpen = false;
+      turnId = 0;
+      _resetSyncTracking();
       _clearShotInFlight();
       status = 'TV verbunden';
       notifyListeners();
@@ -215,19 +264,58 @@ class CastGameBridge extends ChangeNotifier {
       }
       return;
     }
-    if (type == 'complete' &&
-        _shotRevision != null &&
-        revision != _shotRevision) {
-      return;
-    }
-    if (shotInFlight && type == 'state') return;
-    if (type == 'state' && !gameActive && !syncing) return;
-    if (type == 'state' &&
-        !syncing &&
-        (data['turnId'] as int? ?? turnId) < turnId) {
-      return;
-    }
     if (data['readyForShot'] is! bool) return;
+
+    if (syncing) {
+      if (_expectClose) return;
+      if (_expectSnapshot) {
+        if (type != 'snapshot') return;
+        if (revision > 0 && revision < _syncMinRevision) return;
+      } else {
+        if (revision == 0 || revision < _syncMinRevision) return;
+        if (_requireNewTurn &&
+            incomingTurn != null &&
+            incomingTurn <= _syncFromTurnId) {
+          return;
+        }
+        if (!_allowTurnReset &&
+            incomingTurn != null &&
+            incomingTurn < turnId) {
+          return;
+        }
+      }
+    } else {
+      if (type == 'state' && !gameActive) return;
+      if (type == 'complete' &&
+          _shotRevision != null &&
+          revision != _shotRevision) {
+        return;
+      }
+      if (shotInFlight) {
+        if (type == 'state') return;
+        if (type == 'turn' &&
+            (incomingTurn == null || incomingTurn <= turnId)) {
+          return;
+        }
+        if (type == 'holeComplete' &&
+            incomingTurn != null &&
+            incomingTurn < turnId) {
+          return;
+        }
+      }
+      if (gameActive && incomingTurn != null && incomingTurn < turnId) {
+        return;
+      }
+      if (type == 'state' &&
+          revision > 0 &&
+          (incomingTurn == null || incomingTurn == turnId)) {
+        if (revision < _lastAppliedStateRev ||
+            revision < _latestSentStateRev) {
+          return;
+        }
+      }
+    }
+
     if (type == 'complete' ||
         type == 'turn' ||
         type == 'holeComplete' ||
@@ -237,11 +325,22 @@ class CastGameBridge extends ChangeNotifier {
     }
     _syncTimeout?.cancel();
     syncing = false;
+    _allowTurnReset = false;
+    _expectSnapshot = false;
+    _expectClose = false;
+    _requireNewTurn = false;
+    if (incomingTurn != null && incomingTurn != turnId) {
+      _lastAppliedStateRev = 0;
+      _latestSentStateRev = 0;
+    }
+    if (type == 'state' && revision > 0 && revision > _lastAppliedStateRev) {
+      _lastAppliedStateRev = revision;
+    }
     gameActive = true;
     shotInFlight = data['inFlight'] == true;
     if (shotInFlight) _watchShot();
     readyForShot = data['readyForShot'] == true;
-    turnId = (data['turnId'] as num?)?.toInt() ?? turnId;
+    turnId = incomingTurn ?? turnId;
     carryPower = (data['carryPower'] as num?)?.toDouble();
     totalPower = (data['totalPower'] as num?)?.toDouble();
     carryDistance = (data['carryDistance'] as num?)?.toDouble();
@@ -472,7 +571,7 @@ class CastGameBridge extends ChangeNotifier {
     String theme = 'sunlit',
   }) {
     if (!connected || shotInFlight || syncing) return Future.value();
-    _awaitGame();
+    _awaitGame(allowTurnReset: true);
     holeComplete = false;
     roundComplete = false;
     lastScoreLabel = null;
@@ -491,7 +590,7 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> selectHole(int targetHole) {
     if (!connected || shotInFlight || syncing) return Future.value();
-    _awaitGame();
+    _awaitGame(requireNewTurn: true);
     holeComplete = false;
     roundComplete = false;
     lastScoreLabel = null;
@@ -502,7 +601,7 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> nextHole() {
     if (!connected || shotInFlight || syncing) return Future.value();
-    _awaitGame();
+    _awaitGame(requireNewTurn: true);
     holeComplete = false;
     roundComplete = false;
     lastScoreLabel = null;
@@ -513,7 +612,7 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> resetHole() {
     if (!connected || shotInFlight || syncing) return Future.value();
-    _awaitGame();
+    _awaitGame(requireNewTurn: true);
     holeComplete = false;
     roundComplete = false;
     lastScoreLabel = null;
@@ -544,6 +643,7 @@ class CastGameBridge extends ChangeNotifier {
     void flush() {
       if (!canShoot || turn != turnId) return;
       _lastStateSentMs = _throttleClock.elapsedMilliseconds;
+      _latestSentStateRev = _revision + 1;
       unawaited(
         sendCommand('state', {
           'turnId': turn,

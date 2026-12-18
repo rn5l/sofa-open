@@ -2,6 +2,7 @@ function createGolfPreview(castContext, namespace) {
   let frame, activeRequest, lastSenderId, lastMode, sequence = 0;
   let frameConfigKey = '';
   let pendingQueue = [];
+  const pendingResumes = new Map();
   const reply = (senderId, data) => castContext.sendCustomMessage(namespace, senderId, data);
 
   function close() {
@@ -9,6 +10,7 @@ function createGolfPreview(castContext, namespace) {
     frame = activeRequest = undefined;
     frameConfigKey = '';
     pendingQueue = [];
+    pendingResumes.clear();
   }
 
   function buildFrameQuery(opts) {
@@ -38,6 +40,7 @@ function createGolfPreview(castContext, namespace) {
       frame.remove();
       frame = undefined;
       pendingQueue = [];
+      pendingResumes.clear();
     }
     frame = document.createElement('iframe');
     frame.title = 'SwingClub · GolfRange Dortmund';
@@ -71,6 +74,10 @@ function createGolfPreview(castContext, namespace) {
           frame.contentWindow.postMessage(item, location.origin);
         }
       }
+    } else if (pendingResumes.has(data.request)) {
+      const req = pendingResumes.get(data.request);
+      pendingResumes.delete(data.request);
+      reply(req.senderId, { ...data, [req.mode]: req.revision });
     } else if (activeRequest && data.request === activeRequest.token) {
       const key = activeRequest.mode;
       reply(activeRequest.senderId, { ...data, [key]: activeRequest.revision });
@@ -102,11 +109,13 @@ function createGolfPreview(castContext, namespace) {
       if (!frame) {
         reply(senderId, { [mode]: revision, type: 'idle' });
       } else {
-        // A reconnected phone can have a new sender ID while its ball is still moving.
-        if (activeRequest?.command === 'shot' && activeRequest.mode === mode) {
+        // A reconnected phone can have a new sender ID while a request or shot is still running.
+        if (activeRequest && activeRequest.mode === mode) {
           activeRequest.senderId = senderId;
         }
-        const payload = { command, mode, request: ++sequence };
+        const token = ++sequence;
+        pendingResumes.set(token, { senderId, revision, mode });
+        const payload = { command, mode, request: token };
         if (frame.dataset.ready === 'true') frame.contentWindow.postMessage(payload, location.origin);
         else enqueuePending(payload);
       }
@@ -154,7 +163,7 @@ function createGolfPreview(castContext, namespace) {
       setTimeout(() => {
         if (activeRequest === timerRequest) {
           activeRequest = undefined;
-          reply(senderId, { [mode]: revision, type: 'timeout' });
+          reply(timerRequest.senderId, { [mode]: revision, type: 'timeout' });
         }
       }, 28000);
     }
