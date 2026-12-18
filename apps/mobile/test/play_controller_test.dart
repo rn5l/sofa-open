@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swing/swing.dart';
 import 'package:swingclub/cast_game_bridge.dart';
+import 'package:swingclub/motion.dart';
 import 'package:swingclub/play_controller_page.dart';
 import 'package:swingclub/swipe_shot_pad.dart';
 
@@ -386,6 +390,194 @@ void main() {
       cast.acceptGameMessage({
         'golfGame': 3,
         'type': 'state',
+        'turnId': 2,
+        'readyForShot': true,
+      });
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Sensor mode handles calibrated swing, cancel, idle throttling, errors, lifecycle, and lab refresh',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      SharedPreferences.setMockInitialValues({
+        'play-input-mode': 'sensor',
+        'reference-right-swing': 120.0,
+        'reference-left-putt': 42.0,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+      var samples = StreamController<Motion>.broadcast();
+      addTearDown(() => samples.close());
+
+      var labVisited = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(
+            cast: cast,
+            prefs: prefs,
+            source: () => samples.stream,
+            openLab: () async {
+              labVisited = true;
+              await prefs.setDouble('reference-right-swing', 95.0);
+            },
+          ),
+        ),
+      );
+
+      cast.acceptGameMessage({
+        'golfGame': 1,
+        'type': 'snapshot',
+        'turnId': 1,
+        'readyForShot': true,
+        'clubId': 'driver',
+        'distance': 210,
+      });
+      await tester.pumpAndSettle();
+
+      // Active profile and calibrated reference visible
+      expect(find.text('Rechtshand · Schwung · 120° (kalibriert)'), findsOneWidget);
+
+      // Re-open Schwunglabor from in-game menu and verify live refresh without restart
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Schwunglabor'));
+      await tester.pumpAndSettle();
+      expect(labVisited, isTrue);
+      expect(find.text('Rechtshand · Schwung · 95° (kalibriert)'), findsOneWidget);
+
+      int us = 0;
+      void feed(int count, double x) {
+        for (var i = 0; i < count; i++) {
+          samples.add((
+            us: us += 10000,
+            gyro: V3(x, 0, 0),
+            acceleration: const V3(0, 0, 9.81),
+          ));
+        }
+      }
+
+      // Start sensors and calibrate to ready pose
+      await tester.tap(find.text('Sensoren'));
+      await tester.pump();
+      feed(95, 0);
+      feed(30, 1);
+      feed(30, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+
+      // Idle samples in ready pose must NOT spam live state updates
+      final stateCountAfterReady =
+          cast.sentCommands.where((c) => c == 'state').length;
+      feed(25, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        cast.sentCommands.where((c) => c == 'state').length,
+        stateCountAfterReady,
+      );
+
+      // Arm swing -> club/handedness switching blocked during swing
+      await tester.tap(find.text('Schwung starten'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Abbrechen'), findsOneWidget);
+
+      // Tapping club next while swinging must not change club
+      await tester.tap(find.textContaining('›'));
+      await tester.pump();
+      expect(find.text('Driver'), findsOneWidget);
+
+      // Backswing updates TV preview, then cancel resets preview to null and fires no shot
+      feed(35, 1);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        cast.sentPayloads
+            .where((p) => p['command'] == 'state' && p['liveBackswing'] != null),
+        isNotEmpty,
+      );
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
+      expect(
+        cast.sentPayloads
+            .lastWhere((p) => p['command'] == 'state')['liveBackswing'],
+        isNull,
+      );
+
+      // Re-settle address pose, re-arm and execute full calibrated swing -> sends shot with exact bag ID ('driver')
+      feed(25, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(find.text('Schwung starten'));
+      await tester.pump(const Duration(milliseconds: 120));
+      feed(70, 1);
+      feed(45, -2);
+      await tester.pump(const Duration(milliseconds: 120));
+
+      final shots =
+          cast.sentPayloads.where((p) => p['command'] == 'shot').toList();
+      expect(shots, hasLength(1));
+      expect((shots.single['shot'] as Map)['club'], 'driver');
+
+      // Complete shot & switch to left-handed putter -> verify separate profile reference
+      cast.acceptGameMessage({
+        'golfGame': 1,
+        'type': 'complete',
+        'turnId': 2,
+        'readyForShot': true,
+        'clubId': 'pt',
+        'distance': 4.0,
+      });
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Linkshändig'),
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Linkshand · Putt · 42° (kalibriert)'), findsOneWidget);
+
+      // Start sensors, inject error -> understandable message + restart button
+      await tester.tap(find.text('Sensoren'));
+      await tester.pump();
+      samples.addError(StateError('IMU disconnected'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.textContaining('Sensorfehler'), findsOneWidget);
+      expect(find.text('Erneut starten'), findsOneWidget);
+
+      // Restart with fresh stream, arm, then pause app lifecycle -> stops sensors & clears preview
+      samples = StreamController<Motion>.broadcast();
+      await tester.tap(find.text('Erneut starten'));
+      await tester.pump();
+      feed(95, 0);
+      feed(30, -1);
+      feed(30, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(find.text('Schwung starten'));
+      await tester.pump(const Duration(milliseconds: 120));
+      feed(20, -1);
+      await tester.pump(const Duration(milliseconds: 120));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Erneut starten'), findsOneWidget);
+      expect(
+        cast.sentPayloads
+            .lastWhere((p) => p['command'] == 'state')['liveBackswing'],
+        isNull,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(cast.sentCommands.last, 'resume');
+      cast.acceptGameMessage({
+        'golfGame': 1,
+        'type': 'snapshot',
         'turnId': 2,
         'readyForShot': true,
       });

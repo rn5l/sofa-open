@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-18 — P1 Schwungsteuerung & Labor-Profil-Integration ([2026-12-18-schwung](plans/review/2026-12-18-schwung.md))
+
+- `[mobile]` Schwung-Modus in `PlayControllerPage` erweitert: sichtbares aktives Profil inkl. Referenzwinkel (`_profileBadgeText`), In-Game-Menüpunkt `Schwunglabor` mit Live-Reload aller 4 Referenzen, korrekte lokale Club-Kategorie (`driver`/`iron`/`wedge`/`putter`) bei erhaltener Bag-ID im Cast-Schlag sowie Sperre von Hand-/Schlägerwechsel während des Schwungs.
+- `[mobile]` Klare Fehlermeldungen + Neustart-Button bei Sensorfehler oder Hintergrundpause, sofortiger Vorschau-Reset (`liveBackswing: null`) bei Abbruch/Pause/Fehler und Unterdrückung unnötiger Ruhezustands-Syncs.
+- **Checks:** `flutter analyze && flutter test` (21/21) ✓ *(offen: realer Handy-Sensortest)*
+
 ## 2026-12-18 — P0 Cast-Sync & Reconnect-Schutz ([2026-12-18-cast-sync](plans/review/2026-12-18-cast-sync.md))
 
 - `[mobile]` `CastGameBridge.acceptGameMessage` prüft eingehende Nachrichten jetzt vor Lock-/Timer-Änderungen strikt auf Zug-Monotonie (`turnId`), Sync-Erwartungen (`start`/`resume`/`nextHole`) und Revisionsreihenfolge innerhalb desselben Zugs.

@@ -87,6 +87,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   int _lastTrackedHole = 1;
   int _lastTrackedPlayerIdx = 0;
   String? _lastSwipeSummary;
+  String? _sensorError;
+
+  String? _lastSyncedClubId;
+  double? _lastSyncedAimDeg;
+  double? _lastSyncedBackswing;
+  double? _lastSyncedFaceDeg;
+  String? _lastSyncedHint;
 
   StreamSubscription<Motion>? _motionSub;
   Detector _detector = Detector();
@@ -100,11 +107,24 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   _ClubItem get _club => _dortmundClubs[_clubIdx];
   bool get _isPutt => _club.id == 'pt';
   bool get _isShortGame => _club.id == 'pt' || _club.id == 'chip';
+  bool get _isSwinging =>
+      _motionSub != null &&
+      _detector.phase.index >= Phase.armed.index &&
+      _detector.phase != Phase.contact;
+  String get _eventClubCategory => switch (_club.id) {
+    'pt' => 'putter',
+    'driver' || '3w' => 'driver',
+    'pw' || 'sw' || 'lw' || 'chip' => 'wedge',
+    _ => 'iron',
+  };
   String get _profile =>
       '${_leftHanded ? "left" : "right"}-${_isPutt ? "putt" : "swing"}';
   double get _referenceDeg =>
       _references[_profile] ??
       (_isPutt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
+  String _profileBadgeText() =>
+      '${_leftHanded ? "Linkshand" : "Rechtshand"} · ${_isPutt ? "Putt" : "Schwung"} · '
+      '${_referenceDeg.round()}° (${_references.containsKey(_profile) ? "kalibriert" : "Standard"})';
 
   List<String> get _activePlayerNames => [
     for (var i = 0; i < _players; i++)
@@ -137,6 +157,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   void _loadReferences() {
+    _references.clear();
     for (final key in [
       'left-swing',
       'right-swing',
@@ -164,12 +185,21 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
+  void _clearSyncCache() {
+    _lastSyncedClubId = null;
+    _lastSyncedAimDeg = null;
+    _lastSyncedBackswing = null;
+    _lastSyncedFaceDeg = null;
+    _lastSyncedHint = null;
+  }
+
   void _onCastChanged() {
     if (!mounted) return;
     setState(() {
       final cast = widget.cast;
       if (!cast.gameActive || !cast.connected || cast.holeComplete) {
         if (_motionSub != null) _stopSensors();
+        _clearSyncCache();
         _lastTurn = -1;
         return;
       }
@@ -188,6 +218,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         }
         final idx = _dortmundClubs.indexWhere((c) => c.id == cast.tvClubId);
         if (idx >= 0) _clubIdx = idx;
+        _clearSyncCache();
         if (playerChanged) {
           _lastShot = null;
           _lastSwipeSummary = null;
@@ -205,7 +236,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       unawaited(widget.cast.resumeGame());
     }
     if (state != AppLifecycleState.resumed && _motionSub != null) {
-      setState(_stopSensors);
+      setState(() {
+        _stopSensors();
+        _sensorError =
+            'Sensoren im Hintergrund pausiert – bitte erneut starten.';
+      });
+      _syncLiveState(force: true);
     }
   }
 
@@ -253,26 +289,55 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
   }
 
-  void _syncLiveState({double? swipePower, double? swipeFaceDeg}) {
-    final swinging =
-        _motionSub != null &&
-        _detector.phase.index >= Phase.armed.index &&
-        _detector.phase != Phase.contact;
+  void _syncLiveState({
+    double? swipePower,
+    double? swipeFaceDeg,
+    bool force = false,
+  }) {
     final liveBackswing = _inputMode == _InputMode.swipe
         ? swipePower
-        : (swinging ? _detector.powerCeiling : null);
+        : (_isSwinging ? _detector.powerCeiling : null);
+    final normBackswing = liveBackswing == null
+        ? null
+        : (liveBackswing * 100).round() / 100.0;
+    final normFace = swipeFaceDeg == null
+        ? null
+        : (swipeFaceDeg * 10).round() / 10.0;
+    final hint = _currentHint();
+
+    bool sameOpt(double? a, double? b) =>
+        (a == null && b == null) ||
+        (a != null && b != null && (a - b).abs() < 0.005);
+
+    if (!force &&
+        _lastSyncedClubId == _club.id &&
+        _lastSyncedAimDeg != null &&
+        (_lastSyncedAimDeg! - _aimOffsetDeg).abs() < 0.01 &&
+        sameOpt(_lastSyncedBackswing, normBackswing) &&
+        sameOpt(_lastSyncedFaceDeg, normFace) &&
+        _lastSyncedHint == hint) {
+      return;
+    }
+
+    _lastSyncedClubId = _club.id;
+    _lastSyncedAimDeg = _aimOffsetDeg;
+    _lastSyncedBackswing = normBackswing;
+    _lastSyncedFaceDeg = normFace;
+    _lastSyncedHint = hint;
+
     widget.cast.sendLiveState(
       clubId: _club.id,
       aimOffsetDeg: _aimOffsetDeg,
       liveBackswing: liveBackswing,
       liveFaceDeg: swipeFaceDeg,
-      hint: _currentHint(),
+      hint: hint,
       theme: _selectedTheme,
     );
   }
 
   void _startSensors() {
     _stopSensors();
+    _sensorError = null;
     _motionSub = widget.source().listen(
       (sample) {
         final prevPhase = _detector.phase;
@@ -292,7 +357,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             sessionId: _sessionId,
             turnId: 'turn-$_turn',
             playerId: 'local',
-            club: _isPutt ? 'putter' : 'iron',
+            club: _eventClubCategory,
             aimDeg: 0,
           );
           _lastShot = event;
@@ -307,26 +372,31 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             ),
           );
         }
-        if (sample.us - _lastPaintUs >= 55000 ||
-            prevPhase != _detector.phase ||
-            wasReady != _address.ready) {
+        final phaseChanged =
+            prevPhase != _detector.phase || wasReady != _address.ready;
+        if (phaseChanged || sample.us - _lastPaintUs >= 55000) {
           _lastPaintUs = sample.us;
-          _syncLiveState();
+          if (phaseChanged || _isSwinging) {
+            _syncLiveState(force: phaseChanged);
+          }
           if (mounted) setState(() {});
         }
       },
       onError: (_) {
-        if (mounted) setState(_stopSensors);
+        if (!mounted) return;
+        setState(() {
+          _stopSensors();
+          _sensorError = 'Sensorfehler – bitte Sensoren erneut starten.';
+        });
+        _syncLiveState(force: true);
       },
     );
     setState(() {});
+    _syncLiveState(force: true);
   }
 
   void _armOrCancel() {
-    final swinging =
-        _motionSub != null &&
-        _detector.phase.index >= Phase.armed.index &&
-        _detector.phase != Phase.contact;
+    final swinging = _isSwinging;
     setState(() {
       if (swinging) {
         _detector.cancel();
@@ -340,10 +410,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         HapticFeedback.selectionClick();
       }
     });
-    _syncLiveState();
+    _syncLiveState(force: true);
   }
 
   void _stepClub(int delta) {
+    if (_isSwinging) return;
     HapticFeedback.selectionClick();
     setState(() {
       _clubIdx =
@@ -366,15 +437,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (_inputMode == mode) return;
     setState(() {
       _inputMode = mode;
-      if (mode == _InputMode.swipe && _motionSub != null) {
-        _stopSensors();
+      if (mode == _InputMode.swipe) {
+        _sensorError = null;
+        if (_motionSub != null) _stopSensors();
       }
     });
     widget.prefs?.setString(
       'play-input-mode',
       mode == _InputMode.swipe ? 'swipe' : 'sensor',
     );
-    _syncLiveState();
+    _syncLiveState(force: true);
   }
 
   double _displayedClubMaxM() {
@@ -598,6 +670,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   );
 
   Future<void> _lab() async {
+    if (_motionSub != null) {
+      setState(_stopSensors);
+      _syncLiveState(force: true);
+    }
     await widget.openLab?.call();
     if (mounted) setState(_loadReferences);
   }
@@ -803,11 +879,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   void _setLeft(bool value) {
+    if (_isSwinging) return;
     setState(() {
       _leftHanded = value;
       if (_motionSub != null) _stopSensors();
     });
     widget.prefs?.setBool('play-left', value);
+    _syncLiveState(force: true);
   }
 
   Future<void> _scorecard() async {
@@ -1035,9 +1113,23 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            cast.shotInFlight ? 'Ball unterwegs …' : _currentHint(),
+            _profileBadgeText(),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: small,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _sensorError ??
+                (cast.shotInFlight ? 'Ball unterwegs …' : _currentHint()),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: _sensorError != null ? const Color(0xffffb4ab) : null,
+            ),
           ),
           const SizedBox(height: 6),
           Expanded(
@@ -1058,9 +1150,18 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             children: [
               TextButton(
                 onPressed: cast.canShoot
-                    ? (active ? () => setState(_stopSensors) : _startSensors)
+                    ? (active
+                          ? () {
+                              setState(_stopSensors);
+                              _syncLiveState(force: true);
+                            }
+                          : _startSensors)
                     : null,
-                child: Text(active ? 'Stoppen' : 'Sensoren'),
+                child: Text(
+                  active
+                      ? 'Stoppen'
+                      : (_sensorError != null ? 'Erneut starten' : 'Sensoren'),
+                ),
               ),
               Expanded(
                 child: FilledButton(
@@ -1158,6 +1259,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             onSelected: (v) {
               if (v == 'end') _endRound();
               if (v == 'scores') _scorecard();
+              if (v == 'lab') unawaited(_lab());
               if (v == 'left') _setLeft(!_leftHanded);
               if (v == 'assist') {
                 setState(() => _straightAssist = !_straightAssist);
@@ -1175,6 +1277,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 checked: _leftHanded,
                 child: const Text('Linkshändig'),
               ),
+              if (widget.openLab != null)
+                const PopupMenuItem(value: 'lab', child: Text('Schwunglabor')),
               const PopupMenuItem(
                 value: 'scores',
                 child: Text('Scorekarte auf dem Handy'),
