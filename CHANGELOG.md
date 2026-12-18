@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-18 — P1 Controller-Anzeige, Zielmarken & Swipe-Ergonomie ([2026-12-18-controller](plans/review/2026-12-18-controller.md))
+
+- `[mobile]` Nachlaufende Zielskala (`_AimRulerPainter`) über den vollen Bereich `±60°` eingebaut (feine `0,5°`/`2°`-Teilung beim Putter, klare Ablesbarkeit bei `+8°`, `+12°` und `35°`).
+- `[mobile]` `SwipeShotPad` & `PlayControllerPage` unterscheiden nun `Flug · XX %` und `Stopp · XX %`, verbergen veraltete Schlägerwerte beim lokalen Wechsel sofort (`…`) und kennzeichnen fehlende Empfehlungen mit `kein Ziel`.
+- `[mobile]` Laufende Swipe-Gesten werden bei Disable/Spielerwechsel/Scorekarte sauber verworfen; `pullRangePx` und Layout ermöglichen 100 % Power ohne Scrollkonflikt auch bei `320×568`.
+- **Checks:** `flutter analyze && flutter test` (24/24) ✓ · `npm run test:golf` ✓ · `npm run build` ✓ *(offen: Ergonomie-/Sichtcheck am echten Gerät)*
+
 ## 2026-12-18 — P1 Schwungsteuerung & Labor-Profil-Integration ([2026-12-18-schwung](plans/review/2026-12-18-schwung.md))
 
 - `[mobile]` Schwung-Modus in `PlayControllerPage` erweitert: sichtbares aktives Profil inkl. Referenzwinkel (`_profileBadgeText`), In-Game-Menüpunkt `Schwunglabor` mit Live-Reload aller 4 Referenzen, korrekte lokale Club-Kategorie (`driver`/`iron`/`wedge`/`putter`) bei erhaltener Bag-ID im Cast-Schlag sowie Sperre von Hand-/Schlägerwechsel während des Schwungs.

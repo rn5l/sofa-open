@@ -12,6 +12,8 @@ class SwipeShotPad extends StatefulWidget {
     required this.isShortGame,
     required this.straightAssist,
     required this.targetPowerNorm,
+    this.targetLabel,
+    this.clubSynced = true,
     required this.clubShortLabel,
     required this.effectiveMaxM,
     required this.distanceToPinM,
@@ -25,6 +27,8 @@ class SwipeShotPad extends StatefulWidget {
   final bool isShortGame;
   final bool straightAssist;
   final double? targetPowerNorm;
+  final String? targetLabel;
+  final bool clubSynced;
   final String clubShortLabel;
   final double effectiveMaxM;
   final double distanceToPinM;
@@ -85,12 +89,24 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
   }
 
   @override
+  void didUpdateWidget(covariant SwipeShotPad oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_dragging && (!widget.enabled || widget.shotInFlight)) {
+      _resetGestureState();
+      _fired = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onPreview(null, 0);
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final padWidth = constraints.maxWidth;
         final padHeight = constraints.maxHeight;
-        final pullRangePx = (padHeight * 0.52).clamp(110.0, 220.0);
+        final pullRangePx = (padHeight * 0.48).clamp(64.0, 200.0);
         final activePower = _flickLoadedPower ?? _pullPower;
 
         final pinNorm = widget.targetPowerNorm;
@@ -233,7 +249,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                           ),
                         ),
                         child: Text(
-                          'Ziel · $pinPct %',
+                          '${widget.targetLabel ?? "Ziel"} · $pinPct %',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
@@ -242,15 +258,22 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                         ),
                       )
                     else
-                      Text(
-                        '${widget.clubShortLabel} · max ${widget.effectiveMaxM.round()} m',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff38574a),
+                      Flexible(
+                        child: Text(
+                          !widget.clubSynced
+                              ? '${widget.clubShortLabel} · …'
+                              : '${widget.clubShortLabel} · kein Ziel · max ${widget.effectiveMaxM.round()} m',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xff38574a),
+                          ),
                         ),
                       ),
-                    if (widget.lastShotSummary != null && !_dragging)
+                    if (widget.lastShotSummary != null && !_dragging) ...[
+                      const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           'Letzter · ${widget.lastShotSummary}',
@@ -263,6 +286,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),

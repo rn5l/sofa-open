@@ -456,12 +456,25 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     return _club.nominalM.toDouble();
   }
 
-  double? _computeTargetPowerNorm() {
+  ({double? power, String? label, bool synced}) _computeTargetGuide() {
     final tv = widget.cast;
-    if (tv.tvClubId != _club.id) return null;
-    return _isPutt || _club.id == 'chip'
-        ? tv.totalPower
-        : tv.carryPower ?? tv.totalPower;
+    if (tv.tvClubId != _club.id) {
+      return (power: null, label: null, synced: false);
+    }
+    if (_isPutt || _club.id == 'chip') {
+      return (
+        power: tv.totalPower,
+        label: tv.totalPower != null ? 'Stopp' : null,
+        synced: true,
+      );
+    }
+    if (tv.carryPower != null) {
+      return (power: tv.carryPower, label: 'Flug', synced: true);
+    }
+    if (tv.totalPower != null) {
+      return (power: tv.totalPower, label: 'Stopp', synced: true);
+    }
+    return (power: null, label: null, synced: true);
   }
 
   Widget _buildHoleCompleteCard() {
@@ -1068,28 +1081,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 ),
                 SizedBox(
                   height: 22,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          for (int i = 0; i < 31; i++)
-                            Container(
-                              width: 1,
-                              height: i % 5 == 0 ? 13 : 6,
-                              color: muted,
-                            ),
-                        ],
+                  width: double.infinity,
+                  child: ClipRect(
+                    child: CustomPaint(
+                      painter: _AimRulerPainter(
+                        offsetDeg: _aimOffsetDeg,
+                        isPutt: _isPutt,
+                        mutedColor: muted,
+                        pointerColor: lime,
                       ),
-                      Align(
-                        alignment: Alignment(
-                          (_aimOffsetDeg / (_isPutt ? 8 : 30)).clamp(-1.0, 1.0),
-                          0,
-                        ),
-                        child: Container(width: 4, height: 17, color: lime),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -1174,6 +1175,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         ],
       );
     }
+    final guide = _computeTargetGuide();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1181,12 +1183,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         color: paper,
       ),
       child: SwipeShotPad(
-        key: ValueKey(cast.turnId),
+        key: ValueKey('${cast.turnId}-${cast.playerIdx}'),
         enabled: cast.canShoot,
         shotInFlight: cast.shotInFlight,
         isShortGame: _isShortGame,
         straightAssist: _straightAssist,
-        targetPowerNorm: _computeTargetPowerNorm(),
+        targetPowerNorm: guide.power,
+        targetLabel: guide.label,
+        clubSynced: guide.synced,
         clubShortLabel: _club.shortLabel,
         effectiveMaxM: _displayedClubMaxM(),
         distanceToPinM: cast.distanceM,
@@ -1363,10 +1367,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     builder: (_, box) {
                       final min = _inputMode == _InputMode.sensor
                           ? 300.0
-                          : 180.0;
+                          : 140.0;
                       final pad = _pad(swinging, canArm);
                       if (box.maxHeight >= min) return pad;
                       return SingleChildScrollView(
+                        physics: _inputMode == _InputMode.swipe
+                            ? const NeverScrollableScrollPhysics()
+                            : null,
                         child: SizedBox(height: min, child: pad),
                       );
                     },
@@ -1414,4 +1421,78 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       ),
     );
   }
+}
+
+class _AimRulerPainter extends CustomPainter {
+  const _AimRulerPainter({
+    required this.offsetDeg,
+    required this.isPutt,
+    required this.mutedColor,
+    required this.pointerColor,
+  });
+
+  final double offsetDeg;
+  final bool isPutt;
+  final Color mutedColor;
+  final Color pointerColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final halfSpan = isPutt ? 8.0 : 20.0;
+    final minor = isPutt ? 0.5 : 1.0;
+    final majorEvery = isPutt ? 4 : 5;
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final pxPerDeg = cx / halfSpan;
+
+    final minVisible = math.max(-60.0, offsetDeg - halfSpan);
+    final maxVisible = math.min(60.0, offsetDeg + halfSpan);
+    final firstIdx = (minVisible / minor).ceil();
+    final lastIdx = (maxVisible / minor).floor();
+
+    final tickPaint = Paint()..strokeCap = StrokeCap.round;
+
+    for (var i = firstIdx; i <= lastIdx; i++) {
+      final deg = i * minor;
+      final x = cx + (deg - offsetDeg) * pxPerDeg;
+      final isPin = i == 0;
+      final isStop = i.abs() * minor >= 60.0 - 1e-6;
+      final isMajor = i % majorEvery == 0;
+
+      final h = isPin
+          ? 16.0
+          : isStop
+          ? 15.0
+          : isMajor
+          ? 12.0
+          : 6.0;
+      tickPaint
+        ..strokeWidth = isPin || isStop ? 2.0 : 1.1
+        ..color = isPin
+            ? const Color(0xffffe066)
+            : isStop
+            ? pointerColor.withValues(alpha: 0.75)
+            : mutedColor.withValues(alpha: isMajor ? 0.9 : 0.45);
+      canvas.drawLine(
+        Offset(x, cy - h * 0.5),
+        Offset(x, cy + h * 0.5),
+        tickPaint,
+      );
+    }
+
+    // Fixed center aim indicator needle
+    final needlePaint = Paint()
+      ..color = pointerColor
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(cx, cy - 8.5),
+      Offset(cx, cy + 8.5),
+      needlePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AimRulerPainter old) =>
+      old.offsetDeg != offsetDeg || old.isPutt != isPutt;
 }

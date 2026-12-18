@@ -333,7 +333,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SwipeShotPad), findsOneWidget);
       expect(find.text('3,40 m'), findsOneWidget);
-      expect(find.text('Ziel · 65 %'), findsOneWidget);
+      expect(find.text('Stopp · 65 %'), findsOneWidget);
       await tester.tap(find.text('Scorekarte'));
       await tester.pumpAndSettle();
       expect(find.text('Dortmund · Scorekarte'), findsOneWidget);
@@ -585,4 +585,187 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'SwipeShotPad labels Flug/Stopp, hides stale club marker, shows kein Ziel, and cancels mid-drag on disable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(home: PlayControllerPage(cast: cast)),
+      );
+
+      // Full-swing iron with carryPower shows "Flug · XX %"
+      cast.acceptGameMessage({
+        'golfGame': 1,
+        'type': 'snapshot',
+        'turnId': 1,
+        'readyForShot': true,
+        'clubId': '7i',
+        'distance': 118.0,
+        'carryPower': 0.72,
+        'totalPower': 0.61,
+        'effectiveMaxM': 142,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Flug · 72 %'), findsOneWidget);
+
+      // Switch club locally -> stale "Flug · 72 %" disappears immediately while waiting for TV
+      await tester.tap(find.textContaining('›'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Flug · 72 %'), findsNothing);
+      expect(find.textContaining('…'), findsOneWidget);
+
+      // TV syncs new club with no reachable pin target -> "kein Ziel"
+      cast.acceptGameMessage({
+        'golfGame': 2,
+        'type': 'state',
+        'turnId': 1,
+        'readyForShot': true,
+        'clubId': '9i',
+        'distance': 155.0,
+        'carryPower': null,
+        'totalPower': null,
+        'effectiveMaxM': 115,
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kein Ziel'), findsOneWidget);
+
+      // Start a drag on SwipeShotPad, then disable (e.g. scorecard open) mid-drag
+      final padCenter = tester.getCenter(find.byType(SwipeShotPad));
+      final gesture = await tester.startGesture(padCenter);
+      await gesture.moveBy(const Offset(0, 80));
+      await tester.pump(const Duration(milliseconds: 120));
+
+      cast.acceptGameMessage({
+        'golfGame': 3,
+        'type': 'state',
+        'turnId': 1,
+        'readyForShot': true,
+        'scorecardOpen': true,
+        'clubId': '9i',
+      });
+      await tester.pump();
+      expect(cast.canShoot, isFalse);
+
+      // Even if re-enabled before finger lifts, releasing the canceled gesture must NOT fire
+      cast.acceptGameMessage({
+        'golfGame': 4,
+        'type': 'state',
+        'turnId': 1,
+        'readyForShot': true,
+        'scorecardOpen': false,
+        'clubId': '9i',
+      });
+      await tester.pump();
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
+
+      // Starting a brand-new drag fires cleanly
+      final fresh = await tester.startGesture(padCenter);
+      await fresh.moveBy(const Offset(0, 90));
+      await tester.pump(const Duration(milliseconds: 120));
+      await fresh.up();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(cast.sentCommands.where((c) => c == 'shot'), hasLength(1));
+    },
+  );
+
+  for (final size in [const Size(320, 568), const Size(430, 932)]) {
+    testWidgets(
+      'Controller handles long names, 3.40m putt, +8/+12/35 deg aim, and 100% swipe on $size',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final cast = _MockCastBridge()..connected = true;
+        addTearDown(cast.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(home: PlayControllerPage(cast: cast)),
+        );
+
+        // Start on a 3.40m putt with +8° aim offset and long player name
+        cast.acceptGameMessage({
+          'golfGame': 1,
+          'type': 'snapshot',
+          'turnId': 1,
+          'readyForShot': true,
+          'clubId': 'pt',
+          'distance': 3.4,
+          'totalPower': 0.65,
+          'effectiveMaxM': 8,
+          'aimOffsetDeg': 8.0,
+          'playerName': 'Maximilian Mustermann-Golf',
+          'playerCount': 2,
+          'playerColor': '#38bdf8',
+          'playerRelPar': '+12',
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('3,40 m'), findsOneWidget);
+        expect(find.text('Stopp · 65 %'), findsOneWidget);
+        expect(find.text('8.0° rechts'), findsOneWidget);
+
+        // Nudge putt to +12° -> still distinguishable and sliding beyond old ±8° clamp
+        for (var i = 0; i < 40; i++) {
+          await tester.tap(find.byTooltip('Rechts'));
+        }
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('12.0° rechts'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Switch to 35° aim on an iron and reach 100 % swipe power without scroll conflict
+        cast.acceptGameMessage({
+          'golfGame': 2,
+          'type': 'state',
+          'turnId': 2,
+          'readyForShot': true,
+          'clubId': '7i',
+          'distance': 125.0,
+          'carryPower': 0.85,
+          'effectiveMaxM': 142,
+          'aimOffsetDeg': 35.0,
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('35.0° rechts'), findsOneWidget);
+        expect(find.text('Flug · 85 %'), findsOneWidget);
+
+        final padBox = tester.getRect(find.byType(SwipeShotPad));
+        final drag = await tester.startGesture(
+          Offset(padBox.center.dx, padBox.top + 16),
+        );
+        await drag.moveBy(Offset(0, padBox.height - 20));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('100 %'), findsOneWidget);
+        await drag.up();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          (cast.sentPayloads.lastWhere((p) => p['command'] == 'shot')['shot']
+              as Map)['power'],
+          closeTo(1.0, 0.01),
+        );
+        expect(find.textContaining('Letzter · 100 %'), findsOneWidget);
+
+        // Tap aim readout to re-center to Zur Fahne
+        cast.acceptGameMessage({
+          'golfGame': 1,
+          'type': 'complete',
+          'turnId': 3,
+          'readyForShot': true,
+          'clubId': '7i',
+          'aimOffsetDeg': 35.0,
+        });
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('35.0° rechts'));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('Zur Fahne'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
