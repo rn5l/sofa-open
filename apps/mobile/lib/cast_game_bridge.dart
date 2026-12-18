@@ -320,7 +320,9 @@ class CastGameBridge extends ChangeNotifier {
         if (item is Map<String, dynamic>) {
           parsed.add(
             PlayerScoreSummary(
-              scores: (item['scores'] as List? ?? const []).map((s) => (s as num?)?.toInt()).toList(),
+              scores: (item['scores'] as List? ?? const [])
+                  .map((s) => (s as num?)?.toInt())
+                  .toList(),
               name: (item['name'] as String?) ?? 'Spieler',
               colorHex: (item['color'] as String?) ?? '#38bdf8',
               holeStrokes: (item['holeStrokes'] as num?)?.toInt() ?? 0,

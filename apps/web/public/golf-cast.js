@@ -102,6 +102,10 @@ function createGolfPreview(castContext, namespace) {
       if (!frame) {
         reply(senderId, { [mode]: revision, type: 'idle' });
       } else {
+        // A reconnected phone can have a new sender ID while its ball is still moving.
+        if (activeRequest?.command === 'shot' && activeRequest.mode === mode) {
+          activeRequest.senderId = senderId;
+        }
         const payload = { command, mode, request: ++sequence };
         if (frame.dataset.ready === 'true') frame.contentWindow.postMessage(payload, location.origin);
         else enqueuePending(payload);

@@ -11,8 +11,14 @@ meter{width:100%;height:2.5vw;accent-color:#dbef8e}
 meter::-webkit-meter-optimum-value{background:#dbef8e}
 canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
 .desktop-link{position:fixed;bottom:16px;right:20px;font:600 14px system-ui,sans-serif;color:#dbef8e;text-decoration:none;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:999px;border:1px solid rgba(219,239,142,.4)}
+#welcome{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 70% 0%,#236452,#0b3027 80%)}
+#welcome h1{font-size:8vw;letter-spacing:-.05em}
+#choice{font-size:1.9vw;color:#e3f2df}
+#course{font-size:1.5vw;letter-spacing:.18em;color:#d5f786;font-weight:800}
+[hidden]{display:none!important}
 </style>
-<main><section><h1>SwingClub</h1><p id="hint" aria-live="polite"></p><p id="club">Probeschwung</p><strong id="power">–</strong><meter id="meter" min="0" max="1" value="0" aria-label="Schlagstärke"></meter><p id="direction">Bereit für den ersten Schlag</p><p id="spin"></p></section><canvas width="640" height="720" aria-label="Schlagvorschau von oben"></canvas></main>
+<main id="welcome"><span id="course">DORTMUND · SUNLIT RESORT</span><h1>SwingClub</h1><p id="choice">Starte eine Runde oder öffne das Schwunglabor auf dem Handy.</p></main>
+<main id="lab" hidden><section><h1>SwingClub</h1><p id="hint" aria-live="polite"></p><p id="club">Probeschwung</p><strong id="power">–</strong><meter id="meter" min="0" max="1" value="0" aria-label="Schlagstärke"></meter><p id="direction">Bereit für den ersten Schlag</p><p id="spin"></p></section><canvas width="640" height="720" aria-label="Schlagvorschau von oben"></canvas></main>
 <a class="desktop-link" id="desktop-link" href="./play.html">Desktop 3D-Spiel öffnen →</a>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <script src="./receiver.js"></script>
@@ -29,9 +35,17 @@ if (window.cast && cast.framework && cast.framework.CastReceiverContext) {
     if (typeof data === 'string') {
       try { data = JSON.parse(data); } catch { return; }
     }
-    if (golfBridge(event.senderId, data)) return;
+    if (golfBridge(event.senderId, data)) {
+      if (data.golfGame === 'close' || data.golfGame === 'start') {
+        document.getElementById('welcome').hidden = false;
+        document.getElementById('lab').hidden = true;
+      }
+      return;
+    }
     const snapshot = readSnapshot(event.data);
     if (!snapshot) return;
+    document.getElementById('welcome').hidden = true;
+    document.getElementById('lab').hidden = false;
     draw(snapshot.shot, snapshot.hint, snapshot.livePower);
     context.sendCustomMessage(channel, event.senderId, {ack:snapshot.revision});
   });

@@ -251,14 +251,18 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                         ),
                       ),
                     if (widget.lastShotSummary != null && !_dragging)
-                      Flexible(child:Text(
-                        'Letzter · ${widget.lastShotSummary}',maxLines:1,overflow:TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff38574a),
+                      Flexible(
+                        child: Text(
+                          'Letzter · ${widget.lastShotSummary}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xff38574a),
+                          ),
                         ),
-                      )),
+                      ),
                   ],
                 ),
               ),
@@ -457,12 +461,20 @@ class _SwipePadPainter extends CustomPainter {
         : dragging
         ? const Color(0xff195e44)
         : const Color(0xffffffff);
-    canvas.drawCircle(puckPos.translate(0, 3), puckRadius + 1, Paint()..color=const Color(0x25112e25));
+    canvas.drawCircle(
+      puckPos.translate(0, 3),
+      puckRadius + 1,
+      Paint()..color = const Color(0x25112e25),
+    );
     canvas.drawCircle(puckPos, puckRadius, paint);
     if (!disabled && !dragging) {
-      final dimple = Paint()..color=const Color(0xffe0eae4);
-      for (int i=0; i<10; i++) {
-        canvas.drawCircle(puckPos+Offset.fromDirection(i*math.pi/5,15),1.6,dimple);
+      final dimple = Paint()..color = const Color(0xffe0eae4);
+      for (int i = 0; i < 10; i++) {
+        canvas.drawCircle(
+          puckPos + Offset.fromDirection(i * math.pi / 5, 15),
+          1.6,
+          dimple,
+        );
       }
     }
     paint

@@ -7,7 +7,7 @@
     "apps/web"
   ],
   "scripts": {
-    "test:golf": "esbuild packages/golf-core/test/precision.ts --bundle --platform=node --outfile=node_modules/.cache/golf-precision.cjs && node node_modules/.cache/golf-precision.cjs",
+    "test:golf": "esbuild packages/golf-core/test/precision.ts --bundle --platform=node --outfile=node_modules/.cache/golf-precision.cjs && node node_modules/.cache/golf-precision.cjs && node --test apps/web/test/cast.test.cjs",
     "dev": "npm run dev --workspace=@golf2/web",
     "build": "npm run build --workspace=@golf2/web",
     "preview": "npm run preview --workspace=@golf2/web",

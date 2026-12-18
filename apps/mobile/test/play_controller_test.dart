@@ -156,6 +156,13 @@ void main() {
         'turnId': 1,
         'clubId': 'pt',
         'distance': 3.4,
+        'players': [
+          {
+            'name': 'Malte',
+            'totalStrokes': 4,
+            'scores': [4, null, null, null, null, null, null, null, null],
+          },
+        ],
         'totalPower': 0.65,
         'effectiveMaxM': 8,
       });
@@ -163,6 +170,13 @@ void main() {
       expect(find.byType(SwipeShotPad), findsOneWidget);
       expect(find.text('3,40 m'), findsOneWidget);
       expect(find.text('Ziel · 65 %'), findsOneWidget);
+      await tester.tap(find.text('Scorekarte'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dortmund · Scorekarte'), findsOneWidget);
+      expect(find.textContaining('4 Schläge'), findsOneWidget);
+      await tester.tap(find.text('Auf TV anzeigen'));
+      await tester.pumpAndSettle();
+      expect(cast.sentCommands, contains('scorecard'));
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Schwung'));

@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-18 — SwingClub App-Review
+
+- `[meta]` Vier Folgepläne in `plans/backlog/` angelegt. Zuerst Cast-Zugschutz, danach Schwungsteuerung, Controller und Geräteabnahme.
+- **Prüfung** Isolierter Flutter-Versuch reproduziert Rücksprung von Zug 8 auf 7. Planstruktur und Abhängigkeiten geprüft. Keine Laufzeitänderung.
+
 ## 2026-12-17 — Multi-Agent-Setup & Initialer Git-Baseline-Stand
 
 - `[meta]` Multi-Agent-Arbeitsstruktur eingerichtet (`AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `plans/` mit `TEMPLATE.md`, `backlog/`, `active/`, `review/`, `done/`, sowie `contracts/cast-game-protocol.md`) und Git-Repository auf Branch `main` initialisiert.

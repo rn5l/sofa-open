@@ -811,24 +811,76 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   Future<void> _scorecard() async {
-    final tv=widget.cast;
-    await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(
-      child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,16),
-        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          const Text('Dortmund · Scorekarte',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800)),
-          for(final player in tv.playersSummary)...[
-            const SizedBox(height:14),
-            Text('${player.name}   ·   ${player.totalStrokes} Schläge   ·   ${player.relPar}',style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),
-            const SizedBox(height:8),
-            Row(children:[for(int i=0;i<tv.holeCount;i++)Expanded(child:Container(
-              padding:const EdgeInsets.symmetric(vertical:6),
-              decoration:BoxDecoration(color:i+1==tv.hole?tile:Colors.transparent,borderRadius:BorderRadius.circular(9)),
-              child:Column(children:[Text('${i+1}',style:small),Text(i<player.scores.length&&player.scores[i]!=null?'${player.scores[i]}':'–')])
-            ))]),
-          ],
-          const SizedBox(height:12),
-          OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);tv.toggleScorecard();},icon:const Icon(Icons.tv),label:Text(tv.scorecardOpen?'Auf TV schließen':'Auf TV anzeigen')),
-        ])))));
+    final tv = widget.cast;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Dortmund · Scorekarte',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                ),
+                for (final player in tv.playersSummary) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    '${player.name}   ·   ${player.totalStrokes} Schläge   ·   ${player.relPar}',
+                    style: const TextStyle(
+                      color: lime,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (int i = 0; i < tv.holeCount; i++)
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: i + 1 == tv.hole
+                                  ? tile
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Column(
+                              children: [
+                                Text('${i + 1}', style: small),
+                                Text(
+                                  i < player.scores.length &&
+                                          player.scores[i] != null
+                                      ? '${player.scores[i]}'
+                                      : '–',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    tv.toggleScorecard();
+                  },
+                  icon: const Icon(Icons.tv),
+                  label: Text(
+                    tv.scorecardOpen ? 'Auf TV schließen' : 'Auf TV anzeigen',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _endRound() async {
@@ -1123,7 +1175,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 checked: _leftHanded,
                 child: const Text('Linkshändig'),
               ),
-              const PopupMenuItem(value: 'scores', child: Text('Scorekarte auf dem Handy')),
+              const PopupMenuItem(
+                value: 'scores',
+                child: Text('Scorekarte auf dem Handy'),
+              ),
               const PopupMenuItem(value: 'end', child: Text('Runde beenden')),
             ],
           ),
@@ -1237,7 +1292,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       child: TextButton.icon(
                         onPressed: cast.shotInFlight || swinging
                             ? null
-                            : cast.scorecardOpen ? () => cast.toggleScorecard(false) : _scorecard,
+                            : cast.scorecardOpen
+                            ? () => cast.toggleScorecard(false)
+                            : _scorecard,
                         icon: const Icon(Icons.scoreboard_outlined),
                         label: Text(
                           cast.scorecardOpen ? 'Schließen' : 'Scorekarte',
