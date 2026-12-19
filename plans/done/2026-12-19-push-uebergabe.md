@@ -40,11 +40,13 @@ git ls-remote origin refs/heads/main
 - [x] Bei passendem Stand und erteilter Freigabe ausschließlich den geprüften Commit regulär auf origin/main pushen.
 
 ## Verifikation
-- [x] Voll- und Receiver-Build sowie Icongrößen zuletzt geprüft. Flutter-Analyse und 24 Tests vor letzter PNG-Korrektur grün. Wiederholung wegen Telemetrie blockiert.
-- [ ] GitHub-SHA, [Actions](https://github.com/rn5l/sofa-open/actions) für Receiver und Mobile sowie Portainer-Schritt prüfen. Bei übersprungener Live-Prüfung unter der konfigurierten Receiver-URL version.json mit der veröffentlichten SHA vergleichen. Keine Secrets ausgeben.
+- [x] Voll- und Receiver-Build, Icongrößen, Flutter-Analyse und 24/24 Tests nach finalem Icon-Export sowie Golf-/Cast-Tests erfolgreich.
+- [x] GitHub-SHA, [Actions](https://github.com/rn5l/sofa-open/actions) für Receiver und Mobile sowie Portainer-Schritt prüfen. Bei übersprungener Live-Prüfung unter der konfigurierten Receiver-URL version.json mit der veröffentlichten SHA vergleichen. Keine Secrets ausgeben.
 - [ ] Sichtprüfung auf TV und Smartphone bleibt im Branding-Plan offen.
 
 ## Übergabe-Notizen
 Der vorbereitete Commit enthält diese spätere Übergabe nicht. Nach Erfolg den weiterhin geänderten Original-Checkout separat und ohne Verlust lokaler Arbeit abgleichen. CHANGELOG aktualisieren und Plan abschließen.
 
 - Push am 2026-12-19 erfolgreich: `518e9b9..25c9a50` auf `rn5l/sofa-open/main`. GitHub Actions: Receiver 50481247384, Mobile 50481247625.
+
+- Beide Actions erfolgreich. Portainer HTTP 204; der Receiver-Workflow bestätigte `25c9a508aa2a7978e24ebd304050029f926bef6a` in `version.json` beim zweiten Versuch. Die spätere Live-Version `e05e6114f61b5b8154dedffe617100ee96953933` enthält den Branding-Commit. Original-Checkout wurde ohne Verlust lokaler Entwürfe abgeglichen.

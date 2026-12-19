@@ -287,6 +287,58 @@ void main() {
     expect(shotSpin, 0.0);
   });
 
+  testWidgets('SwipeShotPad amplifies long-game lateral movement and spin', (
+    tester,
+  ) async {
+    final shots = <(double, double, double)>[];
+    for (final (shortGame, assist, dx) in [
+      (false, false, 35.0),
+      (false, false, -35.0),
+      (true, false, 35.0),
+      (false, true, 35.0),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 340,
+                height: 360,
+                child: SwipeShotPad(
+                  enabled: true,
+                  isShortGame: shortGame,
+                  straightAssist: assist,
+                  targetPowerNorm: null,
+                  clubShortLabel: '7I',
+                  effectiveMaxM: 142,
+                  distanceToPinM: 118,
+                  onPreview: (_, _) {},
+                  onShoot: (power, dev, spin) => shots.add((power, dev, spin)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(SwipeShotPad)),
+      );
+      await gesture.moveBy(Offset(dx, 95));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+    }
+    expect(shots, hasLength(4));
+    expect(shots[0].$2, greaterThan(8));
+    expect(shots[0].$3, greaterThan(0.45));
+    expect(shots[1].$2, closeTo(-shots[0].$2, 0.01));
+    expect(shots[1].$3, closeTo(-shots[0].$3, 0.01));
+    expect(shots[2].$2.abs(), lessThan(shots[0].$2));
+    expect(shots[2].$3, 0);
+    expect(shots[3].$2, 0);
+    expect(shots[3].$3, 0);
+  });
+
   testWidgets(
     'PlayControllerPage toggles Swipe/Schwung and shows Hole Complete',
     (tester) async {
@@ -710,6 +762,10 @@ void main() {
         expect(find.text('3,40 m'), findsOneWidget);
         expect(find.text('Stopp · 65 %'), findsOneWidget);
         expect(find.text('8.0° rechts'), findsOneWidget);
+        expect(
+          tester.widget<SwipeShotPad>(find.byType(SwipeShotPad)).straightAssist,
+          isTrue,
+        );
 
         // Nudge putt to +12° -> still distinguishable and sliding beyond old ±8° clamp
         for (var i = 0; i < 40; i++) {
@@ -733,6 +789,10 @@ void main() {
         });
         await tester.pumpAndSettle();
         expect(find.text('35.0° rechts'), findsOneWidget);
+        expect(
+          tester.widget<SwipeShotPad>(find.byType(SwipeShotPad)).straightAssist,
+          isFalse,
+        );
         expect(find.text('Flug · 85 %'), findsOneWidget);
 
         final padBox = tester.getRect(find.byType(SwipeShotPad));

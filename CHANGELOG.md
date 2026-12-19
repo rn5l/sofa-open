@@ -4,9 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
-## 2026-12-19 — [Übergabe zum Push](plans/review/2026-12-19-push-uebergabe.md)
+## 2026-12-19 — [Zielsteuerung und Swipe-Schwierigkeit](plans/review/2026-12-19-swipe-aim.md)
 
-- `[meta]` Commit 25c9a50 in separater Arbeitskopie geprüft. Alle 36 Dateien vor der Übergabe mit dem Original abgeglichen. Push blockiert, GitHub auf 518e9b9. Deployment offen.
+- `[mobile]` Zielskala 42 statt 22 px, größere Markierungen; Full-Swing-Swipe mit empfindlicherer Richtungsabweichung bis ±18° und Seitenspin bis ±1. Gerade-Hilfe standardmäßig aus bei langen Schlägen, aktiv bei Putts und Chips. Gespeicherte Präferenz für lange Schläge erhalten.
+- **Checks:** Flutter-Analyse ohne Befund, 26/26 Tests inklusive Links-/Rechtsabweichung, kurzem Spiel, Assistenz und kleinen Displays. Geräteabnahme offen.
+
+## 2026-12-19 — [Push und Deployment verifiziert](plans/done/2026-12-19-push-uebergabe.md)
+
+- `[meta]` Branding-Commit `25c9a50` auf main veröffentlicht, Receiver- und Mobile-Workflows erfolgreich. Portainer HTTP 204, Live-SHA im zweiten Versuch bestätigt. Aktuelle Live-Version `e05e611` enthält den Branding-Commit. Flutter-Analyse und 24/24 Tests nach Icon-Export erfolgreich.
 
 ## 2026-12-19 — Sofa Open · Wappen nach Icon-Vorlage
 

@@ -75,7 +75,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
     final deviationDeg = widget.straightAssist ? 0.0 : _faceDeg;
     final sideSpin = (widget.straightAssist || widget.isShortGame)
         ? 0.0
-        : (_faceDeg / 14.0 * 0.65).clamp(-0.7, 0.7);
+        : (_faceDeg / 18.0).clamp(-1.0, 1.0);
     setState(_resetGestureState);
     widget.onPreview(null, 0);
     HapticFeedback.heavyImpact();
@@ -181,9 +181,13 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
             if (widget.straightAssist) {
               _faceDeg = 0;
             } else {
-              final latSpan = math.max(80.0, padWidth * 0.36);
+              final latSpan = widget.isShortGame
+                  ? math.max(80.0, padWidth * 0.36)
+                  : math.max(44.0, padWidth * 0.18);
+              final maxFaceDeg = widget.isShortGame ? 14.0 : 18.0;
               _faceDeg =
-                  ((pos.dx - _startPos.dx) / latSpan).clamp(-1.0, 1.0) * 14.0;
+                  ((pos.dx - _startPos.dx) / latSpan).clamp(-1.0, 1.0) *
+                  maxFaceDeg;
             }
 
             widget.onPreview(currentPower, _faceDeg);
@@ -220,6 +224,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                   dragging: _dragging,
                   power: activePower,
                   faceDeg: _faceDeg,
+                  maxFaceDeg: widget.isShortGame ? 14.0 : 18.0,
                   targetPowerNorm: pinNorm,
                   straightAssist: widget.straightAssist,
                   disabled: !widget.enabled || widget.shotInFlight,
@@ -352,6 +357,7 @@ class _SwipePadPainter extends CustomPainter {
     required this.dragging,
     required this.power,
     required this.faceDeg,
+    required this.maxFaceDeg,
     required this.targetPowerNorm,
     required this.straightAssist,
     required this.disabled,
@@ -360,6 +366,7 @@ class _SwipePadPainter extends CustomPainter {
   final bool dragging;
   final double power;
   final double faceDeg;
+  final double maxFaceDeg;
   final double? targetPowerNorm;
   final bool straightAssist;
   final bool disabled;
@@ -458,7 +465,8 @@ class _SwipePadPainter extends CustomPainter {
     // Pull ribbon from rest point to puck
     final puckDx = straightAssist
         ? 0.0
-        : (faceDeg / 14.0) * math.min(54.0, (laneRight - laneLeft) * 0.25);
+        : (faceDeg / maxFaceDeg) *
+              math.min(54.0, (laneRight - laneLeft) * 0.25);
     final puckPos = dragging
         ? Offset(laneCenterX + puckDx, restY + power * pullSpan)
         : Offset(laneCenterX, restY);
@@ -538,6 +546,7 @@ class _SwipePadPainter extends CustomPainter {
       old.dragging != dragging ||
       old.power != power ||
       old.faceDeg != faceDeg ||
+      old.maxFaceDeg != maxFaceDeg ||
       old.targetPowerNorm != targetPowerNorm ||
       old.straightAssist != straightAssist ||
       old.disabled != disabled;

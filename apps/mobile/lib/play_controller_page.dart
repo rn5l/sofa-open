@@ -76,7 +76,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   static const _selectedTheme = 'sunlit';
   String _tee = 'men';
   _InputMode _inputMode = _InputMode.swipe;
-  bool _straightAssist = true;
+  bool _straightAssist = false;
   List<String> _playerNames = [
     'Spieler 1',
     'Spieler 2',
@@ -142,7 +142,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
     final savedMode = widget.prefs?.getString('play-input-mode');
     if (savedMode == 'sensor') _inputMode = _InputMode.sensor;
-    _straightAssist = widget.prefs?.getBool('play-straight-assist') ?? true;
+    _straightAssist = widget.prefs?.getBool('play-straight-assist') ?? false;
     final savedTee = widget.prefs?.getString('play-tee');
     if (savedTee != null && (savedTee == 'men' || savedTee == 'women')) {
       _tee = savedTee;
@@ -1224,7 +1224,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   ),
                 ),
                 SizedBox(
-                  height: 22,
+                  height: 42,
                   width: double.infinity,
                   child: ClipRect(
                     child: CustomPaint(
@@ -1331,7 +1331,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         enabled: cast.canShoot,
         shotInFlight: cast.shotInFlight,
         isShortGame: _isShortGame,
-        straightAssist: _straightAssist,
+        straightAssist: _isShortGame || _straightAssist,
         targetPowerNorm: guide.power,
         targetLabel: guide.label,
         clubSynced: guide.synced,
@@ -1604,12 +1604,12 @@ class _AimRulerPainter extends CustomPainter {
       final isMajor = i % majorEvery == 0;
 
       final h = isPin
-          ? 16.0
+          ? 30.0
           : isStop
-          ? 15.0
+          ? 28.0
           : isMajor
-          ? 12.0
-          : 6.0;
+          ? 22.0
+          : 11.0;
       tickPaint
         ..strokeWidth = isPin || isStop ? 2.0 : 1.1
         ..color = isPin
@@ -1629,11 +1629,7 @@ class _AimRulerPainter extends CustomPainter {
       ..color = pointerColor
       ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(cx, cy - 8.5),
-      Offset(cx, cy + 8.5),
-      needlePaint,
-    );
+    canvas.drawLine(Offset(cx, cy - 16), Offset(cx, cy + 16), needlePaint);
   }
 
   @override
