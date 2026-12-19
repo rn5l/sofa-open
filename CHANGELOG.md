@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Spieler-Kalibrierung, Probeschwung und TV-Anzeige](plans/review/2026-12-19-sensor-practice-avatar.md)
+
+- `[mobile]` `[swing]` Sensoren starten beim Wechsel in den Schwungmodus automatisch und bleiben beim Spielerwechsel aktiv. Gelernte Haltung, Achse, Gyro-Bias und Handwahl werden je Spieler gespeichert. Großer Schlagknopf, separate Probeschwung-Taste, Neukalibrierung bei Bedarf.
+- `[web]` `[protocol]` Vertikaler TV-Schwungmeter mit Schlagstärke, seitlich auslaufender Kurve, Richtungsabweichung und Seitenspin; Probeschwung samt Avataranimation ohne Ballflug oder Schlagzählung. Multiplayer-Avatare tragen die Spielerfarben.
+- **Checks:** Flutter-Analyse ohne Befund, 27/27 Tests; Golf-/Cast-Tests (54 Carry-Fälle, 0 m Fehler, 3/3 Cast-Tests), Voll- und Receiver-Build, Browser-Smoketest (Probeschwung ohne Schlag, realer Schlag und Spielerwechsel). Reale Smartphone-/TV-Abnahme offen.
+
 ## 2026-12-19 — [Zielsteuerung und Swipe-Schwierigkeit](plans/review/2026-12-19-swipe-aim.md)
 
 - `[mobile]` Zielskala 42 statt 22 px, größere Markierungen; Full-Swing-Swipe mit empfindlicherer Richtungsabweichung bis ±18° und Seitenspin bis ±1. Gerade-Hilfe standardmäßig aus bei langen Schlägen, aktiv bei Putts und Chips. Gespeicherte Präferenz für lange Schläge erhalten.

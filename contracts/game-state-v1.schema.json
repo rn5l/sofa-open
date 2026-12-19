@@ -45,6 +45,9 @@
       "minimum": 0,
       "maximum": 1
     },
+    "liveFaceDeg": { "type": "number", "minimum": -25, "maximum": 25 },
+    "liveSideSpin": { "type": "number", "minimum": -1, "maximum": 1 },
+    "practiceSwing": { "enum": ["active", "result"] },
     "hint": {
       "type": "string",
       "maxLength": 160

@@ -1105,12 +1105,30 @@ body.tv-mode .hc-tv-hint {
   font-size: clamp(21px,2.4vw,48px); border-radius: .75em; font-weight: 800;
 }
 .tv-mode .tv-distance small { color: #daf68d; font-size: .48em; letter-spacing: .12em; }
-.tv-mode #shot-result,.tv-mode #tv-power {
+.tv-mode #shot-result {
   right: auto; left: 50%; transform: translateX(-50%); position: absolute;
   bottom: 16vh; font-size: clamp(14px,1.4vw,28px); white-space: nowrap;
 }
-.tv-mode #tv-power { width: 35vw; height: 3vh; bottom: 6vh; accent-color: #b9ed65; }
-#tv-power::-webkit-meter-optimum-value { background: #b9ed65; }
+/* TV swing readout: the rising path bends with the measured shot shape. */
+.tv-swing-meter { display: none; }
+.tv-mode .tv-swing-meter:not([hidden]) {
+  display: grid; position: absolute; z-index: 8; left: 3.5vw; top: 24vh;
+  width: clamp(105px, 12vw, 220px); padding: .7em .5em;
+  border: 1px solid #e8f6df66; border-radius: 1em;
+  background: #103c35ed; color: #f7fbef; text-align: center;
+  font-size: clamp(13px, 1.2vw, 22px); font-weight: 700; gap: .25em;
+  pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.tv-swing-meter #tv-swing-mode { color: #c6e7ab; font-size: .75em; letter-spacing: .1em; }
+.tv-swing-meter strong { font-size: 1.9em; line-height: 1; }
+.tv-swing-meter svg { display: block; width: 100%; height: clamp(112px, 35vh, 360px); overflow: visible; }
+.tv-swing-meter .swing-track { fill: none; stroke: #f5ffe329; stroke-width: 20; stroke-linecap: round; }
+.tv-swing-meter .swing-ticks { fill: none; stroke: #f5ffe391; stroke-width: 2; stroke-linecap: round; }
+#tv-swing-curve { fill: none; stroke: #b9ed65; stroke-width: 13; stroke-linecap: round; }
+#tv-swing-tip { fill: #fff8df; stroke: #103c35; stroke-width: 2; }
+#tv-swing-spin { color: #c6e7ab; font-size: .86em; }
+.tv-mode.finished .tv-swing-meter { display: none !important; }
+.tv-mode:has(#tv-power:not([hidden])) #hud-minimap-wrap { visibility: hidden; }
 .tv-mode .hud-putt-hint { font-size: clamp(13px,1.25vw,24px); bottom: 11vh; }
 .tv-mode:has(#shot-result:not([hidden])) .hud-putt-hint,
 .tv-mode :is(.pin-dist,.pin-sep,.hud-spin-pill),

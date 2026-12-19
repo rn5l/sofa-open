@@ -144,7 +144,17 @@ class GolfGameApp {
   private flightTime = 0;
   private shotResultTimer = 0;
   private readonly flightReadout = document.getElementById('flight-readout')!;
-  private readonly powerBar = document.getElementById('tv-power') as HTMLMeterElement;
+  private readonly powerBar = document.getElementById('tv-power')!;
+  private readonly swingCurve = document.getElementById('tv-swing-curve')!;
+  private readonly swingTip = document.getElementById('tv-swing-tip')!;
+  private readonly swingPowerText = document.getElementById('tv-swing-power')!;
+  private readonly swingModeText = document.getElementById('tv-swing-mode')!;
+  private readonly swingDirectionText = document.getElementById('tv-swing-direction')!;
+  private readonly swingSpinText = document.getElementById('tv-swing-spin')!;
+  private swingMeterTimer = 0;
+  private practiceResultShown = false;
+  private avatarBaseConfig!: AvatarConfig;
+  private avatarOutfitColor: string | null = null;
   private readonly result = document.getElementById('shot-result')!;
   private readonly range = document.getElementById('tv-range')!;
   private lastFlightUpdate = -1;
@@ -272,6 +282,7 @@ class GolfGameApp {
     this.courseBuilder.setOnAssetsReady(() => this.requestShadowMapUpdate());
     const initialAvatar = AVATAR_PRESETS[this.activeTheme.defaultAvatarPreset];
     this.avatar = new GolferAvatar(initialAvatar.style, this.quality, initialAvatar);
+    this.avatarBaseConfig = this.avatar.getConfig();
     this.scene.add(this.avatar.root);
 
     // Golf ball (proportioned to sit cleanly atop turf / tee peg without half-burying) + tee peg + shadow
@@ -612,7 +623,7 @@ void main() {
       const preset = theme.defaultAvatarPreset === 'tour' && savedGolfer.preset === 'tour'
         ? savedGolfer as AvatarConfig : AVATAR_PRESETS[theme.defaultAvatarPreset];
       this.avatarStyle = preset.style;
-      this.avatar.applyConfig(preset);
+      this.applyBaseAvatarConfig(preset);
     }
 
     if (!skipRebuild) {
@@ -772,12 +783,12 @@ void main() {
         const tour = savedGolfer.preset === 'tour' ? savedGolfer as AvatarConfig : AVATAR_PRESETS.tour;
         this.avatarManualOverride = true;
         this.avatarStyle = tour.style;
-        this.avatar.applyConfig(tour);
+        this.applyBaseAvatarConfig(tour);
       } else {
         this.avatarManualOverride = !themeChanged && nextAvatarStyle !== packAvatar.style;
         this.avatarStyle = this.avatarManualOverride ? nextAvatarStyle : packAvatar.style;
         if (this.avatarManualOverride) {
-          this.avatar.applyConfig({ ...packAvatar, style: this.avatarStyle });
+          this.applyBaseAvatarConfig({ ...packAvatar, style: this.avatarStyle });
         }
       }
 
@@ -1000,6 +1011,23 @@ void main() {
     this.showCallout(`LOCH ${hole.number} • PAR ${hole.par}`, 'default', 1800);
   }
 
+  private applyBaseAvatarConfig(config: AvatarConfig): void {
+    this.avatarBaseConfig = config;
+    this.avatarOutfitColor = null;
+    this.applyPlayerAvatar(true);
+  }
+
+  private applyPlayerAvatar(force = false): void {
+    const state = this.holeStates[this.currentTurnIdx];
+    const color = this.players.length > 1 && state ? this.players[state.playerIdx]?.color ?? null : null;
+    if (!force && color === this.avatarOutfitColor) return;
+    this.avatarOutfitColor = color;
+    const base = this.avatarBaseConfig;
+    this.avatar.applyConfig(color ? {
+      ...base, colors: { ...base.colors, shirt: color, panel: color, cap: color }
+    } : base);
+  }
+
   private prepareNextTurn(): void {
     const hole = this.activeHole;
     const pin = getPinPosition(hole);
@@ -1024,7 +1052,9 @@ void main() {
     this.currentTurnIdx = bestIdx;
     this.turnId++;
     this.gridOverride = undefined;
-    this.powerBar.hidden = true;
+    this.hideSwingMeter();
+    this.practiceResultShown = false;
+    this.applyPlayerAvatar();
     if (this.tvHintEl) this.tvHintEl.hidden = true;
     document.body.classList.remove('in-flight', 'finished');
     this.flightReadout.hidden = true;
@@ -1077,21 +1107,52 @@ void main() {
     this.requestShadowMapUpdate();
   }
 
-  private handleSwingPreview(preview: SwingPreviewState): void {
-    if (this.shotInProgress) return;
-    this.avatar.setLiveBackswing(preview.backswing, preview.faceAngleDeg);
-    this.powerBar.hidden = !this.tvMode || !preview.active || preview.backswing < 0.01;
-    this.powerBar.value = preview.backswing;
+  private hideSwingMeter(): void {
+    window.clearTimeout(this.swingMeterTimer);
+    this.powerBar.hidden = true;
   }
 
-  private executeShot(shot: ShotCommand): void {
+  private showSwingMeter(power: number, face: number, spin: number, mode: string): void {
+    if (!this.tvMode) return;
+    window.clearTimeout(this.swingMeterTimer);
+    this.powerBar.hidden = false;
+    const strength = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0, 1) : 0;
+    const faceDeg = Number.isFinite(face) ? THREE.MathUtils.clamp(face, -25, 25) : 0;
+    const direction = faceDeg / 25;
+    const sideSpin = Number.isFinite(spin) ? THREE.MathUtils.clamp(spin, -1, 1) : 0;
+    const endY = 222 - 200 * strength;
+    const endX = 64 + (direction * 20 + sideSpin * 30) * strength;
+    const controlX = 64 + direction * 20 * strength;
+    this.swingCurve.setAttribute('d', `M64 222 Q${controlX} ${(222 + endY) / 2} ${endX} ${endY}`);
+    this.swingTip.setAttribute('cx', String(endX));
+    this.swingTip.setAttribute('cy', String(endY));
+    this.swingModeText.textContent = mode;
+    this.swingPowerText.textContent = `${Math.round(strength * 100)} %`;
+    this.swingDirectionText.textContent = Math.abs(faceDeg) < 0.5 ? 'Geradeaus' : `${Math.abs(faceDeg).toFixed(1)}° ${faceDeg < 0 ? 'links' : 'rechts'}`;
+    this.swingSpinText.textContent = Math.abs(sideSpin) < 0.005 ? 'Spin neutral' : `${sideSpin < 0 ? 'Hook' : 'Slice'} ${Math.round(Math.abs(sideSpin) * 100)} %`;
+  }
+
+  private handleSwingPreview(preview: SwingPreviewState, spin = 0, practice = false): void {
+    if (this.shotInProgress) return;
+    this.avatar.setLiveBackswing(preview.backswing, THREE.MathUtils.clamp(preview.faceAngleDeg, -18, 18));
+    if (preview.active) {
+      this.showSwingMeter(preview.backswing, preview.faceAngleDeg, spin, practice ? 'PROBESCHWUNG' : 'LIVE-SCHWUNG');
+    } else {
+      this.hideSwingMeter();
+    }
+  }
+
+  private executeShot(shot: ShotCommand, measured?: CastShotPayload): void {
     if (this.shotInProgress) return;
     const state = this.currentShotState;
     const club = CLUB_BAG[this.clubIdx];
 
     this.shotInProgress = true;
     this.avatar.root.visible = true;
-    this.result.hidden = this.powerBar.hidden = true;
+    this.result.hidden = true;
+    this.practiceResultShown = false;
+    this.showSwingMeter(shot.power, measured?.deviationDeg ?? shot.faceAngleDeg, measured?.sideSpin ?? 0, 'SCHLAG');
+    this.swingMeterTimer = window.setTimeout(() => this.hideSwingMeter(), 1800);
     this.lastFlightUpdate = -1;
     this.swingInput.setEnabled(false);
     this.aimRibbon.visible = false;
@@ -2227,17 +2288,24 @@ void main() {
             this.aimYawRad = this.pinBaseYawRad - (msg.aimOffsetDeg * Math.PI) / 180;
             if (prevYaw !== this.aimYawRad) this.alignAvatarToBall(state.ball.pos);
           }
-          const faceDeg =
-            typeof msg.liveFaceDeg === 'number' && Number.isFinite(msg.liveFaceDeg)
-              ? Math.max(-18, Math.min(18, msg.liveFaceDeg))
-              : 0;
-          if (typeof msg.liveBackswing === 'number') {
-            this.handleSwingPreview({
-              active: true,
-              backswing: Math.max(0, Math.min(1, msg.liveBackswing)),
-              faceAngleDeg: faceDeg
-            });
+          const faceDeg = typeof msg.liveFaceDeg === 'number' && Number.isFinite(msg.liveFaceDeg)
+            ? THREE.MathUtils.clamp(msg.liveFaceDeg, -25, 25) : 0;
+          const spin = typeof msg.liveSideSpin === 'number' && Number.isFinite(msg.liveSideSpin)
+            ? THREE.MathUtils.clamp(msg.liveSideSpin, -1, 1) : 0;
+          if (typeof msg.liveBackswing === 'number' && Number.isFinite(msg.liveBackswing)) {
+            const power = THREE.MathUtils.clamp(msg.liveBackswing, 0, 1);
+            if (msg.practiceSwing === 'result') {
+              if (!this.practiceResultShown) {
+                this.avatar.triggerSwing(power, THREE.MathUtils.clamp(faceDeg * .65 + spin * 10, -18, 18), () => {});
+                this.practiceResultShown = true;
+              }
+              this.showSwingMeter(power, faceDeg, spin, 'PROBESCHWUNG');
+            } else {
+              this.practiceResultShown = false;
+              this.handleSwingPreview({ active: true, backswing: power, faceAngleDeg: faceDeg }, spin, msg.practiceSwing === 'active');
+            }
           } else if (msg.liveBackswing === null) {
+            this.practiceResultShown = false;
             this.handleSwingPreview({ active: false, backswing: 0, faceAngleDeg: 0 });
           }
           if (prevClub !== this.clubIdx || prevSpin !== this.spinMode || prevHandicap !== this.playerProfile.handicap) {
@@ -2285,7 +2353,7 @@ void main() {
         }
         this.pendingCastRequest = { token, mode };
         this.postToCastParent({ request: token, type: 'started' });
-        this.executeShot(swingEventToShotCommand(shotPayload));
+        this.executeShot(swingEventToShotCommand(shotPayload), shotPayload);
       }
     });
   }

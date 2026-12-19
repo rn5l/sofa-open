@@ -220,7 +220,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final cast = _MockCastBridge()..connected = true;
       await tester.pumpWidget(
-        MaterialApp(home: PlayControllerPage(cast: cast)),
+        MaterialApp(
+          home: PlayControllerPage(
+            cast: cast,
+            source: () => const Stream<Motion>.empty(),
+          ),
+        ),
       );
       expect(tester.takeException(), isNull);
       cast.acceptGameMessage({
@@ -351,7 +356,11 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: PlayControllerPage(cast: cast, prefs: prefs),
+          home: PlayControllerPage(
+            cast: cast,
+            prefs: prefs,
+            source: () => const Stream<Motion>.empty(),
+          ),
         ),
       );
 
@@ -397,7 +406,7 @@ void main() {
 
       await tester.tap(find.text('Schwung'));
       await tester.pump();
-      expect(find.text('Sensoren'), findsOneWidget);
+      expect(find.text('Neu kalibrieren'), findsOneWidget);
       expect(find.text('Schwung starten'), findsOneWidget);
 
       await tester.tap(find.text('Swipe'));
@@ -514,17 +523,17 @@ void main() {
         }
       }
 
-      // Start sensors and calibrate to ready pose
-      await tester.tap(find.text('Sensoren'));
-      await tester.pump();
+      // Sensors start automatically; calibrate to ready pose.
+      expect(find.text('Neu kalibrieren'), findsOneWidget);
       feed(95, 0);
       feed(30, 1);
       feed(30, 0);
       await tester.pump(const Duration(milliseconds: 120));
 
       // Idle samples in ready pose must NOT spam live state updates
-      final stateCountAfterReady =
-          cast.sentCommands.where((c) => c == 'state').length;
+      final stateCountAfterReady = cast.sentCommands
+          .where((c) => c == 'state')
+          .length;
       feed(25, 0);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
@@ -546,18 +555,36 @@ void main() {
       feed(35, 1);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
-        cast.sentPayloads
-            .where((p) => p['command'] == 'state' && p['liveBackswing'] != null),
+        cast.sentPayloads.where(
+          (p) => p['command'] == 'state' && p['liveBackswing'] != null,
+        ),
         isNotEmpty,
       );
       await tester.tap(find.text('Abbrechen'));
       await tester.pump(const Duration(milliseconds: 120));
       expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
       expect(
-        cast.sentPayloads
-            .lastWhere((p) => p['command'] == 'state')['liveBackswing'],
+        cast.sentPayloads.lastWhere(
+          (p) => p['command'] == 'state',
+        )['liveBackswing'],
         isNull,
       );
+
+      // A practice swing is measured and sent to the TV without firing a shot.
+      feed(25, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(find.text('Probeschwung'));
+      await tester.pump(const Duration(milliseconds: 120));
+      feed(70, 1);
+      feed(45, -2);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
+      final practice = cast.sentPayloads.lastWhere(
+        (p) => p['practiceSwing'] == 'result',
+      );
+      expect(practice['liveBackswing'], greaterThan(0));
+      expect(practice['liveFaceDeg'], isA<double>());
+      expect(practice['liveSideSpin'], isA<double>());
 
       // Re-settle address pose, re-arm and execute full calibrated swing -> sends shot with exact bag ID ('driver')
       feed(25, 0);
@@ -595,9 +622,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Linkshand · Putt · 42° (kalibriert)'), findsOneWidget);
 
-      // Start sensors, inject error -> understandable message + restart button
-      await tester.tap(find.text('Sensoren'));
-      await tester.pump();
+      // Sensors stay active when changing handedness. Inject an error.
       samples.addError(StateError('IMU disconnected'));
       await tester.pump(const Duration(milliseconds: 120));
       expect(find.textContaining('Sensorfehler'), findsOneWidget);
@@ -634,6 +659,134 @@ void main() {
         'readyForShot': true,
       });
       await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Player calibration follows each player without restarting sensors',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({'play-input-mode': 'sensor'});
+      final prefs = await SharedPreferences.getInstance();
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+      var starts = 0;
+      final samples = StreamController<Motion>.broadcast();
+      addTearDown(samples.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(
+            cast: cast,
+            prefs: prefs,
+            source: () {
+              starts++;
+              return samples.stream;
+            },
+          ),
+        ),
+      );
+      void turn(int id, int player, String name) {
+        cast.acceptGameMessage({
+          'golfGame': id,
+          'type': id == 1 ? 'snapshot' : 'turn',
+          'turnId': id,
+          'playerIdx': player,
+          'playerName': name,
+          'playerCount': 2,
+          'readyForShot': true,
+          'clubId': 'driver',
+        });
+      }
+
+      int us = 0;
+      void feed(int count, double x, V3 gravity) {
+        for (var i = 0; i < count; i++) {
+          samples.add((
+            us: us += 10000,
+            gyro: V3(x, 0, 0),
+            acceleration: gravity,
+          ));
+        }
+      }
+
+      const firstPose = V3(0, 0, 9.81);
+      const secondPose = V3(0, 9.81, 0);
+      turn(1, 0, 'Malte');
+      await tester.pump();
+      feed(95, 0, firstPose);
+      feed(30, 1, firstPose);
+      feed(25, 0, firstPose);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        prefs.getStringList('play-calibration-0-Malte-right'),
+        hasLength(9),
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Schwung starten'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      turn(2, 1, 'Papa');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Schwung starten'),
+            )
+            .onPressed,
+        isNull,
+      );
+      feed(95, 0, secondPose);
+      feed(30, -1, secondPose);
+      feed(25, 0, secondPose);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        prefs.getStringList('play-calibration-1-Papa-right'),
+        hasLength(9),
+      );
+      expect(starts, 1);
+      turn(3, 0, 'Malte');
+      await tester.pump();
+      feed(25, 0, firstPose);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Schwung starten'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(starts, 1);
+      // A new controller instance restores the stored player pose as well.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MaterialApp(home: PlayControllerPage(
+        cast: cast,
+        prefs: prefs,
+        source: () { starts++; return samples.stream; },
+      )));
+      feed(25, 0, firstPose);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Schwung starten')).onPressed, isNotNull);
+      expect(starts, 2);
+      await tester.tap(find.text('Neu kalibrieren'));
+      await tester.pump();
+      expect(prefs.containsKey('play-calibration-0-Malte-right'), isFalse);
+      expect(prefs.containsKey('play-calibration-1-Papa-right'), isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Schwung starten'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(starts, 2);
       expect(tester.takeException(), isNull);
     },
   );

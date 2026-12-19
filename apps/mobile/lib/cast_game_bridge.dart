@@ -703,6 +703,8 @@ class CastGameBridge extends ChangeNotifier {
     required double aimOffsetDeg,
     double? liveBackswing,
     double? liveFaceDeg,
+    double? liveSideSpin,
+    String? practiceSwing,
     required String hint,
     String? theme,
   }) {
@@ -719,6 +721,8 @@ class CastGameBridge extends ChangeNotifier {
           'aimOffsetDeg': aimOffsetDeg,
           'liveBackswing': liveBackswing,
           'liveFaceDeg': ?liveFaceDeg,
+          'liveSideSpin': ?liveSideSpin,
+          'practiceSwing': ?practiceSwing,
           'hint': hint,
           'theme': ?theme,
         }),

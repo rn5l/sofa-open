@@ -98,6 +98,18 @@ class Detector {
         'referenceDeg': referenceDeg,
       };
   Detector();
+
+  /// Reuses a learned device axis and bias without arming a swing.
+  Detector.calibrated({required V3 axis, required V3 bias}) {
+    if (!axis.length.isFinite || axis.length < 0.9 ||
+        !bias.length.isFinite || bias.length > 1) {
+      throw ArgumentError('Invalid swing calibration');
+    }
+    _axis = axis.scaled(1 / axis.length);
+    _bias = bias;
+    phase = Phase.ready;
+  }
+
   Detector.forReplay(
       {required V3 axis,
       required V3 bias,

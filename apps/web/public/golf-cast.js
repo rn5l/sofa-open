@@ -196,6 +196,8 @@ function createGolfPreview(castContext, namespace) {
       aimOffsetDeg: message.aimOffsetDeg,
       liveBackswing: message.liveBackswing,
       liveFaceDeg: message.liveFaceDeg,
+      liveSideSpin: message.liveSideSpin,
+      practiceSwing: message.practiceSwing,
       cameraMode: message.cameraMode,
       greenGrid: message.greenGrid,
       scorecard: message.scorecard,

@@ -39,6 +39,12 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   assert.match(frame.src, /tv=1&theme=sunlit/);
   reply('ready');
   reply('state', commands.at(-1).request, {turnId: 7});
+  send('state', {turnId: 7, liveBackswing: 0.6, liveFaceDeg: -8, liveSideSpin: -0.4, practiceSwing: 'result'});
+  assert.equal(commands.at(-1).command, 'state');
+  assert.equal(commands.at(-1).practiceSwing, 'result');
+  assert.equal(commands.at(-1).liveBackswing, 0.6);
+  assert.equal(commands.at(-1).liveFaceDeg, -8);
+  assert.equal(commands.at(-1).liveSideSpin, -0.4);
   send('shot', {turnId: 7, aimOffsetDeg: 2, shot: {club:'7i', power:0.72}});
   const shot = commands.at(-1);
   assert.equal(shot.aimOffsetDeg, 2);

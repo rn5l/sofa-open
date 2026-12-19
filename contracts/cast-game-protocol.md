@@ -69,7 +69,9 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus (`bite` wird bei Loft < 20° auf `normal` geklemmt) |
 | `aimOffsetDeg` | `number` | Zielabweichung zur Fahne in Grad (Mobile klemmt auf `-60..+60`) |
 | `liveBackswing` | `number \| null` | Live-Ausholfortschritt `0..1` (oder `null` zum Beenden der Vorschau) |
-| `liveFaceDeg` | `number` | Live-Schlagflächenwinkel `-18..+18` Grad |
+| `liveFaceDeg` | `number` | Live-Richtungsabweichung in Grad (`-25..+25`; Avatar klemmt auf `-18..+18`) |
+| `liveSideSpin` | `number` | Optionale normierte Seitenspin-Vorschau `-1..1` |
+| `practiceSwing` | `'active' \| 'result'` | Probeschwung; bei `result` enthalten Live-Felder die gemessene Endwertung. Nur Vorschau, kein Ballflug oder Schlagzähler. |
 | `hint` | `string` | Status-Banner-Text auf dem TV |
 | `cameraMode` | `'address' \| 'green' \| 'flyover'` | Ziel-Kameraperspektive |
 | `greenGrid` | `boolean` | Sichtbarkeit des Grün-Grids |

@@ -2,7 +2,10 @@ import 'package:swing/swing.dart';
 
 /// Uses gravity to compare tilt with the still pose used during calibration.
 class AddressPose {
+  AddressPose({V3? baseline}) : _gravity = baseline;
+
   V3? _gravity;
+  V3? get baseline => _gravity;
   int? _stableSince, _outsideSince, _lastUs;
   bool ready = false;
 
