@@ -13,7 +13,7 @@ export type TeeBoxCategory = 'men' | 'women';
 
 export type SwingControlMode = 'drag' | 'click';
 
-export type GameQuality = 'tv' | 'high';
+export type GameQuality = 'tv' | 'medium' | 'high';
 
 export type AvatarStyle = 'translucent' | 'solid';
 

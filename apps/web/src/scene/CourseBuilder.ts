@@ -26,6 +26,7 @@ import { STYLE_PACKS, type StylePackDefinition } from '../packs/stylePacks';
 import { getGrassNormalMap, getGrassRoughnessMap } from './ProceduralPBRTextures';
 import {
   arePackTreesLoaded,
+  buildDistantTreelineSilhouettes,
   buildSkyCloudsGroup,
   buildThemedTreesGroup,
   createDeepRoughTuftGeo,
@@ -337,6 +338,7 @@ function mulberry32(seed: number): () => number {
 }
 
 function disposeGroupResources(group: THREE.Group): void {
+  const disposableGeos = new Set<THREE.BufferGeometry>();
   const disposableMats = new Set<THREE.Material>();
   group.traverse((obj) => {
     const maybeReflector = obj as unknown as { dispose?: () => void; isMesh?: boolean };
@@ -348,13 +350,14 @@ function disposeGroupResources(group: THREE.Group): void {
       if (typeof maybeReflector.dispose === 'function') {
         maybeReflector.dispose();
       }
-      mesh.geometry?.dispose();
+      if (mesh.geometry) disposableGeos.add(mesh.geometry);
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
         if (m) disposableMats.add(m);
       }
     }
   });
+  for (const g of disposableGeos) g.dispose();
   for (const m of disposableMats) {
     const std = m as THREE.MeshStandardMaterial;
     if (std.map && std.map.userData?.ownTexture) std.map.dispose();
@@ -388,6 +391,9 @@ export class CourseBuilder {
   private sunDirection = new THREE.Vector3(240, 110, -110).normalize();
   private lastBackdropTrees: TreeInstanceInput[] = [];
   private lastActiveTrees: TreeInstanceInput[] = [];
+  private lastNearActiveTrees: TreeInstanceInput[] = [];
+  private lastFarActiveTrees: TreeInstanceInput[] = [];
+  private grassTileMeshes: Array<{ mesh: THREE.InstancedMesh; cx: number; cz: number }> = [];
   private collidableTrees: TreeCollider[] = [];
   private treeLoadToken = 0;
   private onAssetsReady?: () => void;
@@ -397,6 +403,13 @@ export class CourseBuilder {
   private greenGridMesh: THREE.Group | null = null;
   private greenGridVisible = false;
   private roughCache?: { course: ReturnType<typeof getActiveCourse>; texture: THREE.DataTexture };
+  private readonly renderer?: THREE.WebGLRenderer;
+  private worldAlbedoCache?: {
+    course: ReturnType<typeof getActiveCourse>;
+    themeId: string;
+    target: THREE.WebGLRenderTarget;
+  };
+  private activeAlbedoTarget?: THREE.WebGLRenderTarget;
   private sparkleWaterUniforms: Array<{ uTime: { value: number } }> = [];
   private terrainGrid: {
     xs: Float32Array;
@@ -406,9 +419,14 @@ export class CourseBuilder {
     rows: number;
   } | null = null;
 
-  constructor(scene: THREE.Scene, initialTheme: StylePackDefinition = STYLE_PACKS['golden-hour']) {
+  constructor(
+    scene: THREE.Scene,
+    initialTheme: StylePackDefinition = STYLE_PACKS['golden-hour'],
+    renderer?: THREE.WebGLRenderer
+  ) {
     this.scene = scene;
     this.theme = initialTheme;
+    this.renderer = renderer;
     this.sunDirection.set(...this.theme.lighting.sunPos).normalize();
     this.scene.add(this.worldGroup);
     this.worldGroup.add(this.backdropGroup);
@@ -442,17 +460,24 @@ export class CourseBuilder {
       if (token !== this.treeLoadToken || this.theme.id !== expectedThemeId || this.quality !== expectedQuality) {
         return;
       }
-      if (this.lastBackdropTrees.length > 0 && this.quality !== 'tv') {
+      if (this.lastBackdropTrees.length > 0 && this.quality === 'high') {
         disposeGroupResources(this.backdropTreesGroup);
         this.backdropTreesGroup.add(
-          buildThemedTreesGroup(this.lastBackdropTrees, this.theme, { quality: this.quality, isBackdrop: true })
+          buildThemedTreesGroup(this.lastBackdropTrees, this.theme, { quality: 'high', isBackdrop: true })
         );
       }
       if (this.lastActiveTrees.length > 0) {
         disposeGroupResources(this.activeTreesGroup);
-        this.activeTreesGroup.add(
-          buildThemedTreesGroup(this.lastActiveTrees, this.theme, { quality: this.quality, isBackdrop: false })
-        );
+        if (this.quality === 'medium') {
+          this.activeTreesGroup.add(
+            buildThemedTreesGroup(this.lastNearActiveTrees, this.theme, { quality: 'medium', isBackdrop: false }),
+            buildThemedTreesGroup(this.lastFarActiveTrees, this.theme, { quality: 'tv', isBackdrop: true })
+          );
+        } else {
+          this.activeTreesGroup.add(
+            buildThemedTreesGroup(this.lastActiveTrees, this.theme, { quality: this.quality, isBackdrop: false })
+          );
+        }
       }
       this.onAssetsReady?.();
     });
@@ -470,7 +495,7 @@ export class CourseBuilder {
     emissiveIntensity?: number;
     side?: THREE.Side;
   }): THREE.Material {
-    if (this.quality === 'tv') {
+    if (this.quality !== 'high') {
       return new THREE.MeshLambertMaterial({
         color: params.color,
         emissive: params.emissive ?? 0x000000,
@@ -519,6 +544,8 @@ export class CourseBuilder {
   public buildUnifiedCourseWorld(quality: GameQuality): void {
     this.roughCache?.texture.dispose();
     this.roughCache = undefined;
+    this.worldAlbedoCache?.target.dispose();
+    this.worldAlbedoCache = undefined;
     this.quality = quality;
     this.buildBackdrop();
   }
@@ -569,15 +596,24 @@ export class CourseBuilder {
     timeSec: number,
     windVec: { x: number; z: number },
     _windSpeedMps = 4,
-    _cameraPos?: THREE.Vector3
+    cameraPos?: THREE.Vector3
   ): void {
     for (const u of this.sparkleWaterUniforms) {
       u.uTime.value = timeSec;
     }
 
+    if (cameraPos && this.quality !== 'high' && this.grassTileMeshes.length > 0) {
+      const maxDistSq = 185 * 185;
+      for (const tile of this.grassTileMeshes) {
+        const dx = tile.cx - cameraPos.x;
+        const dz = tile.cz - cameraPos.z;
+        tile.mesh.visible = dx * dx + dz * dz <= maxDistSq;
+      }
+    }
+
     if (this.flagClothMesh) {
       this.flagClothMesh.rotation.y = -Math.atan2(windVec.z, windVec.x);
-      if (this.quality === 'tv' && Math.abs(timeSec - this.lastFlagUpdateSec) < 0.1) {
+      if (this.quality !== 'high' && Math.abs(timeSec - this.lastFlagUpdateSec) < 0.1) {
         return;
       }
       this.lastFlagUpdateSec = timeSec;
@@ -594,7 +630,7 @@ export class CourseBuilder {
         );
       }
       pos.needsUpdate = true;
-      if (this.quality !== 'tv') {
+      if (this.quality === 'high') {
         this.flagClothMesh.geometry.computeVertexNormals();
       }
     }
@@ -674,7 +710,7 @@ export class CourseBuilder {
         geo.rotateX(-Math.PI / 2);
         const mesh = new THREE.Mesh(geo, outerMat);
         mesh.position.set(cx, env?.baseElevation ?? 0, cz);
-        mesh.receiveShadow = this.quality !== 'tv';
+        mesh.receiveShadow = this.quality === 'high';
         this.backdropGroup.add(mesh);
       };
       const tW = spanX + 280;
@@ -692,7 +728,7 @@ export class CourseBuilder {
 
     // Stylized puffy clouds (Sunlit Resort)
     if (this.theme.lighting.clouds) {
-      this.cloudsGroup.add(buildSkyCloudsGroup(this.theme, midX, midZ));
+      this.cloudsGroup.add(buildSkyCloudsGroup(this.theme, midX, midZ, this.quality));
     }
   }
 
@@ -735,7 +771,7 @@ export class CourseBuilder {
     const postGeo = new THREE.BoxGeometry(0.16, railHeight + 0.16, 0.16);
     const posts = new THREE.InstancedMesh(postGeo, railMat, postCount);
     posts.castShadow = this.theme.id !== 'nordic';
-    posts.receiveShadow = this.quality !== 'tv';
+    posts.receiveShadow = this.quality === 'high';
 
     const barGeo = new THREE.BoxGeometry(0.14, 0.14, 1.0);
     const bars = new THREE.InstancedMesh(barGeo, railMat, postCount);
@@ -828,7 +864,7 @@ export class CourseBuilder {
     const isCoastal = env?.backdrop === 'coastal-links';
 
     const castLandmarkShadow = true;
-    const receiveLandmarkShadow = this.quality !== 'tv';
+    const receiveLandmarkShadow = this.quality === 'high';
     const wallMat = this.makeCourseMat({
       color: p.clubhouseWall,
       roughness: isNordic ? 0.92 : 0.78
@@ -844,7 +880,7 @@ export class CourseBuilder {
       roughness: 0.25,
       metalness: 0.15
     });
-    const tv = this.quality === 'tv';
+    const tv = this.quality !== 'high';
     const frame = '#36494a';
     const pane = this.theme.id === 'golden-hour' ? '#ab9672' : '#66858d';
     const practiceSpots: Array<[number, number]> = [];
@@ -855,7 +891,7 @@ export class CourseBuilder {
         return;
       }
       if (st.kind === 'grandstand') {
-        const stand = dortmundGrandstand(this.quality === 'tv', this.theme.id === 'golden-hour');
+        const stand = dortmundGrandstand(this.quality !== 'high', this.theme.id === 'golden-hour');
         stand.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
         stand.rotation.y = st.yaw ?? 0;
         this.backdropGroup.add(stand);
@@ -1118,7 +1154,9 @@ export class CourseBuilder {
     this.rebuildCollidableTrees();
     disposeGroupResources(this.backdropTreesGroup);
     this.backdropTreesGroup.add(
-      buildThemedTreesGroup(bgTrees, this.theme, { quality: this.quality, isBackdrop: true })
+      this.quality !== 'high'
+        ? buildDistantTreelineSilhouettes(bgTrees, this.theme)
+        : buildThemedTreesGroup(bgTrees, this.theme, { quality: 'high', isBackdrop: true })
     );
     this.ensurePackTreesLoaded();
   }
@@ -1559,6 +1597,89 @@ export class CourseBuilder {
     return tex;
   }
 
+  private bakeAlbedoTarget(
+    width: number,
+    height: number,
+    bakeBounds: SplatBounds,
+    uniforms: Record<string, THREE.IUniform>,
+    declarationsGlsl: string,
+    bodyGlsl: string,
+    useActiveSdf: boolean
+  ): THREE.WebGLRenderTarget {
+    const renderer = this.renderer!;
+    const target = new THREE.WebGLRenderTarget(width, height, {
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+      generateMipmaps: true,
+      depthBuffer: false,
+      stencilBuffer: false
+    });
+    const bakeScene = new THREE.Scene();
+    const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const bakeGeo = new THREE.PlaneGeometry(2, 2);
+    const bakeMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        ...uniforms,
+        uBakeBounds: {
+          value: new THREE.Vector4(
+            bakeBounds.minX,
+            bakeBounds.minZ,
+            bakeBounds.maxX - bakeBounds.minX,
+            bakeBounds.maxZ - bakeBounds.minZ
+          )
+        },
+        uUseActiveSdf: { value: useActiveSdf ? 1.0 : 0.0 }
+      },
+      vertexShader: `
+        varying vec2 vBakeUv;
+        void main() {
+          vBakeUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vBakeUv;
+        uniform vec4 uBakeBounds;
+        uniform float uUseActiveSdf;
+        ${declarationsGlsl}
+        void main() {
+          vec2 xz = uBakeBounds.xy + vBakeUv * uBakeBounds.zw;
+          vec3 vWorldPos = vec3(xz.x, 0.0, xz.y);
+          vec3 vWorldNormal = vec3(0.0, 1.0, 0.0);
+          ${bodyGlsl}
+          gl_FragColor = vec4(sqrt(clamp(surfCol, 0.0, 1.0)), 1.0);
+        }
+      `
+    });
+    bakeScene.add(new THREE.Mesh(bakeGeo, bakeMat));
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoClear = renderer.autoClear;
+    const prevToneMapping = renderer.toneMapping;
+    const prevShadowsEnabled = renderer.shadowMap.enabled;
+    const prevShadowsAutoUpdate = renderer.shadowMap.autoUpdate;
+
+    renderer.autoClear = true;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    renderer.render(bakeScene, bakeCam);
+
+    renderer.setRenderTarget(prevTarget);
+    renderer.autoClear = prevAutoClear;
+    renderer.toneMapping = prevToneMapping;
+    renderer.shadowMap.enabled = prevShadowsEnabled;
+    renderer.shadowMap.autoUpdate = prevShadowsAutoUpdate;
+
+    bakeGeo.dispose();
+    bakeMat.dispose();
+    return target;
+  }
+
   private createSplatTerrainMaterial(
     splatTex: THREE.Texture,
     deepRoughTex: THREE.Texture,
@@ -1570,122 +1691,78 @@ export class CourseBuilder {
   ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
     const p = this.theme.palette;
     const isTv = this.quality === 'tv';
+    const isFast = this.quality !== 'high';
+    const useDetailedTerrainGlsl = !isTv;
+    const course = getActiveCourse();
+    const env = course.environment;
+    const hasCoastalCliffs = env?.backdrop === 'coastal-links' && Boolean(env.coastline);
 
-    let mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
-    if (isTv) {
-      mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-    } else {
-      const normalMap = getGrassNormalMap().clone();
-      normalMap.repeat.set(140, 82);
-      normalMap.userData.ownTexture = true;
-      normalMap.needsUpdate = true;
-      const roughnessMap = getGrassRoughnessMap().clone();
-      roughnessMap.repeat.set(140, 82);
-      roughnessMap.userData.ownTexture = true;
-      roughnessMap.needsUpdate = true;
-
-      mat = new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        normalMap,
-        normalScale: new THREE.Vector2(this.theme.terrainNormalStrength, this.theme.terrainNormalStrength),
-        roughnessMap,
-        roughness: this.theme.terrainRoughnessBase,
-        metalness: 0.0
-      });
-    }
-    mat.userData.splatTex = splatTex;
-    mat.userData.deepRoughTex = deepRoughTex;
-    mat.userData.sdfTex = sdfTex;
-
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uSplatMap = { value: splatTex };
-      shader.uniforms.uDeepRoughMap = { value: deepRoughTex };
-      shader.uniforms.uBounds = {
+    const rt = env?.raceTrack ?? RACE_TRACK;
+    const ot = env?.outerTrack;
+    const sunLenXZ = Math.hypot(this.sunDirection.x, this.sunDirection.z) || 1;
+    const terrainUniforms: Record<string, THREE.IUniform> = {
+      uSplatMap: { value: splatTex },
+      uDeepRoughMap: { value: deepRoughTex },
+      uBounds: {
         value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ)
-      };
-      shader.uniforms.uActiveSdfMap = { value: sdfTex };
-      shader.uniforms.uActiveBounds = {
+      },
+      uActiveSdfMap: { value: sdfTex },
+      uActiveBounds: {
         value: new THREE.Vector4(
           activeBounds.minX,
           activeBounds.minZ,
           activeBounds.maxX - activeBounds.minX,
           activeBounds.maxZ - activeBounds.minZ
         )
-      };
-      shader.uniforms.uHoleDir = { value: new THREE.Vector2(holeDir.x, holeDir.z) };
-      shader.uniforms.uHolePerp = { value: new THREE.Vector2(-holeDir.z, holeDir.x) };
-      shader.uniforms.uTeePos = { value: new THREE.Vector2(activeTee.x, activeTee.z) };
-      shader.uniforms.uTeeRadii = { value: activeTee.rx !== undefined || activeTee.rz !== undefined
-        ? new THREE.Vector2(activeTee.rx ?? 4.8, activeTee.rz ?? 3.6)
-        : new THREE.Vector2(0, 0) };
-      const sunLenXZ = Math.hypot(this.sunDirection.x, this.sunDirection.z) || 1;
-      shader.uniforms.uSunDirXZ = {
+      },
+      uHoleDir: { value: new THREE.Vector2(holeDir.x, holeDir.z) },
+      uHolePerp: { value: new THREE.Vector2(-holeDir.z, holeDir.x) },
+      uTeePos: { value: new THREE.Vector2(activeTee.x, activeTee.z) },
+      uTeeRadii: {
+        value:
+          activeTee.rx !== undefined || activeTee.rz !== undefined
+            ? new THREE.Vector2(activeTee.rx ?? 4.8, activeTee.rz ?? 3.6)
+            : new THREE.Vector2(0, 0)
+      },
+      uSunDirXZ: {
         value: new THREE.Vector2(this.sunDirection.x / sunLenXZ, this.sunDirection.z / sunLenXZ)
-      };
-      shader.uniforms.uHasSandyShore = { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 };
-      shader.uniforms.uColSandyShore = { value: new THREE.Color('#e8dec0') };
-
-      shader.uniforms.uColRough = { value: new THREE.Color(p.rough) };
-      shader.uniforms.uColRoughAccent = { value: new THREE.Color(p.roughAccent) };
-      shader.uniforms.uColFairwayA = { value: new THREE.Color(p.fairwayA) };
-      shader.uniforms.uColFairwayB = { value: new THREE.Color(p.fairwayB) };
-      shader.uniforms.uColGreenA = { value: new THREE.Color(p.greenA) };
-      shader.uniforms.uColGreenB = { value: new THREE.Color(p.greenB) };
-      shader.uniforms.uColBunker = { value: new THREE.Color(p.bunker) };
-      shader.uniforms.uColBunkerEdge = { value: new THREE.Color(p.bunkerEdge) };
-      shader.uniforms.uColWaterBed = { value: new THREE.Color(p.waterShallow) };
-      shader.uniforms.uColSandTrack = { value: new THREE.Color(p.sandTrack) };
-
-      const course = getActiveCourse();
-      const env = course.environment;
-      const rt = env?.raceTrack ?? RACE_TRACK;
-      shader.uniforms.uHasRaceTrack = { value: env?.raceTrack ? 1.0 : 0.0 };
-      shader.uniforms.uRaceTrack = {
+      },
+      uHasSandyShore: { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 },
+      uColSandyShore: { value: new THREE.Color('#e8dec0') },
+      uColRough: { value: new THREE.Color(p.rough) },
+      uColRoughAccent: { value: new THREE.Color(p.roughAccent) },
+      uColFairwayA: { value: new THREE.Color(p.fairwayA) },
+      uColFairwayB: { value: new THREE.Color(p.fairwayB) },
+      uColGreenA: { value: new THREE.Color(p.greenA) },
+      uColGreenB: { value: new THREE.Color(p.greenB) },
+      uColBunker: { value: new THREE.Color(p.bunker) },
+      uColBunkerEdge: { value: new THREE.Color(p.bunkerEdge) },
+      uColWaterBed: { value: new THREE.Color(p.waterShallow) },
+      uColSandTrack: { value: new THREE.Color(p.sandTrack) },
+      uHasRaceTrack: { value: env?.raceTrack ? 1.0 : 0.0 },
+      uRaceTrack: {
         value: new THREE.Vector4(rt.centerX, rt.straightHalfLen, rt.radius, rt.halfWidth)
-      };
-      shader.uniforms.uRaceTrackZ = { value: rt.centerZ };
-      const ot = env?.outerTrack;
-      shader.uniforms.uHasOuterTrack = { value: ot ? 1.0 : 0.0 };
-      shader.uniforms.uOuterTrack = {
+      },
+      uRaceTrackZ: { value: rt.centerZ },
+      uHasOuterTrack: { value: ot ? 1.0 : 0.0 },
+      uOuterTrack: {
         value: ot
           ? new THREE.Vector4(ot.centerX, ot.straightHalfLen, ot.radius, ot.halfWidth)
           : new THREE.Vector4(0, 200, 180, 2.5)
-      };
-      shader.uniforms.uOuterTrackZ = { value: ot?.centerZ ?? 0.0 };
-      shader.uniforms.uOuterTrackEastScale = { value: ot?.eastCurveScale ?? 1.0 };
-      shader.uniforms.uHasCoastalCliffs = { value: env?.backdrop === 'coastal-links' && env.coastline ? 1.0 : 0.0 };
-      shader.uniforms.uSeaLevelY = { value: env?.coastline?.seaLevelY ?? 0.0 };
-      shader.uniforms.uColCliffRock = { value: new THREE.Color(this.theme.id === 'nordic' ? '#7a7c82' : '#736455') };
-      shader.uniforms.uColBeachSand = { value: new THREE.Color(this.theme.id === 'nordic' ? '#d4d0c8' : '#e4d5af') };
-      shader.uniforms.uStripeStrength = {
+      },
+      uOuterTrackZ: { value: ot?.centerZ ?? 0.0 },
+      uOuterTrackEastScale: { value: ot?.eastCurveScale ?? 1.0 },
+      uHasCoastalCliffs: { value: hasCoastalCliffs ? 1.0 : 0.0 },
+      uSeaLevelY: { value: env?.coastline?.seaLevelY ?? 0.0 },
+      uColCliffRock: { value: new THREE.Color(this.theme.id === 'nordic' ? '#7a7c82' : '#736455') },
+      uColBeachSand: { value: new THREE.Color(this.theme.id === 'nordic' ? '#d4d0c8' : '#e4d5af') },
+      uStripeStrength: {
         value: this.theme.id === 'nordic' ? 0.34 : 1.0
-      };
+      }
+    };
 
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;')
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldNormal = normalize(mat3(modelMatrix) * objectNormal);'
-        );
-
-      const noiseFunctionsGlsl = isTv
-        ? `
-          float golfHash(vec2 p) {
-            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-          }
-
-          float golfNoise(vec2 p) {
-            vec2 i = floor(p);
-            vec2 f = fract(p);
-            vec2 u = f * f * (3.0 - 2.0 * f);
-            return mix(
-              mix(golfHash(i), golfHash(i + vec2(1.0, 0.0)), u.x),
-              mix(golfHash(i + vec2(0.0, 1.0)), golfHash(i + vec2(1.0, 1.0)), u.x),
-              u.y
-            );
-          }
-          `
-        : `
+    const noiseFunctionsGlsl = useDetailedTerrainGlsl
+      ? `
           float golfHash(vec2 p) {
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
           }
@@ -1708,19 +1785,26 @@ export class CourseBuilder {
             v += 0.15 * golfNoise(p * 4.41 + vec2(-11.4, 23.7));
             return v;
           }
+          `
+      : `
+          float golfHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float golfNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(golfHash(i), golfHash(i + vec2(1.0, 0.0)), u.x),
+              mix(golfHash(i + vec2(0.0, 1.0)), golfHash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
           `;
 
-      const roughAndSandGlsl = isTv
-        ? `
-          float macroN = golfNoise(xz * 0.045);
-          float microN = 0.5 + 0.5 * sin(xz.x * 0.65) * sin(xz.y * 0.65);
-          vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.24, 0.78, macroN));
-          roughCol *= (0.96 + 0.05 * microN);
-          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
-          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
-          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
-          `
-        : `
+    const roughAndSandGlsl = useDetailedTerrainGlsl
+      ? `
           float macroN = golfFbm(xz * 0.021);
           float microN = golfFbm(xz * 0.14);
           vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.26, 0.78, macroN));
@@ -1729,16 +1813,22 @@ export class CourseBuilder {
           float wildTuft = golfFbm(xz * 0.38);
           vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.16 * wildTuft) + vec3(0.02, 0.03, 0.0) * wildTuft;
           roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
+          `
+      : `
+          float macroN = golfNoise(xz * 0.045);
+          float microN = 0.5 + 0.5 * sin(xz.x * 0.65) * sin(xz.y * 0.65);
+          vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.24, 0.78, macroN));
+          roughCol *= (0.96 + 0.05 * microN);
+          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
+          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
+          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
           `;
 
-      const cliffNoiseExpr = isTv ? 'macroN' : 'golfFbm(vec2(xz.x * 0.05 + xz.y * 0.05, vWorldPos.y * 0.44))';
-      const bunkerGlsl = isTv
-        ? `
-          float bunkerInnerShadow = smoothstep(0.62, 0.48, sdf.b) * inSdf;
-          vec3 sandCol = uColBunker * (0.95 + 0.07 * microN);
-          sandCol *= (1.0 - bunkerInnerShadow * 0.22);
-          `
-        : `
+    const cliffNoiseExpr = useDetailedTerrainGlsl
+      ? 'golfFbm(vec2(xz.x * 0.05 + xz.y * 0.05, vWorldPos.y * 0.44))'
+      : 'macroN';
+    const bunkerGlsl = useDetailedTerrainGlsl
+      ? `
           float sdfSunB = texture2D(
             uActiveSdfMap,
             clamp(sdfUv + uSunDirXZ * (2.2 / uActiveBounds.zw), vec2(0.002), vec2(0.998))
@@ -1746,15 +1836,14 @@ export class CourseBuilder {
           float bunkerInnerShadow = smoothstep(0.56, 0.30, sdfSunB) * inSdf;
           vec3 sandCol = uColBunker * (0.94 + 0.10 * golfNoise(xz * 0.45));
           sandCol *= (1.0 - bunkerInnerShadow * 0.28);
+          `
+      : `
+          float bunkerInnerShadow = smoothstep(0.62, 0.48, sdf.b) * inSdf;
+          vec3 sandCol = uColBunker * (0.95 + 0.07 * microN);
+          sandCol *= (1.0 - bunkerInnerShadow * 0.22);
           `;
 
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `
-          #include <common>
-          varying vec3 vWorldPos;
-          varying vec3 vWorldNormal;
+    const declarationsGlsl = `
           uniform sampler2D uSplatMap;
           uniform sampler2D uDeepRoughMap;
           uniform vec4 uBounds;
@@ -1806,13 +1895,9 @@ export class CourseBuilder {
             vec2 q = abs(p) - halfSize;
             return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 1.1;
           }
-          `
-        )
-        .replace(
-          '#include <color_fragment>',
-          `
-          #include <color_fragment>
-          vec2 xz = vWorldPos.xz;
+    `;
+
+    const buildBodyGlsl = (bakeMode: boolean) => `
           vec2 splatUv = (xz - uBounds.xy) / uBounds.zw;
           float inBounds =
             step(0.0, splatUv.x) * step(splatUv.x, 1.0) *
@@ -1822,7 +1907,7 @@ export class CourseBuilder {
           vec2 sdfUv = (xz - uActiveBounds.xy) / uActiveBounds.zw;
           float inSdf =
             smoothstep(0.0, 0.03, sdfUv.x) * (1.0 - smoothstep(0.97, 1.0, sdfUv.x)) *
-            smoothstep(0.0, 0.03, sdfUv.y) * (1.0 - smoothstep(0.97, 1.0, sdfUv.y));
+            smoothstep(0.0, 0.03, sdfUv.y) * (1.0 - smoothstep(0.97, 1.0, sdfUv.y))${bakeMode ? ' * uUseActiveSdf' : ''};
           vec4 sdf = texture2D(uActiveSdfMap, clamp(sdfUv, vec2(0.002), vec2(0.998)));
 
           float sdfFw = smoothstep(0.455, 0.535, sdf.r);
@@ -1835,8 +1920,8 @@ export class CourseBuilder {
           float teeSdfVal = uTeeRadii.x > 0.0
             ? (length((xz - uTeePos) / uTeeRadii) - 1.0) * min(uTeeRadii.x, uTeeRadii.y)
             : roundedTeeSdf(xz, uTeePos, uHoleDir, uHolePerp);
-          float analyticTeeMask = 1.0 - smoothstep(-0.35, 0.75, teeSdfVal);
-          float teeRimShade = smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal));
+          float analyticTeeMask = (1.0 - smoothstep(-0.35, 0.75, teeSdfVal))${bakeMode ? ' * uUseActiveSdf' : ''};
+          float teeRimShade = (smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal)))${bakeMode ? ' * uUseActiveSdf' : ''};
           float fairwayMask = max(max(smoothstep(0.18, 0.72, sp.r), sdfFw * inSdf), analyticTeeMask);
           float fringeMask = max(smoothstep(0.24, 0.56, sp.g), sdfFringe * inSdf);
           float greenMask = max(smoothstep(0.68, 0.90, sp.g), sdfGreen * inSdf);
@@ -1907,7 +1992,134 @@ export class CourseBuilder {
 
           // Water pond bed darkening beneath reflective / turquoise water planes
           surfCol = mix(surfCol, uColWaterBed, waterBedMask * 0.86);
+    `;
 
+    // TV & Medium fast path: bake the procedural terrain albedo once per hole into mipmapped textures
+    // so every runtime terrain fragment performs a single texture fetch.
+    if (isFast && this.renderer && !hasCoastalCliffs) {
+      const bakeBody = buildBodyGlsl(true);
+      if (this.worldAlbedoCache?.course !== course || this.worldAlbedoCache.themeId !== this.theme.id) {
+        this.worldAlbedoCache?.target.dispose();
+        const worldTarget = this.bakeAlbedoTarget(1024, 512, bounds, terrainUniforms, declarationsGlsl, bakeBody, false);
+        this.worldAlbedoCache = { course, themeId: this.theme.id, target: worldTarget };
+      }
+      this.activeAlbedoTarget?.dispose();
+      const activeRes = this.quality === 'medium' ? 1536 : 1024;
+      const activeTarget = this.bakeAlbedoTarget(
+        activeRes,
+        activeRes,
+        activeBounds,
+        terrainUniforms,
+        declarationsGlsl,
+        bakeBody,
+        true
+      );
+      this.activeAlbedoTarget = activeTarget;
+
+      // Input splat/SDF maps are no longer needed at runtime once baked into GPU textures.
+      splatTex.dispose();
+      sdfTex.dispose();
+
+      const worldTex = this.worldAlbedoCache.target.texture;
+      const activeTex = activeTarget.texture;
+      const bakedMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+      bakedMat.customProgramCacheKey = () => 'golf-tv-baked-terrain-v1';
+      bakedMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWorldAlbedoMap = { value: worldTex };
+        shader.uniforms.uActiveAlbedoMap = { value: activeTex };
+        shader.uniforms.uWorldBounds = {
+          value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ)
+        };
+        shader.uniforms.uActiveBounds = {
+          value: new THREE.Vector4(
+            activeBounds.minX,
+            activeBounds.minZ,
+            activeBounds.maxX - activeBounds.minX,
+            activeBounds.maxZ - activeBounds.minZ
+          )
+        };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nuniform vec4 uWorldBounds;\nuniform vec4 uActiveBounds;\nvarying vec2 vWorldUv;\nvarying vec2 vActiveUv;'
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vec2 _wXz = (modelMatrix * vec4(transformed, 1.0)).xz;
+            vWorldUv = (_wXz - uWorldBounds.xy) / uWorldBounds.zw;
+            vActiveUv = (_wXz - uActiveBounds.xy) / uActiveBounds.zw;`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nuniform sampler2D uWorldAlbedoMap;\nuniform sampler2D uActiveAlbedoMap;\nvarying vec2 vWorldUv;\nvarying vec2 vActiveUv;'
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec2 aIn = step(vec2(0.003), vActiveUv) * step(vActiveUv, vec2(0.997));
+            vec3 baked = (aIn.x * aIn.y > 0.5)
+              ? texture2D(uActiveAlbedoMap, vActiveUv).rgb
+              : texture2D(uWorldAlbedoMap, clamp(vWorldUv, vec2(0.001), vec2(0.999))).rgb;
+            diffuseColor.rgb *= baked * baked;`
+          );
+      };
+      return bakedMat;
+    }
+
+    let mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+    if (isFast) {
+      mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    } else {
+      const normalMap = getGrassNormalMap().clone();
+      normalMap.repeat.set(140, 82);
+      normalMap.userData.ownTexture = true;
+      normalMap.needsUpdate = true;
+      const roughnessMap = getGrassRoughnessMap().clone();
+      roughnessMap.repeat.set(140, 82);
+      roughnessMap.userData.ownTexture = true;
+      roughnessMap.needsUpdate = true;
+
+      mat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        normalMap,
+        normalScale: new THREE.Vector2(this.theme.terrainNormalStrength, this.theme.terrainNormalStrength),
+        roughnessMap,
+        roughness: this.theme.terrainRoughnessBase,
+        metalness: 0.0
+      });
+    }
+    mat.userData.splatTex = splatTex;
+    mat.userData.deepRoughTex = deepRoughTex;
+    mat.userData.sdfTex = sdfTex;
+
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, terrainUniforms);
+
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldNormal = normalize(mat3(modelMatrix) * objectNormal);'
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          varying vec3 vWorldPos;
+          varying vec3 vWorldNormal;
+          ${declarationsGlsl}
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          vec2 xz = vWorldPos.xz;
+          ${buildBodyGlsl(false)}
           diffuseColor.rgb *= surfCol;
           `
         );
@@ -1917,6 +2129,9 @@ export class CourseBuilder {
 
   private buildActiveHoleWorld(hole: HoleDefinition): void {
     disposeGroupResources(this.activeHoleGroup);
+    this.activeAlbedoTarget?.dispose();
+    this.activeAlbedoTarget = undefined;
+    this.grassTileMeshes = [];
     this.flagClothMesh = null;
     this.greenGridMesh = null;
     this.sparkleWaterUniforms = [];
@@ -1927,8 +2142,8 @@ export class CourseBuilder {
     const worldBounds = getCourseWorldBounds();
     const splatTex = this.bakeFullCourseSplatMap(worldBounds, hole.number);
     const course = getActiveCourse();
-    // The TV receiver uses immutable course data. Editors keep rebuilding their maps.
-    if (this.quality === 'tv' && this.roughCache?.course !== course) {
+    // The TV/Medium receiver uses immutable course data. Editors keep rebuilding their maps.
+    if (this.quality !== 'high' && this.roughCache?.course !== course) {
       this.roughCache?.texture.dispose();
       const texture = this.bakeDeepRoughMap(worldBounds);
       texture.userData.ownTexture = false;
@@ -1952,8 +2167,8 @@ export class CourseBuilder {
     const worldMinZ = midZ - tD * 0.5;
     const worldMaxZ = midZ + tD * 0.5;
 
-    const segX = this.quality === 'tv' ? 110 : 320;
-    const segZ = this.quality === 'tv' ? 80 : 230;
+    const segX = this.quality === 'tv' ? 110 : this.quality === 'medium' ? 160 : 320;
+    const segZ = this.quality === 'tv' ? 80 : this.quality === 'medium' ? 115 : 230;
     const xs = buildFocusAxisCoords(worldMinX, worldMaxX, activeBounds.minX, activeBounds.maxX, segX);
     const zs = buildFocusAxisCoords(worldMinZ, worldMaxZ, activeBounds.minZ, activeBounds.maxZ, segZ);
 
@@ -2011,32 +2226,62 @@ export class CourseBuilder {
     this.buildSecondaryPins(hole);
     if (this.greenGridVisible) this.buildGreenSlopeGrid(hole);
 
-    // Auto-scattered tall wild grass tufts inside deep_rough OB meadows
-    this.buildDeepRoughVegetation();
+    // Auto-scattered tall wild grass tufts inside deep_rough OB meadows (distance-culled for TV/Medium)
+    this.buildDeepRoughVegetation(hole);
 
     // Full Dortmund infield trees & bushes across all 9 holes
     this.buildCourseTrees(hole);
   }
 
-  private buildDeepRoughVegetation(): void {
+  private distanceToHoleCorridorSq(x: number, z: number, route: Vec2[]): number {
+    let minSq = Infinity;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1];
+      const b = route[i];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const px = x - a.x;
+      const pz = z - a.z;
+      const t = THREE.MathUtils.clamp((px * dx + pz * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const ex = px - t * dx;
+      const ez = pz - t * dz;
+      const dSq = ex * ex + ez * ez;
+      if (dSq < minSq) minSq = dSq;
+    }
+    return minSq;
+  }
+
+  private buildDeepRoughVegetation(hole: HoleDefinition): void {
     const zones = (getActiveCourse().sharedZones ?? []).filter(
       (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
     );
     if (zones.length === 0) return;
+
+    const isFast = this.quality !== 'high';
+    const activeTee = getTeePosition(hole, this.teeCategory);
+    const pin = getPinPosition(hole);
+    const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
+    const maxZoneDistSq = 150 * 150;
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
+      if (isFast && this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) > maxZoneDistSq) {
+        continue;
+      }
       const minX = stats.cx - stats.rx;
       const maxX = stats.cx + stats.rx;
       const minZ = stats.cz - stats.rz;
       const maxZ = stats.cz + stats.rz;
       const areaApprox = Math.max(100, (maxX - minX) * (maxZ - minZ) * 0.65);
-      const targetCount = this.quality === 'tv'
-        ? Math.min(26, Math.max(8, Math.round(areaApprox / 115)))
-        : Math.min(130, Math.max(24, Math.round(areaApprox / 26)));
+      const targetCount =
+        this.quality === 'tv'
+          ? Math.min(26, Math.max(8, Math.round(areaApprox / 115)))
+          : this.quality === 'medium'
+            ? Math.min(52, Math.max(14, Math.round(areaApprox / 65)))
+            : Math.min(130, Math.max(24, Math.round(areaApprox / 26)));
 
       let placed = 0;
       let attempts = 0;
@@ -2058,33 +2303,54 @@ export class CourseBuilder {
     }
 
     if (tufts.length === 0) return;
-    const isTv = this.quality === 'tv';
-    const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isTv);
-    const tuftMat = isTv
+    const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
+    const tuftMat = isFast
       ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({
           vertexColors: true,
           roughness: 0.92,
           metalness: 0.0
         });
-    const mesh = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
-    mesh.receiveShadow = !isTv;
-    mesh.castShadow = false;
+
+    const buckets = new Map<string, typeof tufts>();
+    const cellSize = 90;
+    for (const t of tufts) {
+      const key = `${Math.floor(t.x / cellSize)}_${Math.floor(t.z / cellSize)}`;
+      let list = buckets.get(key);
+      if (!list) {
+        list = [];
+        buckets.set(key, list);
+      }
+      list.push(t);
+    }
+
     const dummy = new THREE.Object3D();
     const c = new THREE.Color();
-    tufts.forEach((t, idx) => {
-      dummy.position.set(t.x, t.y - 0.05, t.z);
-      dummy.rotation.set(0, t.yaw, 0);
-      dummy.scale.set(t.scale * 1.15, t.scale * 1.1, t.scale * 1.15);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(idx, dummy.matrix);
-      const dry = Math.sin(t.x * 0.26 + t.z * 0.13);
-      c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
-      mesh.setColorAt(idx, c);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    this.activeHoleGroup.add(mesh);
+    for (const list of buckets.values()) {
+      const mesh = new THREE.InstancedMesh(tuftGeo, tuftMat, list.length);
+      mesh.receiveShadow = !isFast;
+      mesh.castShadow = false;
+      mesh.frustumCulled = true;
+      let sumX = 0;
+      let sumZ = 0;
+      list.forEach((t, idx) => {
+        sumX += t.x;
+        sumZ += t.z;
+        dummy.position.set(t.x, t.y - 0.05, t.z);
+        dummy.rotation.set(0, t.yaw, 0);
+        dummy.scale.set(t.scale * 1.15, t.scale * 1.1, t.scale * 1.15);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+        const dry = Math.sin(t.x * 0.26 + t.z * 0.13);
+        c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
+        mesh.setColorAt(idx, c);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      this.activeHoleGroup.add(mesh);
+      this.grassTileMeshes.push({ mesh, cx: sumX / list.length, cz: sumZ / list.length });
+    }
   }
 
   private buildAllWaterPonds(activeHole: HoleDefinition): void {
@@ -2152,7 +2418,7 @@ export class CourseBuilder {
       const geo = new THREE.ShapeGeometry(shape);
       const waterY = pondWaterLevel(w.x, w.z);
 
-      if (isNearActive && this.theme.waterStyle === 'mirror-reflector' && this.quality !== 'tv') {
+      if (isNearActive && this.theme.waterStyle === 'mirror-reflector' && this.quality === 'high') {
         const rtSize = 512;
         const reflector = new Reflector(geo, {
           clipBias: 0.003,
@@ -2201,7 +2467,7 @@ export class CourseBuilder {
         reflector.rotation.x = -Math.PI / 2;
         reflector.position.set(w.x, waterY, w.z);
         this.activeHoleGroup.add(reflector);
-      } else if (this.theme.waterStyle === 'mirror-reflector' && this.quality === 'tv') {
+      } else if (this.theme.waterStyle === 'mirror-reflector' && this.quality !== 'high') {
         const mat = new THREE.ShaderMaterial({
           uniforms: {
             uDeepWater: { value: new THREE.Color(isNordic ? '#6d879b' : '#1b2c22') },
@@ -2291,7 +2557,7 @@ export class CourseBuilder {
 
   private buildTeeDetails(tee: Vec2, holeDir: Vec2): void {
     const isNordic = this.theme.id === 'nordic';
-    const isTv = this.quality === 'tv';
+    const isTv = this.quality !== 'high';
     const markerColor = isNordic ? '#ffffff' : this.teeCategory === 'men' ? '#e7e2d4' : '#d65148';
     const markerMat = this.makeCourseMat({ color: markerColor, roughness: 0.45 });
 
@@ -2404,7 +2670,7 @@ export class CourseBuilder {
       parts.add(new THREE.CylinderGeometry(0.012, 0.01, 0.95, 6).rotateX(0.52).rotateZ(side * 0.14),
         metal, side * 0.12, 0.32, -0.22);
     }
-    const model = parts.mesh(this.quality === 'tv');
+    const model = parts.mesh(this.quality !== 'high');
     model.rotation.x = 0.24;
     bag.add(model);
     return bag;
@@ -2454,7 +2720,7 @@ export class CourseBuilder {
         i % 2 ? '#273b3f' : '#f5f6f2', 0, (i - 2) * 0.51, 0);
     }
     pinParts.add(new THREE.SphereGeometry(0.045, 8, 5), '#fff4da', 0, 1.275, 0);
-    const pole = pinParts.mesh(this.quality === 'tv');
+    const pole = pinParts.mesh(this.quality !== 'high');
     pole.position.set(pin.x, groundY + 1.275, pin.z);
     pole.castShadow = true;
     this.activeHoleGroup.add(pole);
@@ -2659,32 +2925,33 @@ export class CourseBuilder {
 
     this.lastActiveTrees = trees;
     this.rebuildCollidableTrees();
+    this.rebuildActiveTrees(hole, trees);
+    this.ensurePackTreesLoaded();
+  }
+
+  private rebuildActiveTrees(hole: HoleDefinition, trees: TreeInstanceInput[]): void {
     disposeGroupResources(this.activeTreesGroup);
-    if (this.quality === 'tv') {
+    if (this.quality === 'tv' || this.quality === 'medium') {
       // Classify once per hole, keeping the full collision set even for distant trees.
+      const activeTee = getTeePosition(hole, this.teeCategory);
+      const pin = getPinPosition(hole);
+      const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
+      const radiusSq = (this.quality === 'medium' ? 65 : 55) ** 2;
       const near: TreeInstanceInput[] = [];
       const far: TreeInstanceInput[] = [];
-      const route = [activeTee, ...hole.fairwayPath, pin];
       for (const tree of trees) {
-        const detailed = route.some((point, i) => {
-          if (!i) return false;
-          const start = route[i - 1];
-          const dx = point.x - start.x;
-          const dz = point.z - start.z;
-          const x = tree.x - start.x;
-          const z = tree.z - start.z;
-          const t = THREE.MathUtils.clamp((x * dx + z * dz) / (dx * dx + dz * dz || 1), 0, 1);
-          return (x - t * dx) ** 2 + (z - t * dz) ** 2 < 55 ** 2;
-        });
-        (detailed ? near : far).push(tree);
+        (this.distanceToHoleCorridorSq(tree.x, tree.z, route) < radiusSq ? near : far).push(tree);
       }
+      this.lastNearActiveTrees = near;
+      this.lastFarActiveTrees = far;
       this.activeTreesGroup.add(
-        buildThemedTreesGroup(near, this.theme, { quality: 'tv' }),
+        buildThemedTreesGroup(near, this.theme, { quality: this.quality, isBackdrop: false }),
         buildThemedTreesGroup(far, this.theme, { quality: 'tv', isBackdrop: true })
       );
     } else {
+      this.lastNearActiveTrees = trees;
+      this.lastFarActiveTrees = [];
       this.activeTreesGroup.add(buildThemedTreesGroup(trees, this.theme, { quality: this.quality }));
     }
-    this.ensurePackTreesLoaded();
   }
 }
