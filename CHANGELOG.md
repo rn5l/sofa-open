@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Geglättete, breitere Fluglinie](plans/review/2026-12-19-shot-line-style.md)
+
+- `[web]` Weißer Zielstrich auf 4,2 px verbreitert. Weiche Alpha-Kanten ohne MSAA und keine überblendeten Segmentkappen. Blaues Landering und feste GPU-Puffer bleiben.
+- **Checks:** Golf-/Cast-/Kameratests, Voll-/Receiver-Build und TV-Browser-Sichtprüfung (540p, Driver/Sand Wedge/Chipper) ohne Shader-Fehler; physische TV-Abnahme offen.
+
 ## 2026-12-19 — [Weiße Fluglinie und blauer Landekreis](plans/review/2026-12-19-shot-line-style.md)
 
 - `[web]` Zielbahn weiß, 2,6 px Bildschirmbreite und 65 % Deckkraft; Flugtrail weiß halbtransparent. Blauer, etwas größerer Landering ohne zusätzliche Glow-Geometrie. Fester wiederverwendeter Segmentpuffer, kursunabhängige Farben.

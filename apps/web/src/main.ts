@@ -339,14 +339,20 @@ class GolfGameApp {
     aimGeometry.setPositions(new Float32Array(256 * 6));
     (aimGeometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
     aimGeometry.instanceCount = 0;
-    this.aimLine = new LineSegments2(aimGeometry, new LineMaterial({
+    const aimMaterial = new LineMaterial({
       color: this.activeTheme.shotArc.color,
-      linewidth: 2.6,
+      linewidth: 4.2,
       transparent: true,
       opacity: 0.65,
       depthWrite: false,
       toneMapped: false
-    }));
+    });
+    // Feather the edges without MSAA; trim overlapping segment caps to avoid bright joints.
+    aimMaterial.fragmentShader = aimMaterial.fragmentShader.replace('float alpha = opacity;', `
+      if (abs(vUv.y) > 1.0) discard;
+      float alpha = opacity * (1.0 - smoothstep(0.58, 1.0, abs(vUv.x)));
+    `);
+    this.aimLine = new LineSegments2(aimGeometry, aimMaterial);
     this.aimLine.frustumCulled = false;
     this.scene.add(this.aimLine);
 
