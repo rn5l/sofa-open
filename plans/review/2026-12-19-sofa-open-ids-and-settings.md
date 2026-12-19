@@ -10,7 +10,7 @@ depends_on: []
 # Sofa Open Paketnamen, Cast-App-ID-Auswahl & Dual-Namespace
 
 ## Ziel & Motivation
-Alle technischen App-Bezeichner auf **Sofa Open** (`us.ludewig.sofaopen`, `sofa_open`, `urn:x-cast:us.ludewig.sofaopen.game`) umstellen, die Live-Cast-App-ID `235C7E4E` (`SofaOpen`) als Standard setzen und in den App-Einstellungen zwischen `235C7E4E`, `8BF2C0C8` und `FE776A46` (plus eigener ID) wechseln können. Der TV-Receiver unterstützt dabei rückwärtskompatibel beide Cast-Namespaces.
+Alle technischen App-Bezeichner auf **Sofa Open** (`us.ludewig.sofaopen`, `sofa_open`, `urn:x-cast:us.ludewig.sofaopen.game`) umstellen und in den App-Einstellungen zwischen `8BF2C0C8` (vorübergehender Standard), `235C7E4E` (`SofaOpen`) und `FE776A46` (`SwingClubParents`, plus eigener ID) wechseln können. Der TV-Receiver unterstützt dabei rückwärtskompatibel beide Cast-Namespaces.
 
 ## Scope / Nicht-Scope
 - **Im Scope:** Dual-Namespace im Web-Receiver + Protokolldoku, Paket-/Bundle-/Dart-Umbenennung, Cast-App-ID-Auswahl in der Lobby (`Einstellungen`), CI-/Tool-/Doku-Abgleich, lokale Verifikation.
@@ -19,7 +19,7 @@ Alle technischen App-Bezeichner auf **Sofa Open** (`us.ludewig.sofaopen`, `sofa_
 ## Schnittstellen & Protokoll
 - Primärer Namespace neu: `urn:x-cast:us.ludewig.sofaopen.game`
 - Legacy-Namespace weiterhin vom Receiver bedient: `urn:x-cast:com.swingclub.game`
-- Standard-Cast-App-ID neu: `235C7E4E` (`SofaOpen`); lokale Dev-Presets: `8BF2C0C8` (`SwingClub`), `FE776A46` (`SwingClubParents`).
+- Standard-Cast-App-ID aktuell: `8BF2C0C8` (`SwingClub`); weitere Presets: `235C7E4E` (`SofaOpen`), `FE776A46` (`SwingClubParents`).
 
 ## Arbeitsschritte
 - [x] Web-Receiver Dual-Namespace (`receiver.js`, `golf-cast.js`, `index.html`) + Cast-Tests + Protokoll-Doku

@@ -63,12 +63,12 @@ Der Test prüft u. a.:
 
 ## 2. Cast-Pilot im zweiten Haushalt
 
-1. In der Google Cast Developer Console für App-ID `235C7E4E` (`SofaOpen`) `https://sofaopen.ludewig.us/index.html` als Receiver-URL eintragen (lokale Test-IDs: `8BF2C0C8` für Zuhause, `FE776A46` bei den Eltern — in der App direkt unter **Einstellungen** umschaltbar).
+1. In der Google Cast Developer Console für App-ID `235C7E4E` (`SofaOpen`) `https://sofaopen.ludewig.us/index.html` als Receiver-URL eintragen (aktueller App-Standard bleibt vorübergehend `8BF2C0C8` `SwingClub`; `235C7E4E` und `FE776A46` bei den Eltern sind in der App direkt unter **Einstellungen** umschaltbar).
 2. Bei unveröffentlichtem Receiver die Cast-Seriennummer des Zielgeräts privat registrieren (bei Android TV die *Cast-Software-Seriennummer* in den Systeminformationen). Gerät danach neu starten.
 3. Smartphone und TV ins gleiche WLAN ohne Client-Isolation bringen; auf iOS die lokale Netzwerkberechtigung erlauben.
 4. **Cast-App-ID & Namespace:**
    - Primärer Namespace ist `urn:x-cast:us.ludewig.sofaopen.game`; der Web-Receiver lauscht rückwärtskompatibel zusätzlich auf `urn:x-cast:com.swingclub.game`.
-   - Mobile Builds starten standardmäßig mit `--dart-define=CAST_APP_ID=235C7E4E` (bzw. gespeicherter Auswahl aus **Einstellungen**). Alle drei IDs (`235C7E4E`, `8BF2C0C8`, `FE776A46`) sind in `apps/mobile/ios/Runner/Info.plist` unter `NSBonjourServices` eingetragen.
+   - Mobile Builds starten standardmäßig mit `--dart-define=CAST_APP_ID=8BF2C0C8` (bzw. gespeicherter Auswahl aus **Einstellungen**). Alle drei IDs (`235C7E4E`, `8BF2C0C8`, `FE776A46`) sind in `apps/mobile/ios/Runner/Info.plist` unter `NSBonjourServices` eingetragen.
    - Vorschau-Tool entsprechend starten: `python3 tools/cast_golf_preview.py <TV_NAME> --app-id <TEST_ID>` (oder `CAST_APP_ID=<TEST_ID>`, optional `--namespace urn:x-cast:com.swingclub.game`).
 
 ---

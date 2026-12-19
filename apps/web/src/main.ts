@@ -117,6 +117,9 @@ class GolfGameApp {
   private readonly benchMode: boolean;
   private readonly tvFpsCap: number;
   private readonly tvMaxHeight: number;
+  private readonly tvResExplicit: boolean;
+  private readonly antialiasEnabled: boolean;
+  private readonly shadowRes: number;
   private readonly tvShadowMode: 'off' | 'basic' | 'soft';
   private activeTheme: ThemeDefinition;
   private hudOverride: HudThemeId | 'auto' = 'auto';
@@ -199,33 +202,56 @@ class GolfGameApp {
     this.tvMode = params.get('tv') === '1';
     this.benchMode = params.get('bench') === '1';
     this.tvFpsCap = this.tvMode && params.get('fps') !== '60' ? 30 : 60;
-    const resParam = Number(params.get('res'));
-    this.tvMaxHeight = Number.isFinite(resParam) && resParam >= 360 ? Math.min(1080, Math.round(resParam)) : 540;
-    const shadowsParam = params.get('shadows');
-    if (!this.tvMode) {
-      this.tvShadowMode = 'soft';
-    } else if (shadowsParam === '0' || shadowsParam === 'off') {
-      this.tvShadowMode = 'off';
-    } else if (shadowsParam !== 'soft') {
-      this.tvShadowMode = 'basic';
+    const qualityParam = params.get('quality');
+    if (this.tvMode) {
+      this.quality = qualityParam === 'high' ? 'high' : 'tv';
+      document.documentElement.classList.add('is-tv-mode');
+      document.body.classList.add('tv-mode');
     } else {
-      this.tvShadowMode = 'soft';
+      this.quality = qualityParam === 'tv' ? 'tv' : 'high';
     }
+    const useHighGraphics = this.quality === 'high';
+
+    const rawRes = params.get('res');
+    const resParam = rawRes !== null && rawRes !== '' ? Number(rawRes) : NaN;
+    this.tvResExplicit = Number.isFinite(resParam) && resParam >= 360;
+    this.tvMaxHeight = this.tvResExplicit
+      ? Math.min(1080, Math.round(resParam))
+      : useHighGraphics
+        ? 1080
+        : 540;
+
+    const shadowsParam = params.get('shadows');
+    if (shadowsParam === '0' || shadowsParam === 'off') {
+      this.tvShadowMode = 'off';
+    } else if (shadowsParam === 'basic') {
+      this.tvShadowMode = 'basic';
+    } else if (shadowsParam === 'soft' || shadowsParam === '1') {
+      this.tvShadowMode = 'soft';
+    } else {
+      this.tvShadowMode = useHighGraphics ? 'soft' : 'basic';
+    }
+
+    const aaParam = params.get('aa');
+    if (aaParam === '1' || aaParam === 'true') {
+      this.antialiasEnabled = true;
+    } else if (aaParam === '0' || aaParam === 'false') {
+      this.antialiasEnabled = false;
+    } else {
+      this.antialiasEnabled = useHighGraphics;
+    }
+    this.shadowRes = useHighGraphics ? 2048 : 1024;
+
     this.activeTheme = resolveCourseTheme(params.get('theme') ?? 'sunlit');
     const hudParam = params.get('hud');
     if (hudParam === 'clubhouse' || hudParam === 'sunlit' || hudParam === 'nordic') {
       this.hudOverride = hudParam;
     }
-    if (this.tvMode) {
-      this.quality = 'tv';
-      document.documentElement.classList.add('is-tv-mode');
-      document.body.classList.add('tv-mode');
-    }
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: !this.tvMode,
-      powerPreference: this.tvMode ? 'default' : 'high-performance'
+      antialias: this.antialiasEnabled,
+      powerPreference: useHighGraphics ? 'high-performance' : 'default'
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -233,7 +259,7 @@ class GolfGameApp {
     this.renderer.shadowMap.enabled = this.tvShadowMode !== 'off';
     this.renderer.shadowMap.type =
       this.tvShadowMode === 'basic' ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
-    if (this.tvMode) {
+    if (!useHighGraphics) {
       this.renderer.shadowMap.autoUpdate = false;
     } else {
       this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -259,14 +285,14 @@ class GolfGameApp {
         metalness: 0.0
       })
     );
-    this.ballMesh.castShadow = !this.tvMode;
+    this.ballMesh.castShadow = useHighGraphics;
     this.scene.add(this.ballMesh);
 
     this.teePegMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.006, 0.048, 8),
       new THREE.MeshStandardMaterial({ color: '#eadcb4', roughness: 0.65 })
     );
-    this.teePegMesh.castShadow = !this.tvMode;
+    this.teePegMesh.castShadow = useHighGraphics;
     this.scene.add(this.teePegMesh);
 
     this.ballShadow = new THREE.Mesh(
@@ -436,11 +462,11 @@ void main() {
     this.scene.add(this.hemiLight);
 
     this.sunLight.castShadow = this.tvShadowMode !== 'off';
-    const shadowRes = this.tvMode ? 1024 : 2048;
-    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    const useHighGraphics = this.quality === 'high';
+    this.sunLight.shadow.mapSize.set(this.shadowRes, this.shadowRes);
     this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = this.tvMode ? 0.05 : 0.04;
-    const halfSpan = this.tvMode ? 110 : 125;
+    this.sunLight.shadow.normalBias = useHighGraphics ? 0.04 : 0.05;
+    const halfSpan = useHighGraphics ? 125 : 110;
     this.sunLight.shadow.camera.left = -halfSpan;
     this.sunLight.shadow.camera.right = halfSpan;
     this.sunLight.shadow.camera.top = halfSpan;
@@ -454,13 +480,13 @@ void main() {
   }
 
   private requestShadowMapUpdate(): void {
-    if (this.tvMode && this.renderer.shadowMap.enabled) {
+    if (!this.renderer.shadowMap.autoUpdate && this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.needsUpdate = true;
     }
   }
 
   private updateEnvironmentIBL(): void {
-    if (this.tvMode || !this.pmremGenerator) {
+    if (!this.pmremGenerator) {
       this.scene.environment = null;
       return;
     }
@@ -555,7 +581,7 @@ void main() {
 
     this.hemiLight.color.set(theme.lighting.hemiSky);
     this.hemiLight.groundColor.set(theme.lighting.hemiGround);
-    this.hemiLight.intensity = theme.lighting.hemiIntensity * (this.tvMode ? 1.22 : 1.0);
+    this.hemiLight.intensity = theme.lighting.hemiIntensity * (this.pmremGenerator ? 1.0 : 1.22);
 
     this.sunLight.color.set(theme.lighting.sunColor);
     this.sunLight.intensity = theme.lighting.sunIntensity;
@@ -738,7 +764,7 @@ void main() {
 
       this.playerCount = Number(playersSel.value);
       this.teeCategory = teeSel.value as TeeBoxCategory;
-      this.quality = this.tvMode ? 'tv' : qualitySel.value as GameQuality;
+      this.quality = this.tvMode ? this.quality : qualitySel.value as GameQuality;
       this.sound.enabled = soundChk.checked;
 
       const packAvatar = AVATAR_PRESETS[nextTheme.defaultAvatarPreset];
@@ -1891,10 +1917,13 @@ void main() {
     this.camera.aspect = cssW / cssH;
     this.camera.updateProjectionMatrix();
     if (this.tvMode) {
-      // Strictly cap internal WebGL buffer (default 960x540, override via ?res=480) for Cast TV GPUs
       const maxH = this.tvMaxHeight;
       const maxW = Math.round((maxH * 16) / 9);
-      const scale = Math.min(1, maxW / cssW, maxH / cssH);
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const scale =
+        this.tvResExplicit || this.quality === 'high'
+          ? Math.min(maxW / cssW, maxH / cssH)
+          : Math.min(dpr, maxW / cssW, maxH / cssH);
       const bufW = Math.max(320, Math.round(cssW * scale));
       const bufH = Math.max(180, Math.round(cssH * scale));
       this.renderer.setPixelRatio(1);
@@ -2019,9 +2048,14 @@ void main() {
       tee: this.teeCategory,
       bufW: bufSize.x,
       bufH: bufSize.y,
+      cssW: this.canvas.clientWidth || window.innerWidth,
+      cssH: this.canvas.clientHeight || window.innerHeight,
+      dpr: Number((window.devicePixelRatio || 1).toFixed(2)),
+      quality: this.quality,
+      antialias: this.antialiasEnabled,
       shadows: this.renderer.shadowMap.enabled,
       shadowMode: this.tvShadowMode,
-      shadowRes: this.tvMode ? 1024 : 2048,
+      shadowRes: this.shadowRes,
       fpsCap: this.tvFpsCap,
       windSpeed: Number(this.windSpeed.toFixed(1)),
       windDeg: Math.round(((this.windAngleRad * 180) / Math.PI + 360) % 360)
@@ -2388,7 +2422,7 @@ void main() {
       const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
       const stats = this.renderer.info.render;
       this.benchEl.textContent =
-        `${this.benchFpsSmooth.toFixed(1)} fps · ${renderMs.toFixed(1)} ms · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? 'TV' : this.quality.toUpperCase()}`;
+        `${this.benchFpsSmooth.toFixed(1)} fps · ${renderMs.toFixed(1)} ms · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? `TV/${this.quality.toUpperCase()}` : this.quality.toUpperCase()}`;
     }
   };
 }

@@ -73,7 +73,7 @@ on:
         description: "Google Cast App ID compiled into the app"
         type: string
         required: true
-        default: "235C7E4E"
+        default: "8BF2C0C8"
 
 permissions: {}
 
@@ -181,7 +181,7 @@ jobs:
           fi
 
           android_format="${INPUT_FORMAT:-aab}"
-          cast_app_id="${INPUT_CAST_APP_ID:-235C7E4E}"
+          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
           if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
             echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
             exit 1
@@ -376,7 +376,7 @@ jobs:
             ios_mode="ipa"
           fi
 
-          cast_app_id="${INPUT_CAST_APP_ID:-235C7E4E}"
+          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
           if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
             echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
             exit 1

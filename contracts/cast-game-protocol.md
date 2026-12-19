@@ -6,7 +6,7 @@ Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/
 
 ## 1. Transport & Architektur
 
-- **Cast App ID:** `235C7E4E` (`SofaOpen`, Live / Produktion auf `https://sofaopen.ludewig.us/index.html`). Lokale Entwicklungs-IDs in den App-Einstellungen wählbar: `8BF2C0C8` (`SwingClub`) und `FE776A46` (`SwingClubParents`).
+- **Cast App ID:** Standard aktuell `8BF2C0C8` (`SwingClub`). Weitere IDs in den App-Einstellungen wählbar: `235C7E4E` (`SofaOpen`, Live auf `https://sofaopen.ludewig.us/index.html`) und `FE776A46` (`SwingClubParents`).
 - **Custom Namespace:** `urn:x-cast:us.ludewig.sofaopen.game` (der Receiver lauscht rückwärtskompatibel zusätzlich auf `urn:x-cast:com.swingclub.game` und antwortet jeweils auf dem empfangenen Namespace).
 - **Nachrichtenfluss:**
   1. **Sender ↔ Receiver Host:** JSON-Payloads über den Google-Cast-Message-Channel.

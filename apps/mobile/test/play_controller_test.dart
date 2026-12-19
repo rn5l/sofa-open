@@ -777,7 +777,7 @@ void main() {
       final cast = _MockCastBridge();
       addTearDown(cast.dispose);
 
-      expect(cast.appId, '235C7E4E');
+      expect(cast.appId, '8BF2C0C8');
 
       await tester.pumpWidget(
         MaterialApp(

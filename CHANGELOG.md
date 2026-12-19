@@ -12,6 +12,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 - `[web]` `[mobile]` Couch verkleinert, Eisen ohne Griffe mit abgerundeten Köpfen innerhalb des Doppelrings. PNGs neu exportiert. Beide Web-Builds, Exportmaße und 48-px-Vorschau geprüft. Flutter-Wiederholung wegen Telemetrie blockiert.
 
+## 2026-12-19 — TV-Qualitäts-Overrides, Default-Cast-ID `8BF2C0C8` & Push-Übergabe abgeschlossen ([2026-12-19-push-uebergabe](plans/done/2026-12-19-push-uebergabe.md))
+
+- `[web]` `apps/web/src/main.ts` unterstützt nun optionale TV-Parameter (`?quality=high|tv`, `?aa=0|1`, explizites `?res=`), behält im Standard (`?tv=1` ohne Overrides) aber weiterhin `540p`/`30 fps`/`basic`-Schatten bei; ergänzt die Render-Diagnosewerte in `snapshot`/`bench`.
+- `[mobile]` `[tools]` `[protocol]` Standard-Cast-App-ID vorübergehend zurück auf `8BF2C0C8` (`SwingClub`) gesetzt; `235C7E4E` (`SofaOpen`) und `FE776A46` (`SwingClubParents`) bleiben in den App-Einstellungen wählbar (`cast_game_bridge.dart`, `mobile.yml`, `cast_golf_preview.py`, Doku/Tests).
+- `[meta]` Abgeschlossenen Plan `2026-12-19-push-uebergabe` nach `plans/done/` verschoben (unveröffentlichte Entwurfsblätter in `generated_images/` bleiben lokal).
+
 ## 2026-12-19 — Sofa Open Paketnamen, Cast-App-ID-Auswahl & Dual-Namespace ([2026-12-19-sofa-open-ids-and-settings](plans/review/2026-12-19-sofa-open-ids-and-settings.md))
 
 - `[mobile]` Paket-/Bundle-/Dart-IDs auf `us.ludewig.sofaopen` / `sofa_open` umgestellt (`build.gradle.kts`, `MainActivity.kt`, `project.pbxproj`, `Info.plist`, `pubspec.yaml`, Test-Imports). `NSBonjourServices` enthält nun alle drei Cast-App-IDs (`235C7E4E`, `8BF2C0C8`, `FE776A46`).
