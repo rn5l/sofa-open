@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Deployment für den Familienbetrieb](plans/backlog/2026-12-19-deployment.md)
+
+- `[meta]` Receiver via GHCR und Portainer, Cast-Pilot im zweiten WLAN, mobile Betas und vier Markenideen geplant.
+- **Prüfung** love-daily-Workflow mit Vite-Einstieg, Cast-ID und Signierung abgeglichen. Vorlage und lokale Links geprüft. Umsetzung und Geräteabnahme offen.
+
 ## 2026-12-18 — P1 Controller-Anzeige, Zielmarken & Swipe-Ergonomie ([2026-12-18-controller](plans/review/2026-12-18-controller.md))
 
 - `[mobile]` Nachlaufende Zielskala (`_AimRulerPainter`) über den vollen Bereich `±60°` eingebaut (feine `0,5°`/`2°`-Teilung beim Putter, klare Ablesbarkeit bei `+8°`, `+12°` und `35°`).
