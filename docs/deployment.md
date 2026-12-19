@@ -40,7 +40,7 @@ Der Test prüft u. a.:
 ### Portainer & Reverse Proxy einrichten
 1. **GHCR-Lesezugriff in Portainer:** Bei privatem Repository ein separates GitHub-PAT mit ausschließlich `read:packages` in Portainer als Registry hinterlegen.
 2. **Portainer-Stack anlegen:** Inhalt von [`deploy/compose.yml`](../deploy/compose.yml) als eigenen Stack verwenden (nicht mit `love-daily` mischen). Optionale Umgebungsvariablen:
-   - `SWINGCLUB_RECEIVER_IMAGE` (Standard: `ghcr.io/rn5l/golf2:latest`)
+   - `SWINGCLUB_RECEIVER_IMAGE` (Standard: `ghcr.io/rn5l/sofa-open:latest`)
    - `SWINGCLUB_RECEIVER_PORT` (Standard: `3200`)
 3. **Webhook aktivieren:** In Portainer einen eigenen Webhook für diesen Stack erzeugen.
 4. **Reverse Proxy (HTTPS):** Eigene Subdomain ohne Login auf `http://127.0.0.1:3200` weiterleiten. Sicherstellen, dass der Proxy `X-Frame-Options` nicht auf `DENY` überschreibt und `/index.html`, `/play.html`, `/receiver.js`, `/golf-cast.js` sowie `/version.json` nicht aggressiv cached.
