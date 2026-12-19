@@ -1,0 +1,579 @@
+name: Mobile CI and Beta Builds
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "apps/mobile/**"
+      - "packages/swing/**"
+      - "contracts/**"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/mobile/**"
+      - "packages/swing/**"
+      - "contracts/**"
+      - ".github/workflows/mobile.yml"
+    tags:
+      - "mobile-v*"
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Target platforms to build"
+        type: choice
+        required: true
+        default: both
+        options:
+          - android
+          - ios
+          - both
+      android_format:
+        description: "Android artifact format"
+        type: choice
+        required: true
+        default: aab
+        options:
+          - aab
+          - apk
+          - both
+      upload_android_internal:
+        description: "Upload AAB to Google Play internal testing track"
+        type: boolean
+        required: false
+        default: false
+      play_release_status:
+        description: "Google Play release status when uploading"
+        type: choice
+        required: true
+        default: draft
+        options:
+          - draft
+          - completed
+      ios_mode:
+        description: "iOS build mode"
+        type: choice
+        required: true
+        default: no-codesign
+        options:
+          - no-codesign
+          - ipa
+          - testflight
+      build_name:
+        description: "Optional version name (defaults to pubspec.yaml)"
+        type: string
+        required: false
+        default: ""
+      build_number:
+        description: "Optional monotonic build number (defaults to run_number + MOBILE_BUILD_NUMBER_OFFSET)"
+        type: string
+        required: false
+        default: ""
+      cast_app_id:
+        description: "Google Cast App ID compiled into the app"
+        type: string
+        required: true
+        default: "8BF2C0C8"
+
+permissions: {}
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+
+jobs:
+  check:
+    name: Analyze & Test (Dart/Flutter)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Analyze packages/swing
+        working-directory: packages/swing
+        run: |
+          dart pub get
+          dart analyze
+
+      - name: Analyze and test apps/mobile
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  build-android:
+    name: Build Android Release
+    needs: check
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'both' || inputs.platforms == 'android')) ||
+      startsWith(github.ref, 'refs/tags/mobile-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          if [[ -n "${ANDROID_HOME:-}" && -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          fi
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version and monotonic build number
+        id: version
+        env:
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NUMBER_OFFSET: ${{ vars.MOBILE_BUILD_NUMBER_OFFSET }}
+          INPUT_FORMAT: ${{ inputs.android_format }}
+          INPUT_CAST_APP_ID: ${{ inputs.cast_app_id }}
+        shell: bash
+        run: |
+          pubspec_version=$(awk '/^version:/{print $2; exit}' apps/mobile/pubspec.yaml)
+          default_name="${pubspec_version%%+*}"
+          build_name="${INPUT_BUILD_NAME:-$default_name}"
+
+          offset="${BUILD_NUMBER_OFFSET:-0}"
+          if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
+            echo "::error::MOBILE_BUILD_NUMBER_OFFSET must be a non-negative integer."
+            exit 1
+          fi
+          if [[ -n "$INPUT_BUILD_NUMBER" ]]; then
+            build_number="$INPUT_BUILD_NUMBER"
+          else
+            build_number=$(( GITHUB_RUN_NUMBER + offset ))
+          fi
+          if ! [[ "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::build_number must be a positive integer (got '${build_number}')."
+            exit 1
+          fi
+
+          android_format="${INPUT_FORMAT:-aab}"
+          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
+          if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
+            exit 1
+          fi
+
+          echo "build_name=${build_name}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "android_format=${android_format}" >> "$GITHUB_OUTPUT"
+          echo "cast_app_id=${cast_app_id}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Android build: ${build_name}+${build_number} (format=${android_format}, castAppId=${cast_app_id})"
+
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          missing=()
+          [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -z "$ANDROID_KEY_ALIAS" ]] && missing+=("ANDROID_KEY_ALIAS")
+          [[ -z "$ANDROID_KEY_PASSWORD" ]] && missing+=("ANDROID_KEY_PASSWORD")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing required Android signing secret(s): ${missing[*]}"
+            exit 1
+          fi
+
+          keystore_path="${RUNNER_TEMP}/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+
+          cat > apps/mobile/android/key.properties <<EOF
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${keystore_path}
+          EOF
+          chmod 600 apps/mobile/android/key.properties
+
+      - name: Build Android release artifact(s)
+        working-directory: apps/mobile
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          ANDROID_FORMAT: ${{ steps.version.outputs.android_format }}
+          CAST_APP_ID: ${{ steps.version.outputs.cast_app_id }}
+        shell: bash
+        run: |
+          flutter pub get
+          out_dir="${RUNNER_TEMP}/android-artifacts"
+          mkdir -p "$out_dir"
+
+          if [[ "$ANDROID_FORMAT" == "aab" || "$ANDROID_FORMAT" == "both" ]]; then
+            flutter build appbundle --release \
+              --build-name="$BUILD_NAME" \
+              --build-number="$BUILD_NUMBER" \
+              --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+            cp build/app/outputs/bundle/release/app-release.aab "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.aab"
+          fi
+
+          if [[ "$ANDROID_FORMAT" == "apk" || "$ANDROID_FORMAT" == "both" ]]; then
+            flutter build apk --release \
+              --build-name="$BUILD_NAME" \
+              --build-number="$BUILD_NUMBER" \
+              --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+            cp build/app/outputs/flutter-apk/app-release.apk "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.apk"
+          fi
+
+          for artifact in "$out_dir"/*.aab "$out_dir"/*.apk; do
+            [[ -f "$artifact" ]] || continue
+            cert_info=$(keytool -printcert -jarfile "$artifact")
+            if printf '%s' "$cert_info" | grep -q "CN=Android Debug"; then
+              echo "::error::Artifact $(basename "$artifact") is signed with the debug keystore!"
+              exit 1
+            fi
+            echo "Verified release signature for $(basename "$artifact")."
+          done
+
+          OUT_DIR="$out_dir" python3 -c '
+          import datetime, json, os
+          meta = {
+              "platform": "android",
+              "commit": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+              "buildName": os.environ["BUILD_NAME"],
+              "buildNumber": int(os.environ["BUILD_NUMBER"]),
+              "castAppId": os.environ["CAST_APP_ID"],
+              "format": os.environ["ANDROID_FORMAT"],
+              "builtAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          with open(os.path.join(os.environ["OUT_DIR"], "build-metadata.json"), "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+              f.write("\n")
+          '
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: swingclub-android-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+          path: ${{ runner.temp }}/android-artifacts/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Validate Google Play upload prerequisites
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_android_internal == true
+        env:
+          ANDROID_FORMAT: ${{ steps.version.outputs.android_format }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          if [[ "$ANDROID_FORMAT" == "apk" ]]; then
+            echo "::error::Google Play internal testing requires an AAB (android_format: aab or both)."
+            exit 1
+          fi
+          if [[ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "::error::Missing required secret GOOGLE_PLAY_SERVICE_ACCOUNT_JSON."
+            exit 1
+          fi
+
+      - name: Upload AAB to Google Play internal track
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_android_internal == true
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: de.swingclub.swingclub
+          releaseFiles: ${{ runner.temp }}/android-artifacts/*.aab
+          track: internal
+          status: ${{ inputs.play_release_status }}
+
+      - name: Clean up Android signing material
+        if: always()
+        shell: bash
+        run: rm -f apps/mobile/android/key.properties "${RUNNER_TEMP}/upload-keystore.jks"
+
+  build-ios:
+    name: Build iOS Release
+    needs: check
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'both' || inputs.platforms == 'ios')) ||
+      startsWith(github.ref, 'refs/tags/mobile-v')
+    runs-on: macos-15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version, mode and verify Info.plist permissions
+        id: version
+        env:
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NUMBER_OFFSET: ${{ vars.MOBILE_BUILD_NUMBER_OFFSET }}
+          INPUT_IOS_MODE: ${{ inputs.ios_mode }}
+          INPUT_CAST_APP_ID: ${{ inputs.cast_app_id }}
+        shell: bash
+        run: |
+          pubspec_version=$(awk '/^version:/{print $2; exit}' apps/mobile/pubspec.yaml)
+          default_name="${pubspec_version%%+*}"
+          build_name="${INPUT_BUILD_NAME:-$default_name}"
+
+          offset="${BUILD_NUMBER_OFFSET:-0}"
+          if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
+            echo "::error::MOBILE_BUILD_NUMBER_OFFSET must be a non-negative integer."
+            exit 1
+          fi
+          if [[ -n "$INPUT_BUILD_NUMBER" ]]; then
+            build_number="$INPUT_BUILD_NUMBER"
+          else
+            build_number=$(( GITHUB_RUN_NUMBER + offset ))
+          fi
+          if ! [[ "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::build_number must be a positive integer (got '${build_number}')."
+            exit 1
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            ios_mode="${INPUT_IOS_MODE:-no-codesign}"
+          else
+            ios_mode="ipa"
+          fi
+
+          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
+          if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
+            exit 1
+          fi
+
+          plist="apps/mobile/ios/Runner/Info.plist"
+          for key in NSLocalNetworkUsageDescription NSBonjourServices NSMotionUsageDescription; do
+            if ! /usr/libexec/PlistBuddy -c "Print :${key}" "$plist" >/dev/null 2>&1; then
+              echo "::error::Missing required Info.plist key: ${key}"
+              exit 1
+            fi
+          done
+          if ! grep -q "_${cast_app_id}._googlecast._tcp" "$plist"; then
+            echo "::warning::Info.plist NSBonjourServices does not list _${cast_app_id}._googlecast._tcp."
+          fi
+
+          echo "build_name=${build_name}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "ios_mode=${ios_mode}" >> "$GITHUB_OUTPUT"
+          echo "cast_app_id=${cast_app_id}" >> "$GITHUB_OUTPUT"
+          echo "Resolved iOS build: ${build_name}+${build_number} (mode=${ios_mode}, castAppId=${cast_app_id})"
+
+      - name: Build unsigned iOS release (integration check)
+        if: steps.version.outputs.ios_mode == 'no-codesign'
+        working-directory: apps/mobile
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          CAST_APP_ID: ${{ steps.version.outputs.cast_app_id }}
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+
+      - name: Configure iOS signing certificate and provisioning profile
+        if: steps.version.outputs.ios_mode == 'ipa' || steps.version.outputs.ios_mode == 'testflight'
+        id: ios_signing
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+        shell: bash
+        run: |
+          missing=()
+          [[ -z "$APPLE_TEAM_ID" ]] && missing+=("APPLE_TEAM_ID")
+          [[ -z "$IOS_DIST_CERT_BASE64" ]] && missing+=("IOS_DIST_CERT_BASE64")
+          [[ -z "$IOS_DIST_CERT_PASSWORD" ]] && missing+=("IOS_DIST_CERT_PASSWORD")
+          [[ -z "$IOS_PROVISIONING_PROFILE_BASE64" ]] && missing+=("IOS_PROVISIONING_PROFILE_BASE64")
+          [[ -z "$IOS_PROVISIONING_PROFILE_NAME" ]] && missing+=("IOS_PROVISIONING_PROFILE_NAME")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing required iOS signing secret(s): ${missing[*]}"
+            exit 1
+          fi
+
+          keychain_path="${RUNNER_TEMP}/build.keychain-db"
+          keychain_password="$(uuidgen)"
+          cert_path="${RUNNER_TEMP}/dist-cert.p12"
+          profile_tmp="${RUNNER_TEMP}/profile.mobileprovision"
+
+          printf '%s' "$IOS_DIST_CERT_BASE64" | base64 --decode > "$cert_path"
+          chmod 600 "$cert_path"
+
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security import "$cert_path" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain_path"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path" >/dev/null
+          security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
+
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile_tmp"
+          profile_uuid=$(security cms -D -i "$profile_tmp" | /usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin)
+          profiles_dir="${HOME}/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$profiles_dir"
+          cp "$profile_tmp" "${profiles_dir}/${profile_uuid}.mobileprovision"
+          echo "profile_uuid=${profile_uuid}" >> "$GITHUB_OUTPUT"
+
+          cat > "${RUNNER_TEMP}/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>de.swingclub.swingclub</key>
+              <string>${IOS_PROVISIONING_PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Build signed iOS IPA
+        if: steps.version.outputs.ios_mode == 'ipa' || steps.version.outputs.ios_mode == 'testflight'
+        working-directory: apps/mobile
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          CAST_APP_ID: ${{ steps.version.outputs.cast_app_id }}
+          IOS_MODE: ${{ steps.version.outputs.ios_mode }}
+        shell: bash
+        run: |
+          flutter pub get
+          flutter build ipa --release \
+            --export-options-plist="${RUNNER_TEMP}/ExportOptions.plist" \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+
+          out_dir="${RUNNER_TEMP}/ios-artifacts"
+          mkdir -p "$out_dir"
+          ipa_src="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' | head -n 1)"
+          if [[ -z "$ipa_src" ]]; then
+            echo "::error::No .ipa file generated in build/ios/ipa."
+            exit 1
+          fi
+          cp "$ipa_src" "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.ipa"
+
+          OUT_DIR="$out_dir" python3 -c '
+          import datetime, json, os
+          meta = {
+              "platform": "ios",
+              "commit": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+              "buildName": os.environ["BUILD_NAME"],
+              "buildNumber": int(os.environ["BUILD_NUMBER"]),
+              "castAppId": os.environ["CAST_APP_ID"],
+              "mode": os.environ["IOS_MODE"],
+              "builtAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          with open(os.path.join(os.environ["OUT_DIR"], "build-metadata.json"), "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+              f.write("\n")
+          '
+
+      - name: Upload iOS IPA artifact
+        if: steps.version.outputs.ios_mode == 'ipa' || steps.version.outputs.ios_mode == 'testflight'
+        uses: actions/upload-artifact@v4
+        with:
+          name: swingclub-ios-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+          path: ${{ runner.temp }}/ios-artifacts/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload IPA to TestFlight
+        if: steps.version.outputs.ios_mode == 'testflight'
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        shell: bash
+        run: |
+          missing=()
+          [[ -z "$APP_STORE_CONNECT_API_KEY_ID" ]] && missing+=("APP_STORE_CONNECT_API_KEY_ID")
+          [[ -z "$APP_STORE_CONNECT_ISSUER_ID" ]] && missing+=("APP_STORE_CONNECT_ISSUER_ID")
+          [[ -z "$APP_STORE_CONNECT_API_KEY_BASE64" ]] && missing+=("APP_STORE_CONNECT_API_KEY_BASE64")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing required App Store Connect secret(s): ${missing[*]}"
+            exit 1
+          fi
+
+          keys_dir="${RUNNER_TEMP}/private_keys"
+          mkdir -p "$keys_dir"
+          key_file="${keys_dir}/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 --decode > "$key_file"
+          chmod 600 "$key_file"
+
+          API_PRIVATE_KEYS_DIR="$keys_dir" xcrun altool --upload-app \
+            --type ios \
+            --file "${RUNNER_TEMP}/ios-artifacts/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.ipa" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+
+      - name: Clean up iOS signing material
+        if: always()
+        env:
+          PROFILE_UUID: ${{ steps.ios_signing.outputs.profile_uuid }}
+        shell: bash
+        run: |
+          if [[ -f "${RUNNER_TEMP}/build.keychain-db" ]]; then
+            security delete-keychain "${RUNNER_TEMP}/build.keychain-db" >/dev/null 2>&1 || true
+          fi
+          if [[ -n "${PROFILE_UUID:-}" ]]; then
+            rm -f "${HOME}/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -rf \
+            "${RUNNER_TEMP}/dist-cert.p12" \
+            "${RUNNER_TEMP}/profile.mobileprovision" \
+            "${RUNNER_TEMP}/ExportOptions.plist" \
+            "${RUNNER_TEMP}/private_keys"

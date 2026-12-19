@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseKeystore = keystorePropertiesFile.isFile
+if (hasReleaseKeystore) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+val allowUnsignedRelease = (findProperty("allowUnsignedRelease") as? String)?.toBoolean() == true
 
 android {
     namespace = "de.swingclub.swingclub"
@@ -15,7 +25,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "de.swingclub.swingclub"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +38,37 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                val storeFilePath = keystoreProperties.getProperty("storeFile")
+                    ?: throw GradleException("Missing 'storeFile' in apps/mobile/android/key.properties.")
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = keystoreProperties.getProperty("storePassword")
+                    ?: throw GradleException("Missing 'storePassword' in apps/mobile/android/key.properties.")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                    ?: throw GradleException("Missing 'keyAlias' in apps/mobile/android/key.properties.")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                    ?: throw GradleException("Missing 'keyPassword' in apps/mobile/android/key.properties.")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (!allowUnsignedRelease) {
+                val isReleaseTask = gradle.startParameter.taskNames.any {
+                    it.contains("Release", ignoreCase = true)
+                }
+                if (isReleaseTask) {
+                    throw GradleException(
+                        "Release signing is not configured. Provide apps/mobile/android/key.properties " +
+                            "(see docs/deployment.md) or pass -PallowUnsignedRelease=true for unsigned inspection.",
+                    )
+                }
+            }
         }
     }
 }

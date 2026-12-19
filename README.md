@@ -10,7 +10,7 @@ Unified golf motion-game project combining:
 golf2/
 ├── apps/
 │   ├── mobile/          # Flutter Android + iOS controller, Swing Lab, Cast sender
-│   └── web/             # Vite + Three.js 9-hole Dortmund game + Cast Receiver (public/cast/)
+│   └── web/             # Vite + Three.js 9-hole Dortmund game + Cast Receiver (/index.html, /play.html)
 ├── packages/
 │   ├── swing/           # Dart IMU swing detector & calibration
 │   └── golf-core/       # Shared TypeScript course, clubs, 3D physics & swing-v2 adapter
@@ -26,8 +26,9 @@ golf2/
 ```sh
 npm install
 npm run dev          # Full 9-hole GolfRange Dortmund 3D in browser
-npm run build        # Build apps/web/dist (includes dist/cast/ receiver)
-npm run serve:cast   # Serve Cast receiver for App ID 8BF2C0C8 on 192.168.3.50:8765
+npm run build        # Build apps/web/dist (all 4 HTML entries for local dev)
+RECEIVER_ONLY=1 npm run build  # Build receiver-only dist (index.html + play.html, no editors)
+npm run serve:cast   # Serve Cast receiver locally for App ID 8BF2C0C8 on 192.168.3.50:8765
 ```
 
 ### 2. Flutter Mobile Controller & Swing Lab (Android + iOS)
@@ -44,3 +45,9 @@ python3 tools/pull_swings.py                       # Pull labeled swings via ADB
 dart tools/replay_swing.dart captures/<file>.json  # Replay capture through packages/swing
 python3 tools/cast_golf_preview.py <TV_NAME>       # Smoke-test Cast receiver on TV
 ```
+
+## Deployment & CI/CD
+
+Automatisierte Receiver- und Mobile-Pipelines (GitHub Actions, Docker/Nginx/GHCR, Portainer, Android/iOS-Betas und Rollback) sind in [docs/deployment.md](docs/deployment.md) dokumentiert.
+- Der produktive Cast-Receiver-Einstieg ist `/index.html` (mit eingebettetem `/play.html` Same-Origin-Frame), **kein** `/cast/`-Verzeichnis.
+- Editoren (`course-editor.html`, `avatar-editor.html`) und `/__dev/*` werden im Receiver-Container nicht ausgeliefert.

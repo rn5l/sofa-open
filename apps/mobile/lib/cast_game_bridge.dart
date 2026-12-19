@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _castAppId = '8BF2C0C8';
+const castAppId = String.fromEnvironment(
+  'CAST_APP_ID',
+  defaultValue: '8BF2C0C8',
+);
 const _castChannel = 'urn:x-cast:com.swingclub.game';
 
 class PlayerScoreSummary {
@@ -170,10 +173,10 @@ class CastGameBridge extends ChangeNotifier {
         Platform.isIOS
             ? IOSGoogleCastOptions(
                 GoogleCastDiscoveryCriteriaInitialize.initWithApplicationID(
-                  _castAppId,
+                  castAppId,
                 ),
               )
-            : GoogleCastOptionsAndroid(appId: _castAppId),
+            : GoogleCastOptionsAndroid(appId: castAppId),
       );
       await _sessions.addMessageChannel(_castChannel);
       _sdkConfigured = true;

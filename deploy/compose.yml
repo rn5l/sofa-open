@@ -1,0 +1,12 @@
+services:
+  swingclub-receiver:
+    image: ${SWINGCLUB_RECEIVER_IMAGE:-ghcr.io/rn5l/golf2:latest}
+    pull_policy: always
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${SWINGCLUB_RECEIVER_PORT:-3200}:8080"

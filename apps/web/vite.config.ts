@@ -84,6 +84,8 @@ function devSavePlugin(): Plugin {
   };
 }
 
+const receiverOnly = process.env.RECEIVER_ONLY === '1';
+
 export default defineConfig({
   base: './',
   plugins: [devSavePlugin()],
@@ -95,12 +97,17 @@ export default defineConfig({
   build: {
     target: 'es2020',
     rollupOptions: {
-      input: {
-        receiver: resolve(__dirname, 'index.html'),
-        play: resolve(__dirname, 'play.html'),
-        courseEditor: resolve(__dirname, 'course-editor.html'),
-        avatarEditor: resolve(__dirname, 'avatar-editor.html')
-      }
+      input: receiverOnly
+        ? {
+            receiver: resolve(__dirname, 'index.html'),
+            play: resolve(__dirname, 'play.html')
+          }
+        : {
+            receiver: resolve(__dirname, 'index.html'),
+            play: resolve(__dirname, 'play.html'),
+            courseEditor: resolve(__dirname, 'course-editor.html'),
+            avatarEditor: resolve(__dirname, 'avatar-editor.html')
+          }
     }
   }
 });

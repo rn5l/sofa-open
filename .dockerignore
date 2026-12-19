@@ -1,0 +1,20 @@
+# Ignore everything except what the receiver image build requires
+.git
+.github
+node_modules
+**/node_modules
+dist
+apps/web/dist
+apps/mobile
+packages/swing
+captures
+design_goal
+docs
+plans
+tools
+contracts
+.env*
+.DS_Store
+*.log
+__pycache__
+*.pyc

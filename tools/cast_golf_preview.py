@@ -1,19 +1,20 @@
 """Run a GolfRange Dortmund hole preview (holes 1-9) on a registered Cast device."""
 import argparse
 import math
+import os
 import time
 from queue import Empty, Queue
 
 import pychromecast
 from pychromecast.controllers import BaseController
 
-APP_ID = "8BF2C0C8"
+APP_ID = os.environ.get("CAST_APP_ID", "8BF2C0C8")
 NAMESPACE = "urn:x-cast:com.swingclub.game"
 
 
 class Preview(BaseController):
-    def __init__(self):
-        super().__init__(NAMESPACE, APP_ID)
+    def __init__(self, app_id=APP_ID):
+        super().__init__(NAMESPACE, app_id)
         self.replies = Queue()
 
     def receive_message(self, message, data):
@@ -76,6 +77,11 @@ def main():
     parser.add_argument("--hole", type=int, default=8, help="Dortmund hole number (1-9, default 8)")
     parser.add_argument("--max-shots", type=int, default=6, help="Maximum shots to play (default 6)")
     parser.add_argument("--host", help="Direct Cast TV IP address fallback when mDNS discovery is unavailable")
+    parser.add_argument(
+        "--app-id",
+        default=APP_ID,
+        help="Google Cast receiver App ID (default: CAST_APP_ID env or 8BF2C0C8)",
+    )
     parser.add_argument("--bench", action="store_true", help="Show live FPS overlay on TV")
     parser.add_argument(
         "--res",
@@ -120,9 +126,9 @@ def main():
             raise SystemExit(f"Expected one Cast device named {args.device!r}, found {len(devices)}")
         tv = devices[0]
         tv.wait(10)
-        preview = Preview()
+        preview = Preview(args.app_id)
         tv.register_handler(preview)
-        tv.start_app(APP_ID, timeout=20)
+        tv.start_app(args.app_id, timeout=20)
         if args.close:
             preview.request("close")
             return

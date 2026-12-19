@@ -42,7 +42,7 @@ class _CastDisplayState extends State<CastDisplay> {
       pendingDevice = null;
       status = 'TV-Start fehlgeschlagen';
     });
-    debugPrint('SwingClub Cast: Keine Sitzung mit $name (8BF2C0C8).');
+    debugPrint('SwingClub Cast: Keine Sitzung mit $name ($castAppId).');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('$name hat den Start von SwingClub nicht bestätigt.'),
@@ -134,7 +134,7 @@ class _CastDisplayState extends State<CastDisplay> {
   }
 
   Future<void> configure() async {
-    const id = '8BF2C0C8';
+    const id = castAppId;
     await GoogleCastContext.instance.setSharedInstanceWithOptions(
       Platform.isIOS
           ? IOSGoogleCastOptions(
@@ -247,7 +247,7 @@ class _CastDisplayState extends State<CastDisplay> {
         });
         launchTimeout = Timer(const Duration(seconds: 15), launchFailed);
         debugPrint(
-          'SwingClub Cast: Start von 8BF2C0C8 auf ${device.friendlyName} angefragt.',
+          'SwingClub Cast: Start von $castAppId auf ${device.friendlyName} angefragt.',
         );
         if (!await sessions.startSessionWithDevice(device)) launchFailed();
       }
