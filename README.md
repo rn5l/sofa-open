@@ -28,7 +28,7 @@ npm install
 npm run dev          # Full 9-hole GolfRange Dortmund 3D in browser
 npm run build        # Build apps/web/dist (all 4 HTML entries for local dev)
 RECEIVER_ONLY=1 npm run build  # Build receiver-only dist (index.html + play.html, no editors)
-npm run serve:cast   # Serve Cast receiver locally for App ID 8BF2C0C8 on 192.168.3.50:8765
+npm run serve:cast   # Serve Cast receiver locally for App ID 8BF2C0C8 on 0.0.0.0:8765
 ```
 
 ### 2. Flutter Mobile Controller & Swing Lab (Android + iOS)

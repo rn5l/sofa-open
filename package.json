@@ -11,6 +11,6 @@
     "dev": "npm run dev --workspace=@golf2/web",
     "build": "npm run build --workspace=@golf2/web",
     "preview": "npm run preview --workspace=@golf2/web",
-    "serve:cast": "python3 -m http.server 8765 --bind 192.168.3.50 --directory apps/web/dist"
+    "serve:cast": "python3 -m http.server 8765 --bind 0.0.0.0 --directory apps/web/dist"
   }
 }
