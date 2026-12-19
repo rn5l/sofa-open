@@ -873,7 +873,7 @@ void main() {
 
   private syncCourseSelectorOptions(): void {
     const course = getActiveCourse();
-    document.title = `SwingClub · ${course.name}`;
+    document.title = `Sofa Open · ${course.name}`;
     const menuTitle = document.getElementById('menu-course-title');
     if (menuTitle) menuTitle.textContent = course.name;
     const scorecardTitle = document.getElementById('scorecard-title');

@@ -43,7 +43,7 @@ function createGolfPreview(castContext, namespace) {
       pendingResumes.clear();
     }
     frame = document.createElement('iframe');
-    frame.title = 'SwingClub · GolfRange Dortmund';
+    frame.title = 'Sofa Open · GolfRange Dortmund';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#103b30';
     frameConfigKey = queryStr;
     frame.src = `./play.html?${queryStr}&v=${Date.now()}`;

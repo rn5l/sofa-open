@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 424 424">
+  <title>Sofa Open</title>
+  <g stroke="#fff7e8" fill="#003b26" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="212" cy="212" r="206" stroke-width="8"/>
+    <circle cx="212" cy="212" r="190"/>
+    <path d="M212 149V51l49 22-49 22" fill="#fff7e8" stroke-width="4"/>
+    <!-- Crossed irons, constant shaft width through the hosel. -->
+    <path d="M106 89L302 319M318 89L122 319" stroke-width="11"/>
+    <g fill="#fff7e8" stroke="none">
+      <path d="M135 312Q125 306 113 299L92 285C80 277 72 282 68 294C64 306 70 312 80 317L105 329Q118 335 127 322Z"/>
+      <path d="M289 312Q299 306 311 299L332 285C344 277 352 282 356 294C360 306 354 312 344 317L319 329Q306 335 297 322Z"/>
+      <path d="M113 256v15q0 5 5 5h8q5 0 5-5v-15M293 256v15q0 5 5 5h8q5 0 5-5v-15"/>
+    </g>
+    <path stroke="#003b26" stroke-width="4" d="M85 292l31 18M81 301l30 17M340 292l-31 18M344 301l-30 17"/>
+    <g fill="#397f08">
+      <path d="M110 226V184C110 139 201 138 212 164C223 138 314 139 314 184V226Z"/>
+      <path d="M212 164V212M130 237V220C130 208 186 208 212 212C238 208 294 208 294 220V237Z"/>
+      <path d="M130 237V202C130 168 83 165 83 195Q83 213 102 216V243Q102 260 119 260H305Q322 260 322 243V216Q341 213 341 195C341 165 294 168 294 202V237Z"/>
+    </g>
+    <circle cx="212" cy="330" r="35" fill="#fff7e8" stroke="none"/>
+    <path fill="none" stroke="#71927b" stroke-width="2.5" d="M199 302q3 3 6 0M210 301q3 3 6 0M221 303q3 3 6 0
+      M192 310q3 4 6 0M203 309q3 4 6 0M214 309q3 4 6 0M225 310q3 4 6 0
+      M186 319q3 4 6 0M197 318q3 4 6 0M208 318q3 4 6 0M219 318q3 4 6 0M230 319q3 4 6 0
+      M182 328q3 4 6 0M193 327q3 4 6 0M204 327q3 4 6 0M215 327q3 4 6 0M226 327q3 4 6 0M237 328q2 4 4 0
+      M186 337q3 4 6 0M197 336q3 4 6 0M208 336q3 4 6 0M219 336q3 4 6 0M230 337q3 4 6 0
+      M191 345q3 4 6 0M202 345q3 4 6 0M213 345q3 4 6 0M224 345q3 4 6 0
+      M198 353q3 4 6 0M209 354q3 4 6 0M220 353q3 4 6 0"/>
+  </g>
+</svg>

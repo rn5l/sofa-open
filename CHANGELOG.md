@@ -4,6 +4,10 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — Sofa Open · Wappen nach Icon-Vorlage
+
+- `[web]` `[mobile]` Couch verkleinert, Eisen ohne Griffe mit abgerundeten Köpfen innerhalb des Doppelrings. PNGs neu exportiert. Beide Web-Builds, Exportmaße und 48-px-Vorschau geprüft. Flutter-Wiederholung wegen Telemetrie blockiert.
+
 ## 2026-12-19 — [Sofa Open](plans/review/2026-12-19-sofa-open.md)
 
 - `[mobile]` `[web]` Runder Clubaufnäher als SVG, Launcher-Icons und Anzeigename für iOS und Android, Lobby, TV-Einstieg, Labor und Webmenü. Drei Iconentwürfe. Technische IDs unverändert.

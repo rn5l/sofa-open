@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>SwingClub sucht deinen Cast-Fernseher im WLAN.</string>
+	<string>Sofa Open sucht deinen Cast-Fernseher im WLAN.</string>
 	<key>NSBonjourServices</key>
 	<array><string>_googlecast._tcp</string><string>_8BF2C0C8._googlecast._tcp</string></array>
 	<key>NSMotionUsageDescription</key>
-	<string>SwingClub erkennt kurze Golfschwünge mit den Bewegungssensoren.</string>
+	<string>Sofa Open erkennt kurze Golfschwünge mit den Bewegungssensoren.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>SwingClub</string>
+	<string>Sofa Open</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

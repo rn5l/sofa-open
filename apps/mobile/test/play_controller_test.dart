@@ -303,7 +303,7 @@ void main() {
         ),
       );
 
-      expect(find.text('SwingClub'), findsOneWidget);
+      expect(find.text('Sofa Open'), findsOneWidget);
       expect(find.text('Schwunglabor'), findsOneWidget);
       expect(find.byType(SwipeShotPad), findsNothing);
       cast.connected = true;

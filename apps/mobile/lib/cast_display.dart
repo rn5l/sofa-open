@@ -42,10 +42,10 @@ class _CastDisplayState extends State<CastDisplay> {
       pendingDevice = null;
       status = 'TV-Start fehlgeschlagen';
     });
-    debugPrint('SwingClub Cast: Keine Sitzung mit $name ($castAppId).');
+    debugPrint('Sofa Open Cast: Keine Sitzung mit $name ($castAppId).');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$name hat den Start von SwingClub nicht bestätigt.'),
+        content: Text('$name hat den Start von Sofa Open nicht bestätigt.'),
       ),
     );
   }
@@ -247,7 +247,7 @@ class _CastDisplayState extends State<CastDisplay> {
         });
         launchTimeout = Timer(const Duration(seconds: 15), launchFailed);
         debugPrint(
-          'SwingClub Cast: Start von $castAppId auf ${device.friendlyName} angefragt.',
+          'Sofa Open Cast: Start von $castAppId auf ${device.friendlyName} angefragt.',
         );
         if (!await sessions.startSessionWithDevice(device)) launchFailed();
       }

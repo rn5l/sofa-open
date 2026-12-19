@@ -704,10 +704,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.golf_course_rounded,
-                      color: lime,
-                      size: 32,
+                    ClipOval(
+                      child: Image.asset(
+                        'assets/sofa-open.png',
+                        width: 48,
+                        height: 48,
+                        excludeFromSemantics: true,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
@@ -715,8 +718,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         alignment: Alignment.centerLeft,
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'SwingClub',
+                          'Sofa Open',
                           style: TextStyle(
+                            fontFamily: 'serif',
+                            fontStyle: FontStyle.italic,
+                            color: Color(0xfffff8e6),
                             fontSize: 26,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1,

@@ -20,7 +20,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   runApp(
     MaterialApp(
-      title: 'SwingClub',
+      title: 'Sofa Open',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
