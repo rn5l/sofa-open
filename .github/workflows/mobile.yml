@@ -73,7 +73,7 @@ on:
         description: "Google Cast App ID compiled into the app"
         type: string
         required: true
-        default: "8BF2C0C8"
+        default: "235C7E4E"
 
 permissions: {}
 
@@ -181,7 +181,7 @@ jobs:
           fi
 
           android_format="${INPUT_FORMAT:-aab}"
-          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
+          cast_app_id="${INPUT_CAST_APP_ID:-235C7E4E}"
           if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
             echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
             exit 1
@@ -241,7 +241,7 @@ jobs:
               --build-name="$BUILD_NAME" \
               --build-number="$BUILD_NUMBER" \
               --dart-define="CAST_APP_ID=${CAST_APP_ID}"
-            cp build/app/outputs/bundle/release/app-release.aab "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.aab"
+            cp build/app/outputs/bundle/release/app-release.aab "$out_dir/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.aab"
           fi
 
           if [[ "$ANDROID_FORMAT" == "apk" || "$ANDROID_FORMAT" == "both" ]]; then
@@ -249,7 +249,7 @@ jobs:
               --build-name="$BUILD_NAME" \
               --build-number="$BUILD_NUMBER" \
               --dart-define="CAST_APP_ID=${CAST_APP_ID}"
-            cp build/app/outputs/flutter-apk/app-release.apk "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.apk"
+            cp build/app/outputs/flutter-apk/app-release.apk "$out_dir/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.apk"
           fi
 
           for artifact in "$out_dir"/*.aab "$out_dir"/*.apk; do
@@ -282,7 +282,7 @@ jobs:
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: swingclub-android-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+          name: sofa-open-android-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
           path: ${{ runner.temp }}/android-artifacts/
           retention-days: 14
           if-no-files-found: error
@@ -308,7 +308,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: de.swingclub.swingclub
+          packageName: us.ludewig.sofaopen
           releaseFiles: ${{ runner.temp }}/android-artifacts/*.aab
           track: internal
           status: ${{ inputs.play_release_status }}
@@ -376,7 +376,7 @@ jobs:
             ios_mode="ipa"
           fi
 
-          cast_app_id="${INPUT_CAST_APP_ID:-8BF2C0C8}"
+          cast_app_id="${INPUT_CAST_APP_ID:-235C7E4E}"
           if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
             echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
             exit 1
@@ -470,7 +470,7 @@ jobs:
             <string>${APPLE_TEAM_ID}</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>de.swingclub.swingclub</key>
+              <key>us.ludewig.sofaopen</key>
               <string>${IOS_PROVISIONING_PROFILE_NAME}</string>
             </dict>
           </dict>
@@ -501,7 +501,7 @@ jobs:
             echo "::error::No .ipa file generated in build/ios/ipa."
             exit 1
           fi
-          cp "$ipa_src" "$out_dir/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.ipa"
+          cp "$ipa_src" "$out_dir/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.ipa"
 
           OUT_DIR="$out_dir" python3 -c '
           import datetime, json, os
@@ -524,7 +524,7 @@ jobs:
         if: steps.version.outputs.ios_mode == 'ipa' || steps.version.outputs.ios_mode == 'testflight'
         uses: actions/upload-artifact@v7
         with:
-          name: swingclub-ios-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+          name: sofa-open-ios-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
           path: ${{ runner.temp }}/ios-artifacts/
           retention-days: 14
           if-no-files-found: error
@@ -556,7 +556,7 @@ jobs:
 
           API_PRIVATE_KEYS_DIR="$keys_dir" xcrun altool --upload-app \
             --type ios \
-            --file "${RUNNER_TEMP}/ios-artifacts/swingclub-${BUILD_NAME}+${BUILD_NUMBER}.ipa" \
+            --file "${RUNNER_TEMP}/ios-artifacts/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.ipa" \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
 

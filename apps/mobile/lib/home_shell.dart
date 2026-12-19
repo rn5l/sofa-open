@@ -13,7 +13,16 @@ class GolfHomeShell extends StatefulWidget {
 }
 
 class _GolfHomeShellState extends State<GolfHomeShell> {
-  final _cast = CastGameBridge();
+  late final CastGameBridge _cast;
+
+  @override
+  void initState() {
+    super.initState();
+    _cast = CastGameBridge(
+      initialAppId: widget.prefs?.getString(castAppIdPrefKey),
+    );
+  }
+
   @override
   void dispose() {
     _cast.dispose();

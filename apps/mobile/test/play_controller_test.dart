@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swing/swing.dart';
-import 'package:swingclub/cast_game_bridge.dart';
-import 'package:swingclub/motion.dart';
-import 'package:swingclub/play_controller_page.dart';
-import 'package:swingclub/swipe_shot_pad.dart';
+import 'package:sofa_open/cast_game_bridge.dart';
+import 'package:sofa_open/motion.dart';
+import 'package:sofa_open/play_controller_page.dart';
+import 'package:sofa_open/swipe_shot_pad.dart';
 
 class _MockCastBridge extends CastGameBridge {
   final List<String> sentCommands = [];
@@ -768,4 +768,43 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Settings sheet switches Cast App ID preset and persists preference',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final cast = _MockCastBridge();
+      addTearDown(cast.dispose);
+
+      expect(cast.appId, '235C7E4E');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(cast: cast, prefs: prefs),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Einstellungen'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('SofaOpen (Live)'), findsOneWidget);
+      expect(find.text('SwingClub (Lokal)'), findsOneWidget);
+      await tester.tap(find.text('SwingClubParents (Eltern)'));
+      await tester.pumpAndSettle();
+
+      expect(cast.appId, 'FE776A46');
+      expect(prefs.getString(castAppIdPrefKey), 'FE776A46');
+      expect(
+        find.textContaining('SwingClubParents (Eltern) · FE776A46'),
+        findsWidgets,
+      );
+    },
+  );
 }

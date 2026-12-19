@@ -1,4 +1,6 @@
-const channel = 'urn:x-cast:com.swingclub.game';
+const channel = 'urn:x-cast:us.ludewig.sofaopen.game';
+const legacyChannel = 'urn:x-cast:com.swingclub.game';
+const channels = [channel, legacyChannel];
 const clubs = {driver:'Driver', iron:'Eisen', wedge:'Wedge', putter:'Putter'};
 function readSnapshot(data) {
   try {
@@ -35,4 +37,4 @@ function draw(shot, hint = '', livePower = null) {
   ctx.quadraticCurveTo(0,-length*.55,endX,-length);ctx.stroke();
   ctx.fillStyle='white';ctx.beginPath();ctx.arc(endX,-length,10,0,2*Math.PI);ctx.fill();ctx.restore();
 }
-if (typeof module !== 'undefined') module.exports = {readSnapshot,draw};
+if (typeof module !== 'undefined') module.exports = {channel,legacyChannel,channels,readSnapshot,draw};

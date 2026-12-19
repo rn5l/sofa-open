@@ -5,11 +5,50 @@ import 'dart:io';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
 
-const castAppId = String.fromEnvironment(
+const defaultCastAppId = String.fromEnvironment(
   'CAST_APP_ID',
-  defaultValue: '8BF2C0C8',
+  defaultValue: '235C7E4E',
 );
-const _castChannel = 'urn:x-cast:com.swingclub.game';
+const castChannel = 'urn:x-cast:us.ludewig.sofaopen.game';
+const castAppIdPrefKey = 'cast-app-id';
+
+class CastAppPreset {
+  const CastAppPreset({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+  });
+
+  final String id;
+  final String name;
+  final String subtitle;
+}
+
+const castAppPresets = <CastAppPreset>[
+  CastAppPreset(
+    id: '235C7E4E',
+    name: 'SofaOpen (Live)',
+    subtitle: 'sofaopen.ludewig.us · 235C7E4E',
+  ),
+  CastAppPreset(
+    id: '8BF2C0C8',
+    name: 'SwingClub (Lokal)',
+    subtitle: 'Zuhause (Lokal) · 8BF2C0C8',
+  ),
+  CastAppPreset(
+    id: 'FE776A46',
+    name: 'SwingClubParents (Eltern)',
+    subtitle: 'Eltern (Lokal) · FE776A46',
+  ),
+];
+
+final _validCastAppId = RegExp(r'^[A-Z0-9]{6,16}$');
+
+String normalizeCastAppId(String? raw) {
+  final candidate = raw?.trim().toUpperCase() ?? '';
+  if (_validCastAppId.hasMatch(candidate)) return candidate;
+  return defaultCastAppId;
+}
 
 class PlayerScoreSummary {
   const PlayerScoreSummary({
@@ -33,7 +72,33 @@ class PlayerScoreSummary {
 
 /// Bidirectional Google Cast bridge shared across Play Mode and SensorLab.
 class CastGameBridge extends ChangeNotifier {
+  CastGameBridge({String? initialAppId})
+    : _appId = normalizeCastAppId(initialAppId);
+
   static bool _sdkConfigured = false;
+  String _appId;
+
+  String get appId => _appId;
+  bool get sdkConfigured => _sdkConfigured;
+
+  String get appLabel {
+    for (final preset in castAppPresets) {
+      if (preset.id == _appId) return '${preset.name} · $_appId';
+    }
+    return 'Benutzerdefiniert · $_appId';
+  }
+
+  /// Updates the active Cast App ID. Returns true when the native Cast SDK
+  /// singleton is already initialized and an app restart is required.
+  bool setAppId(String value) {
+    final candidate = value.trim().toUpperCase();
+    if (!_validCastAppId.hasMatch(candidate)) {
+      throw ArgumentError('Ungültige Cast-App-ID: $value');
+    }
+    _appId = candidate;
+    notifyListeners();
+    return _sdkConfigured;
+  }
 
   late final _sessions = GoogleCastSessionManager.instance;
   late final _discovery = GoogleCastDiscoveryManager.instance;
@@ -173,12 +238,12 @@ class CastGameBridge extends ChangeNotifier {
         Platform.isIOS
             ? IOSGoogleCastOptions(
                 GoogleCastDiscoveryCriteriaInitialize.initWithApplicationID(
-                  castAppId,
+                  _appId,
                 ),
               )
-            : GoogleCastOptionsAndroid(appId: castAppId),
+            : GoogleCastOptionsAndroid(appId: _appId),
       );
-      await _sessions.addMessageChannel(_castChannel);
+      await _sessions.addMessageChannel(castChannel);
       _sdkConfigured = true;
     }
 
@@ -213,7 +278,7 @@ class CastGameBridge extends ChangeNotifier {
     });
 
     _messageSub = _sessions.messageStream.listen((msg) {
-      if (msg.namespace != _castChannel) return;
+      if (msg.namespace != castChannel) return;
       try {
         final data = jsonDecode(msg.message);
         if (data is! Map<String, dynamic>) return;
@@ -551,7 +616,7 @@ class CastGameBridge extends ChangeNotifier {
     };
     try {
       await _sessions
-          .sendMessage(_castChannel, jsonEncode(payload))
+          .sendMessage(castChannel, jsonEncode(payload))
           .timeout(const Duration(seconds: 3));
     } catch (_) {
       if (connected && command != 'state') {
@@ -717,7 +782,7 @@ class CastGameBridge extends ChangeNotifier {
     };
     try {
       await _sessions
-          .sendMessage(_castChannel, jsonEncode(data))
+          .sendMessage(castChannel, jsonEncode(data))
           .timeout(const Duration(seconds: 3));
     } catch (_) {
       // Timer retries the latest snapshot after a transport interruption.

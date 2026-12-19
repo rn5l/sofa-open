@@ -8,13 +8,13 @@ from queue import Empty, Queue
 import pychromecast
 from pychromecast.controllers import BaseController
 
-APP_ID = os.environ.get("CAST_APP_ID", "8BF2C0C8")
-NAMESPACE = "urn:x-cast:com.swingclub.game"
+APP_ID = os.environ.get("CAST_APP_ID", "235C7E4E")
+NAMESPACE = os.environ.get("CAST_NAMESPACE", "urn:x-cast:us.ludewig.sofaopen.game")
 
 
 class Preview(BaseController):
-    def __init__(self, app_id=APP_ID):
-        super().__init__(NAMESPACE, app_id)
+    def __init__(self, app_id=APP_ID, namespace=NAMESPACE):
+        super().__init__(namespace, app_id)
         self.replies = Queue()
 
     def receive_message(self, message, data):
@@ -80,7 +80,12 @@ def main():
     parser.add_argument(
         "--app-id",
         default=APP_ID,
-        help="Google Cast receiver App ID (default: CAST_APP_ID env or 8BF2C0C8)",
+        help="Google Cast receiver App ID (default: CAST_APP_ID env or 235C7E4E)",
+    )
+    parser.add_argument(
+        "--namespace",
+        default=NAMESPACE,
+        help="Google Cast custom message namespace (default: CAST_NAMESPACE env or urn:x-cast:us.ludewig.sofaopen.game)",
     )
     parser.add_argument("--bench", action="store_true", help="Show live FPS overlay on TV")
     parser.add_argument(
@@ -105,6 +110,18 @@ def main():
         help="TV frame pacing cap (30 default, 60 optional)",
     )
     parser.add_argument(
+        "--quality",
+        choices=["tv", "high"],
+        default=None,
+        help="TV graphics preset (tv default, high enables desktop geometry/AA/IBL/2048 shadows and 1080p default unless --res is set)",
+    )
+    parser.add_argument(
+        "--aa",
+        choices=["0", "1"],
+        default=None,
+        help="Override WebGL antialiasing (0=off, 1=on)",
+    )
+    parser.add_argument(
         "--theme",
         choices=["golden-hour", "sunlit", "nordic"],
         default=None,
@@ -126,7 +143,7 @@ def main():
             raise SystemExit(f"Expected one Cast device named {args.device!r}, found {len(devices)}")
         tv = devices[0]
         tv.wait(10)
-        preview = Preview(args.app_id)
+        preview = Preview(args.app_id, args.namespace)
         tv.register_handler(preview)
         tv.start_app(args.app_id, timeout=20)
         if args.close:
@@ -143,20 +160,34 @@ def main():
             reset_opts["shadows"] = "soft"
         if args.fps is not None:
             reset_opts["fps"] = args.fps
+        if args.quality is not None:
+            reset_opts["quality"] = args.quality
+        if args.aa is not None:
+            reset_opts["aa"] = int(args.aa)
         if args.theme is not None:
             reset_opts["theme"] = args.theme
         ready = preview.request("reset", **reset_opts)
         buf = f"{ready['bufW']}x{ready['bufH']}" if "bufW" in ready and "bufH" in ready else "tv"
+        if "cssW" in ready and "cssH" in ready:
+            dpr = f"@{ready['dpr']:.1f}x" if isinstance(ready.get("dpr"), (int, float)) else ""
+            buf = f"{buf} [css {ready['cssW']}x{ready['cssH']}{dpr}]"
         if not ready.get("shadows", True):
             sh = "off"
         elif "shadowMode" in ready and "shadowRes" in ready:
             sh = f"{ready['shadowMode']}@{ready['shadowRes']}"
         else:
             sh = "on"
-        cap = f", cap={ready['fpsCap']}fps" if "fpsCap" in ready else ""
+        extras = []
+        if "quality" in ready:
+            extras.append(f"quality={ready['quality']}")
+        if "antialias" in ready:
+            extras.append(f"aa={'on' if ready['antialias'] else 'off'}")
+        extras.append(f"shadows={sh}")
+        if "fpsCap" in ready:
+            extras.append(f"cap={ready['fpsCap']}fps")
         print(
             f"{tv.name}: renderer {ready['engine']} "
-            f"(Hole {ready.get('hole', args.hole)}, {buf}, shadows={sh}{cap})",
+            f"(Hole {ready.get('hole', args.hole)}, {buf}, {', '.join(extras)})",
             flush=True,
         )
 

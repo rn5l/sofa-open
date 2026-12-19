@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swing/swing.dart';
-import 'package:swingclub/examples.dart';
+import 'package:sofa_open/examples.dart';
 
 void main() {
   test(

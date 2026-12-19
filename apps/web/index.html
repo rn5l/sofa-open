@@ -31,28 +31,30 @@ if (navigator.userAgent.includes('CrKey')) {
 if (window.cast && cast.framework && cast.framework.CastReceiverContext) {
   const context = cast.framework.CastReceiverContext.getInstance();
   const golfBridge = createGolfPreview(context, channel);
-  context.addCustomMessageListener(channel, event => {
-    let data = event.data;
-    if (typeof data === 'string') {
-      try { data = JSON.parse(data); } catch { return; }
-    }
-    if (golfBridge(event.senderId, data)) {
-      if (data.golfGame === 'close' || data.golfGame === 'start') {
-        document.getElementById('welcome').hidden = false;
-        document.getElementById('lab').hidden = true;
+  for (const ns of channels) {
+    context.addCustomMessageListener(ns, event => {
+      let data = event.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch { return; }
       }
-      return;
-    }
-    const snapshot = readSnapshot(event.data);
-    if (!snapshot) return;
-    document.getElementById('welcome').hidden = true;
-    document.getElementById('lab').hidden = false;
-    draw(snapshot.shot, snapshot.hint, snapshot.livePower);
-    context.sendCustomMessage(channel, event.senderId, {ack:snapshot.revision});
-  });
+      if (golfBridge(event.senderId, data, ns)) {
+        if (data.golfGame === 'close' || data.golfGame === 'start') {
+          document.getElementById('welcome').hidden = false;
+          document.getElementById('lab').hidden = true;
+        }
+        return;
+      }
+      const snapshot = readSnapshot(event.data);
+      if (!snapshot) return;
+      document.getElementById('welcome').hidden = true;
+      document.getElementById('lab').hidden = false;
+      draw(snapshot.shot, snapshot.hint, snapshot.livePower);
+      context.sendCustomMessage(ns, event.senderId, {ack:snapshot.revision});
+    });
+  }
   context.start({
     disableIdleTimeout: true,
-    customNamespaces: {[channel]: cast.framework.system.MessageType.JSON},
+    customNamespaces: Object.fromEntries(channels.map(ns => [ns, cast.framework.system.MessageType.JSON])),
   });
 }
 </script>

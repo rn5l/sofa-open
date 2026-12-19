@@ -1,4 +1,4 @@
-# Cast Game Protocol (`urn:x-cast:com.swingclub.game`)
+# Cast Game Protocol (`urn:x-cast:us.ludewig.sofaopen.game`)
 
 Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/lib/cast_game_bridge.dart`), Cast Receiver Host (`apps/web/public/golf-cast.js` / `apps/web/public/receiver.js`) und 3D-Spiel-Iframe (`apps/web/play.html` / `apps/web/src/main.ts`).
 
@@ -6,8 +6,8 @@ Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/
 
 ## 1. Transport & Architektur
 
-- **Cast App ID:** `8BF2C0C8`
-- **Custom Namespace:** `urn:x-cast:com.swingclub.game`
+- **Cast App ID:** `235C7E4E` (`SofaOpen`, Live / Produktion auf `https://sofaopen.ludewig.us/index.html`). Lokale Entwicklungs-IDs in den App-Einstellungen wählbar: `8BF2C0C8` (`SwingClub`) und `FE776A46` (`SwingClubParents`).
+- **Custom Namespace:** `urn:x-cast:us.ludewig.sofaopen.game` (der Receiver lauscht rückwärtskompatibel zusätzlich auf `urn:x-cast:com.swingclub.game` und antwortet jeweils auf dem empfangenen Namespace).
 - **Nachrichtenfluss:**
   1. **Sender ↔ Receiver Host:** JSON-Payloads über den Google-Cast-Message-Channel.
   2. **Receiver Host ↔ 3D-Iframe (`./play.html?tv=1&...`):** Same-Origin `window.postMessage`.
@@ -22,7 +22,7 @@ Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/
 Anfrage enthält `"golfGame": "<command>"` und `"revision": <non-negative safe int>`.
 
 Erlaubte Befehle:
-- `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
+- `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `quality`, `aa`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
 - `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`). Der Host leitet `activeRequest.senderId` laufender Anfragen (inkl. Timeout) auf die neue `senderId` um und quittiert `snapshot` mit der `revision` des `resume`-Aufrufs.
 - `state` — Live-Update während des Zielens/Ausholens (Fire-and-forget; wird verworfen, solange ein `shot` aktiv ist).
 - `shot` — Löst einen Schlag aus (`turnId`, `aimOffsetDeg`, `shot`).
@@ -62,6 +62,8 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `540`, min. `360`, max. `1080`) |
 | `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'soft'` | TV-Schattenmodus |
 | `fps` | `30 \| 60` | TV-Framerate-Cap (Standard `30`) |
+| `quality` | `'tv' \| 'high'` | TV-Grafikpreset (Standard `'tv'`; `'high'` aktiviert Desktop-Geometrie, AA, IBL, 2048er Schatten und Standard-`1080p` ohne explizites `res`) |
+| `aa` | `0 \| 1 \| boolean` | Optionales Überschreiben von WebGL-Antialiasing |
 | `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
 | `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
 | `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus (`bite` wird bei Loft < 20° auf `normal` geklemmt) |
@@ -98,7 +100,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 - **Zielen & Marker:** `aimOffsetDeg`, `carryPower`, `totalPower`, `carryDistance`, `totalDistance`, `elevationDelta` (m), `windRelativeDeg`, `windSpeed`, `windDeg`
 - **Schläger & Setup:** `clubId`, `clubName`, `effectiveMaxM`, `spinMode`, `handicap`
 - **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, holeStrokes, holed, totalStrokes, scores, relPar }`)
-- **UI & Renderer:** `cameraMode`, `greenGrid`, `scorecardOpen`, `bufW`, `bufH`, `shadows`, `shadowMode`, `shadowRes`, `fpsCap`
+- **UI & Renderer:** `cameraMode`, `greenGrid`, `scorecardOpen`, `bufW`, `bufH`, `cssW`, `cssH`, `dpr`, `quality`, `antialias`, `shadows`, `shadowMode`, `shadowRes`, `fpsCap`
 
 ---
 

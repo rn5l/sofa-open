@@ -1,7 +1,7 @@
 # SwingClub × GolfRange Dortmund (`golf2`)
 
 Unified golf motion-game project combining:
-- **Flutter Mobile Controller & Swing Lab (`apps/mobile`, `packages/swing`):** Android + iOS 100 Hz IMU swing detection, calibration, dedicated Swing Lab recording/labeling, and Google Cast sender (`8BF2C0C8`, channel `urn:x-cast:com.swingclub.game`).
+- **Flutter Mobile Controller & Swing Lab (`apps/mobile`, `packages/swing`):** Android + iOS 100 Hz IMU swing detection, calibration, dedicated Swing Lab recording/labeling, and Google Cast sender (`235C7E4E`, channel `urn:x-cast:us.ludewig.sofaopen.game`; package `us.ludewig.sofaopen`). Local dev Cast IDs `8BF2C0C8` and `FE776A46` can be selected in app settings.
 - **GolfRange Dortmund 3D & Cast TV Receiver (`packages/golf-core`, `apps/web`):** Full 9-hole Par 33 GolfRange Dortmund course (`dortmund.golfrange.de/anlage/platz`), 10-club bag, 3D aerodynamic physics, Wii/Switch Sports-style UI, and TV-safe Cast Receiver.
 
 ## Repository Layout

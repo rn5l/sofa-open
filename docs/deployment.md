@@ -63,13 +63,13 @@ Der Test prüft u. a.:
 
 ## 2. Cast-Pilot im zweiten Haushalt
 
-1. In der Google Cast Developer Console für App-ID `8BF2C0C8` Eigentümer, Status und bisherige URL sichern, bevor auf `https://<host>/index.html` umgestellt wird.
+1. In der Google Cast Developer Console für App-ID `235C7E4E` (`SofaOpen`) `https://sofaopen.ludewig.us/index.html` als Receiver-URL eintragen (lokale Test-IDs: `8BF2C0C8` für Zuhause, `FE776A46` bei den Eltern — in der App direkt unter **Einstellungen** umschaltbar).
 2. Bei unveröffentlichtem Receiver die Cast-Seriennummer des Zielgeräts privat registrieren (bei Android TV die *Cast-Software-Seriennummer* in den Systeminformationen). Gerät danach neu starten.
 3. Smartphone und TV ins gleiche WLAN ohne Client-Isolation bringen; auf iOS die lokale Netzwerkberechtigung erlauben.
-4. **Falls eine separate Test-App-ID genutzt wird:**
-   - Mobile Build mit `--dart-define=CAST_APP_ID=<TEST_ID>` (bzw. Workflow-Input `cast_app_id`) bauen.
-   - `apps/mobile/ios/Runner/Info.plist` unter `NSBonjourServices` synchron halten (`_<TEST_ID>._googlecast._tcp`). Der Workflow warnt automatisch bei Abweichung.
-   - Vorschau-Tool entsprechend starten: `python3 tools/cast_golf_preview.py <TV_NAME> --app-id <TEST_ID>` (oder `CAST_APP_ID=<TEST_ID>`).
+4. **Cast-App-ID & Namespace:**
+   - Primärer Namespace ist `urn:x-cast:us.ludewig.sofaopen.game`; der Web-Receiver lauscht rückwärtskompatibel zusätzlich auf `urn:x-cast:com.swingclub.game`.
+   - Mobile Builds starten standardmäßig mit `--dart-define=CAST_APP_ID=235C7E4E` (bzw. gespeicherter Auswahl aus **Einstellungen**). Alle drei IDs (`235C7E4E`, `8BF2C0C8`, `FE776A46`) sind in `apps/mobile/ios/Runner/Info.plist` unter `NSBonjourServices` eingetragen.
+   - Vorschau-Tool entsprechend starten: `python3 tools/cast_golf_preview.py <TV_NAME> --app-id <TEST_ID>` (oder `CAST_APP_ID=<TEST_ID>`, optional `--namespace urn:x-cast:com.swingclub.game`).
 
 ---
 
@@ -114,7 +114,7 @@ Das Projekt nutzt Flutter-SwiftPM-Integration (`FlutterGeneratedPluginSwiftPacka
 | `APPLE_TEAM_ID` | 10-stellige Apple Developer Team ID |
 | `IOS_DIST_CERT_BASE64` | Base64-codiertes Apple-Distribution-Zertifikat (`.p12`) |
 | `IOS_DIST_CERT_PASSWORD` | Passwort des `.p12` |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-codiertes App-Store-Connect-Provisioning-Profile für `de.swingclub.swingclub` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-codiertes App-Store-Connect-Provisioning-Profile für `us.ludewig.sofaopen` |
 | `IOS_PROVISIONING_PROFILE_NAME` | Exakter Profilname im Apple Developer Portal |
 | `APP_STORE_CONNECT_API_KEY_ID` | Nur für `ios_mode: testflight` |
 | `APP_STORE_CONNECT_ISSUER_ID` | Nur für `ios_mode: testflight` |

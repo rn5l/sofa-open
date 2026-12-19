@@ -4,9 +4,20 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Übergabe zum Push](plans/review/2026-12-19-push-uebergabe.md)
+
+- `[meta]` Commit 25c9a50 in separater Arbeitskopie geprüft. Alle 36 Dateien vor der Übergabe mit dem Original abgeglichen. Push blockiert, GitHub auf 518e9b9. Deployment offen.
+
 ## 2026-12-19 — Sofa Open · Wappen nach Icon-Vorlage
 
 - `[web]` `[mobile]` Couch verkleinert, Eisen ohne Griffe mit abgerundeten Köpfen innerhalb des Doppelrings. PNGs neu exportiert. Beide Web-Builds, Exportmaße und 48-px-Vorschau geprüft. Flutter-Wiederholung wegen Telemetrie blockiert.
+
+## 2026-12-19 — Sofa Open Paketnamen, Cast-App-ID-Auswahl & Dual-Namespace ([2026-12-19-sofa-open-ids-and-settings](plans/review/2026-12-19-sofa-open-ids-and-settings.md))
+
+- `[mobile]` Paket-/Bundle-/Dart-IDs auf `us.ludewig.sofaopen` / `sofa_open` umgestellt (`build.gradle.kts`, `MainActivity.kt`, `project.pbxproj`, `Info.plist`, `pubspec.yaml`, Test-Imports). `NSBonjourServices` enthält nun alle drei Cast-App-IDs (`235C7E4E`, `8BF2C0C8`, `FE776A46`).
+- `[mobile]` Standard-Cast-App-ID auf `235C7E4E` (`SofaOpen`) und Cast-Kanal auf `urn:x-cast:us.ludewig.sofaopen.game` umgestellt; neues `Einstellungen`-Sheet in der Lobby erlaubt die gespeicherte Auswahl zwischen `235C7E4E`, `8BF2C0C8`, `FE776A46` oder eigener App-ID (inkl. Restart-Hinweis bei bereits initialisiertem Cast-SDK).
+- `[web]` `[protocol]` Receiver (`receiver.js`, `golf-cast.js`, `index.html`) unterstützt rückwärtskompatibel beide Namespaces (`urn:x-cast:us.ludewig.sofaopen.game` und `urn:x-cast:com.swingclub.game`) und antwortet jeweils auf dem Sender-Namespace; `contracts/cast-game-protocol.md`, `contracts/game-state-v1.schema.json`, `.github/workflows/mobile.yml`, `tools/cast_golf_preview.py`, `tools/pull_swings.py`, `README.md` und `docs/deployment.md` angeglichen.
+- **Checks:** `npm run test:golf` (54 Carry-Fälle, 3/3 Cast-Tests) ✓ · `npm run build` & `RECEIVER_ONLY=1 npm run build` ✓ · `dart analyze` ✓ · `flutter pub get && flutter analyze && flutter test` (25/25) ✓ · Gradle DSL + Fail-Closed-Release-Signatur ✓ · YAML/Python-Syntax ✓ *(offen: Docker-Lokalcheck da Daemon aus, Push für Live-Receiver-Update, realer Geräte-Cast-Test)*
 
 ## 2026-12-19 — [Sofa Open](plans/review/2026-12-19-sofa-open.md)
 

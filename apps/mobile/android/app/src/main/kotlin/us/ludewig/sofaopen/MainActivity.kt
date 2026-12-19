@@ -1,4 +1,4 @@
-package de.swingclub.swingclub
+package us.ludewig.sofaopen
 
 import android.os.Bundle
 import android.view.WindowManager

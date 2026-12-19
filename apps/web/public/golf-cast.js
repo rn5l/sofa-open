@@ -1,9 +1,10 @@
 function createGolfPreview(castContext, namespace) {
   let frame, activeRequest, lastSenderId, lastMode, sequence = 0;
+  let lastNamespace = namespace;
   let frameConfigKey = '';
   let pendingQueue = [];
   const pendingResumes = new Map();
-  const reply = (senderId, data) => castContext.sendCustomMessage(namespace, senderId, data);
+  const reply = (senderId, data, ns = namespace) => castContext.sendCustomMessage(ns, senderId, data);
 
   function close() {
     frame?.remove();
@@ -26,6 +27,14 @@ function createGolfPreview(castContext, namespace) {
     }
     if (opts.fps === 30 || opts.fps === 60) {
       parts.push(`fps=${opts.fps}`);
+    }
+    if (opts.quality === 'high' || opts.quality === 'tv') {
+      parts.push(`quality=${opts.quality}`);
+    }
+    if (opts.aa === true || opts.aa === 1 || opts.aa === '1') {
+      parts.push('aa=1');
+    } else if (opts.aa === false || opts.aa === 0 || opts.aa === '0') {
+      parts.push('aa=0');
     }
     if (typeof opts.theme === 'string' && opts.theme) {
       parts.push(`theme=${encodeURIComponent(opts.theme)}`);
@@ -77,17 +86,17 @@ function createGolfPreview(castContext, namespace) {
     } else if (pendingResumes.has(data.request)) {
       const req = pendingResumes.get(data.request);
       pendingResumes.delete(data.request);
-      reply(req.senderId, { ...data, [req.mode]: req.revision });
+      reply(req.senderId, { ...data, [req.mode]: req.revision }, req.namespace);
     } else if (activeRequest && data.request === activeRequest.token) {
       const key = activeRequest.mode;
-      reply(activeRequest.senderId, { ...data, [key]: activeRequest.revision });
+      reply(activeRequest.senderId, { ...data, [key]: activeRequest.revision }, activeRequest.namespace);
       if (data.type !== 'started') activeRequest = undefined;
     } else if ((data.type === 'snapshot' || data.type === 'turn' || data.type === 'holeComplete' || data.type === 'state') && lastSenderId) {
-      reply(lastSenderId, { ...data, [lastMode || 'golfGame']: 0 });
+      reply(lastSenderId, { ...data, [lastMode || 'golfGame']: 0 }, lastNamespace);
     }
   });
 
-  return function handle(senderId, message) {
+  return function handle(senderId, message, messageNamespace = namespace) {
     const isGame = typeof message?.golfGame === 'string';
     const isPreview = typeof message?.golfPreview === 'string';
     if (!isGame && !isPreview) return false;
@@ -104,17 +113,19 @@ function createGolfPreview(castContext, namespace) {
 
     lastSenderId = senderId;
     lastMode = mode;
+    lastNamespace = messageNamespace;
 
     if (command === 'resume') {
       if (!frame) {
-        reply(senderId, { [mode]: revision, type: 'idle' });
+        reply(senderId, { [mode]: revision, type: 'idle' }, messageNamespace);
       } else {
         // A reconnected phone can have a new sender ID while a request or shot is still running.
         if (activeRequest && activeRequest.mode === mode) {
           activeRequest.senderId = senderId;
+          activeRequest.namespace = messageNamespace;
         }
         const token = ++sequence;
-        pendingResumes.set(token, { senderId, revision, mode });
+        pendingResumes.set(token, { senderId, revision, mode, namespace: messageNamespace });
         const payload = { command, mode, request: token };
         if (frame.dataset.ready === 'true') frame.contentWindow.postMessage(payload, location.origin);
         else enqueuePending(payload);
@@ -123,13 +134,13 @@ function createGolfPreview(castContext, namespace) {
     }
     if (command === 'close') {
       close();
-      reply(senderId, { [mode]: revision, type: 'closed' });
+      reply(senderId, { [mode]: revision, type: 'closed' }, messageNamespace);
       return true;
     }
 
     const shot = message.shot;
     if (command === 'shot' && (!shot || typeof shot.power !== 'number')) {
-      reply(senderId, { [mode]: revision, type: 'invalid' });
+      reply(senderId, { [mode]: revision, type: 'invalid' }, messageNamespace);
       return true;
     }
 
@@ -138,7 +149,7 @@ function createGolfPreview(castContext, namespace) {
       return true;
     }
     if (activeRequest?.command === 'shot') {
-      reply(senderId, { [mode]: revision, type: 'busy' });
+      reply(senderId, { [mode]: revision, type: 'busy' }, messageNamespace);
       return true;
     }
 
@@ -149,13 +160,15 @@ function createGolfPreview(castContext, namespace) {
         res: message.res,
         shadows: message.shadows,
         fps: message.fps,
+        quality: message.quality,
+        aa: message.aa,
         theme: message.theme
       },
       allowRecreate
     );
     const token = ++sequence;
     if (command !== 'state' || !activeRequest) {
-      activeRequest = { senderId, revision, token, mode, command };
+      activeRequest = { senderId, revision, token, mode, command, namespace: messageNamespace };
     }
 
     if (command === 'shot') {
@@ -163,7 +176,7 @@ function createGolfPreview(castContext, namespace) {
       setTimeout(() => {
         if (activeRequest === timerRequest) {
           activeRequest = undefined;
-          reply(timerRequest.senderId, { [mode]: revision, type: 'timeout' });
+          reply(timerRequest.senderId, { [mode]: revision, type: 'timeout' }, timerRequest.namespace);
         }
       }, 28000);
     }

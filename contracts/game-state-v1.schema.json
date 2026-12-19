@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SwingClub GolfGame Cast Message v1",
-  "description": "Bidirectional Cast channel (urn:x-cast:com.swingclub.game) protocol between Flutter controller and GolfRange Dortmund TV Web Receiver.",
+  "title": "Sofa Open GolfGame Cast Message v1",
+  "description": "Bidirectional Cast channel (urn:x-cast:us.ludewig.sofaopen.game, legacy urn:x-cast:com.swingclub.game) protocol between Flutter controller and GolfRange Dortmund TV Web Receiver.",
   "type": "object",
   "required": ["golfGame", "revision"],
   "properties": {

@@ -7,8 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cast_game_bridge.dart';
 
-const _channel = 'urn:x-cast:com.swingclub.game';
-
 class CastDisplay extends StatefulWidget {
   const CastDisplay({
     super.key,
@@ -42,7 +40,8 @@ class _CastDisplayState extends State<CastDisplay> {
       pendingDevice = null;
       status = 'TV-Start fehlgeschlagen';
     });
-    debugPrint('Sofa Open Cast: Keine Sitzung mit $name ($castAppId).');
+    final id = widget.cast?.appId ?? defaultCastAppId;
+    debugPrint('Sofa Open Cast: Keine Sitzung mit $name ($id).');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('$name hat den Start von Sofa Open nicht bestätigt.'),
@@ -123,7 +122,7 @@ class _CastDisplayState extends State<CastDisplay> {
                 },
         };
         await sessions
-            .sendMessage(_channel, jsonEncode(data))
+            .sendMessage(castChannel, jsonEncode(data))
             .timeout(const Duration(seconds: 3));
       }
     } catch (_) {
@@ -134,7 +133,7 @@ class _CastDisplayState extends State<CastDisplay> {
   }
 
   Future<void> configure() async {
-    const id = castAppId;
+    final id = widget.cast?.appId ?? defaultCastAppId;
     await GoogleCastContext.instance.setSharedInstanceWithOptions(
       Platform.isIOS
           ? IOSGoogleCastOptions(
@@ -142,7 +141,7 @@ class _CastDisplayState extends State<CastDisplay> {
             )
           : GoogleCastOptionsAndroid(appId: id),
     );
-    await sessions.addMessageChannel(_channel);
+    await sessions.addMessageChannel(castChannel);
     if (!mounted) return;
     sessionEvents = sessions.currentSessionStream.listen((session) {
       if (!mounted) return;
@@ -175,7 +174,7 @@ class _CastDisplayState extends State<CastDisplay> {
       if (online) unawaited(send());
     });
     replies = sessions.messageStream.listen((msg) {
-      if (!mounted || msg.namespace != _channel) return;
+      if (!mounted || msg.namespace != castChannel) return;
       try {
         final data = jsonDecode(msg.message);
         if (data is Map &&
@@ -247,7 +246,7 @@ class _CastDisplayState extends State<CastDisplay> {
         });
         launchTimeout = Timer(const Duration(seconds: 15), launchFailed);
         debugPrint(
-          'Sofa Open Cast: Start von $castAppId auf ${device.friendlyName} angefragt.',
+          'Sofa Open Cast: Start von ${widget.cast?.appId ?? defaultCastAppId} auf ${device.friendlyName} angefragt.',
         );
         if (!await sessions.startSessionWithDevice(device)) launchFailed();
       }

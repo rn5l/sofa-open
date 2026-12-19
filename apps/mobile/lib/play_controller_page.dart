@@ -883,6 +883,24 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   trailing: const Icon(Icons.arrow_forward_rounded),
                   onTap: _lab,
                 ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: const Icon(
+                    Icons.tune_rounded,
+                    color: lime,
+                    size: 28,
+                  ),
+                  title: const Text(
+                    'Einstellungen',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    'TV-Empfänger: ${cast.appLabel}',
+                    style: const TextStyle(color: muted),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  onTap: _openSettings,
+                ),
                 if (cast.connected)
                   CheckboxListTile(
                     value: _benchOverlay,
@@ -892,6 +910,126 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSettings() async {
+    final controller = TextEditingController(text: widget.cast.appId);
+    String? errorText;
+    final selectedId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final currentId = widget.cast.appId;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                0,
+                18,
+                18 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Einstellungen',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Cast-Empfänger (Application ID)',
+                    style: TextStyle(color: muted),
+                  ),
+                  if (widget.cast.sdkConfigured) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Hinweis: Die Cast-Verbindung wurde in dieser Sitzung bereits initialisiert. Eine geänderte App-ID wird nach einem App-Neustart aktiv.',
+                      style: TextStyle(color: lime, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  for (final preset in castAppPresets)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      leading: Icon(
+                        preset.id == currentId
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        color: preset.id == currentId ? lime : muted,
+                      ),
+                      title: Text(
+                        preset.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        preset.subtitle,
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                      onTap: () => Navigator.pop(ctx, preset.id),
+                    ),
+                  const Divider(height: 24),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: InputDecoration(
+                            labelText: 'Eigene Cast-App-ID',
+                            hintText: 'z. B. 235C7E4E',
+                            errorText: errorText,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: FilledButton(
+                          onPressed: () {
+                            final candidate = controller.text
+                                .trim()
+                                .toUpperCase();
+                            if (!RegExp(
+                              r'^[A-Z0-9]{6,16}$',
+                            ).hasMatch(candidate)) {
+                              setSheetState(() {
+                                errorText = '6–16 Zeichen (A–Z, 0–9)';
+                              });
+                              return;
+                            }
+                            Navigator.pop(ctx, candidate);
+                          },
+                          child: const Text('Übernehmen'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    controller.dispose();
+    if (selectedId == null || !mounted) return;
+    await widget.prefs?.setString(castAppIdPrefKey, selectedId);
+    final needsRestart = widget.cast.setAppId(selectedId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          needsRestart
+              ? 'Gespeichert ($selectedId) – bitte App kurz neu starten, damit die neue Cast-App-ID aktiv wird.'
+              : 'Cast-Empfänger auf ${widget.cast.appLabel} umgestellt.',
         ),
       ),
     );

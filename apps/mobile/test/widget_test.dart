@@ -6,10 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swing/swing.dart';
-import 'package:swingclub/main.dart';
-import 'package:swingclub/address_pose.dart';
-import 'package:swingclub/motion.dart';
-import 'package:swingclub/swing_meter.dart';
+import 'package:sofa_open/main.dart';
+import 'package:sofa_open/address_pose.dart';
+import 'package:sofa_open/motion.dart';
+import 'package:sofa_open/swing_meter.dart';
 
 void main() {
   testWidgets('Kalibrieren, freigeben und einen virtuellen Schlag anzeigen', (

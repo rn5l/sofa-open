@@ -126,4 +126,85 @@ test('Timeout after reconnect notifies the new sender and config change recreate
   reply('state', commands.at(-1).request, { hole: 2, turnId: 1 });
   assert.equal(replies.at(-1).hole, 2);
   assert.equal(replies.at(-1).turnId, 1);
+
+  // Passing quality and aa appends them to iframe query and recreates frame when changed
+  const benchFrame = frame;
+  send('start', { players: 1, theme: 'sunlit', hole: 2, bench: true, quality: 'high', aa: 1 }, 'b');
+  assert.equal(benchFrame.removed, true);
+  assert.notEqual(frame, benchFrame);
+  assert.match(frame.src, /quality=high&aa=1/);
+
+  const highAaFrame = frame;
+  send('start', { players: 1, theme: 'sunlit', hole: 2, bench: true, quality: 'high', aa: 0 }, 'b');
+  assert.equal(highAaFrame.removed, true);
+  assert.notEqual(frame, highAaFrame);
+  assert.match(frame.src, /quality=high&aa=0/);
+});
+
+test('Dual namespace routes replies, resumes, and timeouts on each sender namespace', () => {
+  const receiverExports = { module: { exports: {} } };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/receiver.js'), 'utf8'), receiverExports);
+  const { channel, legacyChannel, channels } = receiverExports.module.exports;
+  assert.equal(channel, 'urn:x-cast:us.ludewig.sofaopen.game');
+  assert.equal(legacyChannel, 'urn:x-cast:com.swingclub.game');
+  assert.deepEqual([...channels], [channel, legacyChannel]);
+
+  const commands = [];
+  const replies = [];
+  const timeouts = [];
+  let receive, frame;
+  const sandbox = {
+    window: { addEventListener: (_, fn) => { receive = fn; } },
+    location: { origin: 'https://receiver.example' },
+    document: {
+      createElement: () => ({
+        style: {}, dataset: {}, remove() {},
+        contentWindow: { postMessage: data => commands.push(data) }
+      }),
+      body: { append: element => { frame = element; } }
+    },
+    setTimeout: fn => { timeouts.push(fn); }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/golf-cast.js'), 'utf8'), sandbox);
+  const handle = sandbox.createGolfPreview({
+    sendCustomMessage: (ns, id, message) => replies.push({ ns, id, ...message })
+  }, channel);
+
+  let revision = 0;
+  const send = (ns, golfGame, extra = {}, sender = 'a') =>
+    handle(sender, { golfGame, revision: ++revision, ...extra }, ns);
+  const reply = (type, request, extra = {}) => receive({
+    source: frame.contentWindow, origin: sandbox.location.origin,
+    data: { source: 'swingclub-golf', type, request, ...extra }
+  });
+
+  // Idle resume on legacy namespace replies on legacy namespace
+  send(legacyChannel, 'resume', {}, 'old');
+  assert.equal(replies.at(-1).ns, legacyChannel);
+  assert.equal(replies.at(-1).id, 'old');
+  assert.equal(replies.at(-1).type, 'idle');
+
+  // Start and shot on primary Sofa Open namespace reply on primary namespace
+  send(channel, 'start', { players: 1, theme: 'sunlit', hole: 1 }, 'new');
+  reply('ready');
+  reply('state', commands.at(-1).request, { turnId: 1 });
+  assert.equal(replies.at(-1).ns, channel);
+  assert.equal(replies.at(-1).id, 'new');
+
+  send(channel, 'shot', { turnId: 1, shot: { club: 'driver', power: 0.8 } }, 'new');
+  const shotRev = revision;
+  reply('started', commands.at(-1).request);
+  assert.equal(replies.at(-1).ns, channel);
+
+  // Reconnect from a legacy sender redirects the pending timeout to that sender's namespace
+  send(legacyChannel, 'resume', {}, 'old2');
+  reply('snapshot', commands.at(-1).request, { turnId: 1 });
+  assert.equal(replies.at(-1).ns, legacyChannel);
+  assert.equal(replies.at(-1).id, 'old2');
+
+  timeouts.at(-1)();
+  assert.equal(replies.at(-1).ns, legacyChannel);
+  assert.equal(replies.at(-1).id, 'old2');
+  assert.equal(replies.at(-1).type, 'timeout');
+  assert.equal(replies.at(-1).golfGame, shotRev);
 });
