@@ -57,7 +57,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `playerNames` | `string[]` | Bis zu 4 Namen (je max. 18 Zeichen) bei `start` |
 | `tee` | `'men' \| 'women'` | Abschlag (`Gelb` / `Rot`) |
 | `theme` | `'golden-hour' \| 'sunlit' \| 'nordic'` | Style Pack |
-| `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | HUD-Skin (Standard `'auto'`) |
+| `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | Legacy-Parameter; Desktop und TV verwenden das gemeinsame Sofa-Open-HUD. |
 | `bench` | `boolean` | FPS-/Draw-Overlay (`?bench=1`) |
 | `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `540`, min. `360`, max. `1080`) |
 | `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'soft'` | TV-Schattenmodus |

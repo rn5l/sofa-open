@@ -216,3 +216,21 @@ test('Dual namespace routes replies, resumes, and timeouts on each sender namesp
   assert.equal(replies.at(-1).type, 'timeout');
   assert.equal(replies.at(-1).golfGame, shotRev);
 });
+
+
+test('Address camera keeps the original view when clear and moves around a blocking tree', async () => {
+  const { isAddressViewBlocked, resolveAddressCamera } = await import('../src/scene/AddressCamera.ts');
+  const ball = { x: 0, y: 0.12, z: 0 };
+  const avatar = { x: 0.8, y: 1.1, z: 0 };
+  const desired = { x: 0.6, y: 3.1, z: -6.2 };
+  const output = { x: 0, y: 0, z: 0 };
+  const behind = { x: 0, z: 4, baseY: 0, height: 12, kind: 'broadleaf' };
+  const blocking = { x: 0.7, z: -3.2, baseY: 0, height: 12, kind: 'broadleaf' };
+  assert.equal(resolveAddressCamera(desired, ball, avatar, [behind], output, () => 0), false);
+  assert.deepEqual(output, desired);
+  assert.equal(isAddressViewBlocked(desired, avatar, [blocking]), true);
+  assert.equal(resolveAddressCamera(desired, ball, avatar, [blocking], output, () => 0), true);
+  assert.equal(isAddressViewBlocked(output, avatar, [blocking]), false);
+  assert.equal(isAddressViewBlocked(output, ball, [blocking]), false);
+  assert.notDeepEqual(output, desired);
+});

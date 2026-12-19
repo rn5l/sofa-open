@@ -35,17 +35,18 @@ import {
   type ShotCommand,
   type SpinMode,
   type SwingPreviewState,
-  type TeeBoxCategory
+  type TeeBoxCategory,
+  type TreeCollider
 } from '@golf2/golf-core';
 import { SwingInputManager } from './input/SwingInputManager';
 import { ImpactParticles } from './scene/ImpactParticles';
 import { CourseBuilder } from './scene/CourseBuilder';
+import { resolveAddressCamera } from './scene/AddressCamera';
 import { createBallDimpleTexture } from './scene/ProceduralTextures';
 import {
   createAtmosphericSkyMaterial,
   resolveCourseTheme,
   type CourseThemeId,
-  type HudThemeId,
   type ThemeDefinition
 } from './scene/themes';
 import { MinimapRenderer } from './ui/MinimapRenderer';
@@ -100,18 +101,18 @@ class GolfGameApp {
   );
   private readonly swingInput: SwingInputManager;
 
-  // Ball, tee peg, ground blob shadow, aim ribbon, and pre-allocated flight trail
+  // Ball, tee peg, ground blob shadow, and pre-allocated flight guides
   private readonly ballVisualRadius = 0.052;
   private readonly ballMesh: THREE.Mesh;
   private readonly teePegMesh: THREE.Mesh;
   private readonly ballShadow: THREE.Mesh;
-  private readonly aimRibbon: THREE.Mesh;
+  private readonly aimLine: THREE.Line;
   private readonly targetRing: THREE.Mesh;
-  private readonly rollPreviewLine: THREE.Line;
   private readonly maxTrailPoints = 120;
   private readonly trailPositions = new Float32Array(120 * 3);
   private readonly trailLine: THREE.Line;
-  private trailPoints: THREE.Vector3[] = [];
+  private trailPointCount = 0;
+  private readonly lastTrailPoint = new THREE.Vector3();
 
   // Game configuration & round state
   private readonly tvMode: boolean;
@@ -123,7 +124,6 @@ class GolfGameApp {
   private readonly shadowRes: number;
   private readonly tvShadowMode: 'off' | 'basic' | 'soft';
   private activeTheme: ThemeDefinition;
-  private hudOverride: HudThemeId | 'auto' = 'auto';
   private avatarManualOverride = false;
   private quality: GameQuality = 'high';
   private avatarStyle: AvatarStyle = 'solid';
@@ -145,6 +145,7 @@ class GolfGameApp {
   private flightTime = 0;
   private shotResultTimer = 0;
   private readonly flightReadout = document.getElementById('flight-readout')!;
+  private readonly flightDistance = document.getElementById('flight-distance')!;
   private readonly powerBar = document.getElementById('tv-power')!;
   private readonly swingCurve = document.getElementById('tv-swing-curve')!;
   private readonly swingTip = document.getElementById('tv-swing-tip')!;
@@ -157,6 +158,11 @@ class GolfGameApp {
   private avatarBaseConfig!: AvatarConfig;
   private avatarOutfitColor: string | null = null;
   private readonly result = document.getElementById('shot-result')!;
+  private readonly resultDistance = document.getElementById('shot-result-distance')!;
+  private readonly resultCarryRoll = document.getElementById('shot-result-carry-roll')!;
+  private readonly resultCarry = document.getElementById('shot-result-carry')!;
+  private readonly resultRoll = document.getElementById('shot-result-roll')!;
+  private readonly resultRemaining = document.getElementById('shot-result-remaining')!;
   private readonly range = document.getElementById('tv-range')!;
   private lastFlightUpdate = -1;
   private turnId = 0;
@@ -184,6 +190,15 @@ class GolfGameApp {
   private cameraTargetPos = new THREE.Vector3();
   private cameraLookAt = new THREE.Vector3();
   private currentLookAt = new THREE.Vector3();
+  private readonly cachedCameraDesired = new THREE.Vector3();
+  private readonly cachedCameraResolved = new THREE.Vector3();
+  private readonly cachedAvatarSight = new THREE.Vector3();
+  private readonly cameraAvatarSight = new THREE.Vector3();
+  private readonly cameraBallSight = new THREE.Vector3();
+  private cachedCameraTrees?: readonly TreeCollider[];
+  private cachedCameraTurn = -1;
+  private cameraAdjusted = false;
+  private readonly cameraGroundHeight = (x: number, z: number) => this.courseBuilder.sampleRenderedHeight(x, z);
   private calloutTimer = 0;
   private pendingResetTimer = 0;
   private canvasOrbitYawOffset = 0;
@@ -254,10 +269,6 @@ class GolfGameApp {
     this.shadowRes = useHighGraphics ? 2048 : 1024;
 
     this.activeTheme = resolveCourseTheme(params.get('theme') ?? 'sunlit');
-    const hudParam = params.get('hud');
-    if (hudParam === 'clubhouse' || hudParam === 'sunlit' || hudParam === 'nordic') {
-      this.hudOverride = hudParam;
-    }
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -319,88 +330,33 @@ class GolfGameApp {
     this.ballShadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.ballShadow, this.impact.points);
 
-    // Luminous glowing tapered 3D shot preview ribbon
-    const aimMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uColor: { value: new THREE.Color(this.activeTheme.palette.aimRibbon) },
-        uOpacity: { value: 0.72 }
-      },
-      vertexShader: `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`,
-      fragmentShader: `
-uniform vec3 uColor;
-uniform float uOpacity;
-varying vec2 vUv;
-void main() {
-  float edge = abs(vUv.x * 2.0 - 1.0);
-  float glow = 0.36 + 0.64 * pow(edge, 1.35);
-  float startFade = smoothstep(0.0, 0.04, vUv.y);
-  float endFade = 1.0 - smoothstep(0.84, 1.0, vUv.y);
-  float alpha = glow * startFade * endFade * uOpacity;
-  vec3 col = mix(uColor, vec3(1.0, 1.0, 0.92), pow(edge, 2.5) * 0.45);
-  gl_FragColor = vec4(col, alpha);
-}`
-    });
-    this.aimRibbon = new THREE.Mesh(new THREE.BufferGeometry(), aimMat);
-    this.aimRibbon.renderOrder = 15;
-    this.scene.add(this.aimRibbon);
+    // A single, opaque trajectory line. The fast solver produces at most 217 carry samples.
+    const aimGeometry = new THREE.BufferGeometry();
+    aimGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(256 * 3), 3)
+      .setUsage(THREE.DynamicDrawUsage));
+    aimGeometry.setDrawRange(0, 0);
+    this.aimLine = new THREE.Line(aimGeometry,
+      new THREE.LineBasicMaterial({ color: this.activeTheme.shotArc.color, toneMapped: false }));
+    this.aimLine.frustumCulled = false;
+    this.scene.add(this.aimLine);
 
-    // Target landing ring (inner crisp ring + outer soft glow ring when enabled by style pack)
+    // Thin carry landing marker without a separate transparent glow mesh.
     this.targetRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.68, 0.96, 36),
-      new THREE.MeshBasicMaterial({
-        color: this.activeTheme.shotArc.ringColor,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false
-      })
+      new THREE.RingGeometry(0.82, 1, 24),
+      new THREE.MeshBasicMaterial({ color: this.activeTheme.shotArc.ringColor, toneMapped: false })
     );
     this.targetRing.rotation.x = -Math.PI / 2;
-    this.targetRing.renderOrder = 15;
-
-    const targetOuterGlow = new THREE.Mesh(
-      new THREE.RingGeometry(1.14, 1.82, 36),
-      new THREE.MeshBasicMaterial({
-        color: this.activeTheme.shotArc.ringColor,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.56,
-        depthWrite: false
-      })
-    );
-    targetOuterGlow.name = 'target-ring-glow';
-    this.targetRing.add(targetOuterGlow);
     this.scene.add(this.targetRing);
-
-    this.rollPreviewLine = new THREE.Line(
-      new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({
-        color: '#38bdf8',
-        transparent: true,
-        opacity: 0.8,
-        depthWrite: false
-      })
-    );
-    this.rollPreviewLine.renderOrder = 15;
-    this.rollPreviewLine.visible = false;
-    this.scene.add(this.rollPreviewLine);
 
     // Pre-allocated shot flight trail (zero GC/GPU allocations in flight)
     const trailGeo = new THREE.BufferGeometry();
-    trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3));
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3).setUsage(THREE.DynamicDrawUsage));
     trailGeo.setDrawRange(0, 0);
     this.trailLine = new THREE.Line(
       trailGeo,
-      new THREE.LineBasicMaterial({ color: this.activeTheme.palette.trail, transparent: true, opacity: 0.85 })
+      new THREE.LineBasicMaterial({ color: this.activeTheme.palette.trail, toneMapped: false })
     );
+    this.trailLine.frustumCulled = false;
     this.scene.add(this.trailLine);
 
     // Swing Controller (Drag + 3-Click)
@@ -436,7 +392,7 @@ void main() {
     this.syncCourseSelectorOptions();
 
     this.applyQualitySettings();
-    this.applyTheme(this.activeTheme.id, this.hudOverride, true);
+    this.applyTheme(this.activeTheme.id, true);
     this.courseBuilder.buildUnifiedCourseWorld(this.quality);
     this.bindUIEvents();
     this.syncHandicapUI();
@@ -553,7 +509,7 @@ void main() {
     this.requestShadowMapUpdate();
   }
 
-  private switchStylePackWithOverlay(themeId: CourseThemeId, hudOverride: HudThemeId | 'auto'): void {
+  private switchStylePackWithOverlay(themeId: CourseThemeId): void {
     const theme = resolveCourseTheme(themeId);
     const overlay = document.getElementById('pack-loading-overlay');
     const titleEl = document.getElementById('pack-loading-title');
@@ -563,7 +519,7 @@ void main() {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         try {
-          this.applyTheme(themeId, hudOverride, false);
+          this.applyTheme(themeId);
         } finally {
           if (overlay) overlay.hidden = true;
         }
@@ -571,14 +527,10 @@ void main() {
     });
   }
 
-  private applyTheme(themeId: CourseThemeId, hudOverride: HudThemeId | 'auto' = this.hudOverride, skipRebuild = false): void {
+  private applyTheme(themeId: CourseThemeId, skipRebuild = false): void {
     const theme = resolveCourseTheme(themeId);
     this.activeTheme = theme;
-    this.hudOverride = hudOverride;
-    const hudTheme: HudThemeId = hudOverride === 'auto' ? theme.defaultHud : hudOverride;
-
     document.documentElement.dataset.theme = theme.id;
-    document.documentElement.dataset.hudTheme = hudTheme;
     this.renderer.toneMappingExposure = theme.lighting.exposure;
 
     this.scene.fog =
@@ -607,19 +559,10 @@ void main() {
       this.sunDirection.set(...theme.lighting.sunPos).normalize();
     }
 
-    const aimMat = this.aimRibbon.material as THREE.ShaderMaterial;
-    aimMat.uniforms.uColor.value.set(theme.shotArc.color);
-    aimMat.uniforms.uOpacity.value = theme.shotArc.opacity;
+    (this.aimLine.material as THREE.LineBasicMaterial).color.set(theme.shotArc.color);
     (this.targetRing.material as THREE.MeshBasicMaterial).color.set(theme.shotArc.ringColor);
-    (this.targetRing.material as THREE.MeshBasicMaterial).opacity = theme.shotArc.ringGlow ? 0.88 : 0.68;
-    const glowChild = this.targetRing.getObjectByName('target-ring-glow') as THREE.Mesh | undefined;
-    if (glowChild) {
-      glowChild.visible = theme.shotArc.ringGlow;
-      (glowChild.material as THREE.MeshBasicMaterial).color.set(theme.shotArc.ringColor);
-    }
     (this.trailLine.material as THREE.LineBasicMaterial).color.set(theme.palette.trail);
 
-    this.minimap.setTheme(theme, hudTheme);
     if (!this.avatarManualOverride) {
       const preset = theme.defaultAvatarPreset === 'tour' && savedGolfer.preset === 'tour'
         ? savedGolfer as AvatarConfig : AVATAR_PRESETS[theme.defaultAvatarPreset];
@@ -638,8 +581,6 @@ void main() {
 
     const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
     if (themeSel) themeSel.value = theme.id;
-    const hudSel = document.getElementById('select-hud-skin') as HTMLSelectElement | null;
-    if (hudSel) hudSel.value = hudOverride;
     const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement | null;
     if (avatarSel && !this.avatarManualOverride) avatarSel.value = theme.defaultAvatarPreset === 'tour' ? 'tour' : this.avatarStyle;
   }
@@ -757,7 +698,6 @@ void main() {
       const qualitySel = document.getElementById('select-quality') as HTMLSelectElement;
       const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement;
       const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
-      const hudSel = document.getElementById('select-hud-skin') as HTMLSelectElement | null;
       const soundChk = document.getElementById('toggle-sound') as HTMLInputElement;
 
       const prevCourseId = getActiveCourse().id;
@@ -799,9 +739,9 @@ void main() {
         this.courseBuilder.buildUnifiedCourseWorld(this.quality);
       }
       if (themeChanged) {
-        this.switchStylePackWithOverlay(nextThemeId, (hudSel?.value as HudThemeId | 'auto') ?? 'auto');
-      } else if (themeSel && hudSel) {
-        this.applyTheme(nextThemeId, hudSel.value as HudThemeId | 'auto');
+        this.switchStylePackWithOverlay(nextThemeId);
+      } else if (themeSel) {
+        this.applyTheme(nextThemeId);
       }
 
       menuDialog?.close();
@@ -961,7 +901,9 @@ void main() {
 
   private loadHole(holeIdx: number): void {
     window.clearTimeout(this.pendingResetTimer);
+    window.clearTimeout(this.shotResultTimer);
     this.result.hidden = true;
+    this.flightReadout.hidden = true;
     this.impact.points.visible = false;
     this.activeHoleIdx = holeIdx;
     const hole = this.activeHole;
@@ -1003,8 +945,7 @@ void main() {
     this.currentTurnIdx = 0;
     this.shotInProgress = false;
     this.cameraMode = 'address';
-    this.trailPoints = [];
-    this.updateTrailGeometry();
+    this.clearTrail();
 
     this.prepareNextTurn();
     this.snapCameraImmediate();
@@ -1150,15 +1091,16 @@ void main() {
 
     this.shotInProgress = true;
     this.avatar.root.visible = true;
+    window.clearTimeout(this.shotResultTimer);
     this.result.hidden = true;
+    this.flightReadout.hidden = true;
     this.practiceResultShown = false;
     this.showSwingMeter(shot.power, measured?.deviationDeg ?? shot.faceAngleDeg, measured?.sideSpin ?? 0, 'SCHLAG');
     this.swingMeterTimer = window.setTimeout(() => this.hideSwingMeter(), 1800);
     this.lastFlightUpdate = -1;
     this.swingInput.setEnabled(false);
-    this.aimRibbon.visible = false;
+    this.aimLine.visible = false;
     this.targetRing.visible = false;
-    this.rollPreviewLine.visible = false;
     this.cameraMode = 'address';
 
     this.shotStartPos.copy(state.ball.pos);
@@ -1167,8 +1109,8 @@ void main() {
     this.followYaw = this.aimYawRad;
     this.returnOrbit = undefined;
     this.shotStartWallMs = performance.now();
-    this.trailPoints = [state.ball.pos.clone()];
-    this.updateTrailGeometry();
+    this.clearTrail();
+    this.appendTrailPoint(state.ball.pos);
 
     state.strokes += 1;
     this.updateHUD();
@@ -1350,7 +1292,9 @@ void main() {
       this.playerProfile
     );
 
-    const liftedPts: THREE.Vector3[] = [];
+    const geometry = this.aimLine.geometry;
+    const positions = geometry.attributes.position;
+    let pointCount = 0;
     let simCarryPos: THREE.Vector3 | null = null;
     let simCarryDist = 0;
 
@@ -1366,7 +1310,7 @@ void main() {
         const px = state.ball.pos.x + dirX * d;
         const pz = state.ball.pos.z + dirZ * d;
         const py = this.courseBuilder.sampleRenderedHeight(px, pz) + 0.06;
-        liftedPts.push(new THREE.Vector3(px, py, pz));
+        positions.setXYZ(pointCount++, px, py, pz);
       }
     } else {
       const sim = computeFastShotEstimate(
@@ -1389,65 +1333,24 @@ void main() {
         const p = sim.carryPoints[idx];
         const groundH = this.courseBuilder.sampleRenderedHeight(p.x, p.z);
         const minOffset = idx === 0 ? 0.04 : 0.05;
-        liftedPts.push(new THREE.Vector3(p.x, Math.max(p.y, groundH + minOffset), p.z));
+        positions.setXYZ(pointCount++, p.x, Math.max(p.y, groundH + minOffset), p.z);
       }
-      if (liftedPts.length < 2) {
-        const fallbackEnd = sim.carryPos.clone();
-        fallbackEnd.y = Math.max(
-          fallbackEnd.y,
-          this.courseBuilder.sampleRenderedHeight(fallbackEnd.x, fallbackEnd.z) + 0.06
-        );
-        liftedPts.push(fallbackEnd);
+      if (pointCount < 2) {
+        const end = sim.carryPos;
+        positions.setXYZ(pointCount++, end.x,
+          Math.max(end.y, this.courseBuilder.sampleRenderedHeight(end.x, end.z) + 0.06), end.z);
       }
     }
 
 
-    const nPts = liftedPts.length;
-    const sideX = Math.cos(this.aimYawRad);
-    const sideZ = -Math.sin(this.aimYawRad);
-    const baseHalfWidth = club.isPutter ? 0.032 : this.activeTheme.shotArc.baseWidth * 0.5;
-    const geometry = this.aimRibbon.geometry;
-    // Keep GPU buffers across aim changes. Each sample has two vertices per strip.
-    if (!geometry.index || geometry.attributes.position.count < nPts * 4) {
-      geometry.dispose();
-      const capacity = Math.max(256, nPts);
-      const dynamic = <T extends THREE.BufferAttribute>(attr: T) => attr.setUsage(THREE.DynamicDrawUsage);
-      geometry.setAttribute('position', dynamic(new THREE.BufferAttribute(new Float32Array(capacity * 12), 3)));
-      geometry.setAttribute('uv', dynamic(new THREE.BufferAttribute(new Float32Array(capacity * 8), 2)));
-      geometry.setIndex(dynamic(new THREE.BufferAttribute(new Uint16Array(capacity * 12), 1)));
-      this.aimRibbon.frustumCulled = false;
-    }
-    const positions = geometry.attributes.position;
-    const uvs = geometry.attributes.uv;
-    const indices = geometry.index!;
-    let count = 0;
-    for (let strip = 0; strip < (club.isPutter ? 1 : 2); strip++) {
-      for (let i = 0; i < nPts; i++) {
-        const t = i / (nPts - 1);
-        const pt = liftedPts[i];
-        const hw = baseHalfWidth * (1 - t * 0.42);
-        const idx = (strip * nPts + i) * 2;
-        const x = strip ? 0 : sideX * hw;
-        const z = strip ? 0 : sideZ * hw;
-        const y = strip ? hw : 0;
-        positions.setXYZ(idx, pt.x - x, pt.y - y, pt.z - z);
-        positions.setXYZ(idx + 1, pt.x + x, pt.y + y, pt.z + z);
-        uvs.setXY(idx, 0, t);
-        uvs.setXY(idx + 1, 1, t);
-        if (i + 1 < nPts) {
-          indices.set([idx, idx + 1, idx + 2, idx + 1, idx + 3, idx + 2], count);
-          count += 6;
-        }
-      }
-    }
-    geometry.setDrawRange(0, count);
-    positions.needsUpdate = uvs.needsUpdate = indices.needsUpdate = true;
-    this.aimRibbon.visible = !this.shotInProgress;
+    geometry.setDrawRange(0, pointCount);
+    positions.needsUpdate = true;
+    this.aimLine.visible = !this.shotInProgress;
 
     if (!this.shotInProgress && !club.isPutter && simCarryPos) {
       this.landingPoint = simCarryPos;
       const carryGroundY = this.courseBuilder.sampleRenderedHeight(simCarryPos.x, simCarryPos.z);
-      const ringScale = Math.max(0.85, Math.min(4.8, simCarryDist / 38));
+      const ringScale = Math.max(0.7, Math.min(2.8, simCarryDist / 55));
       this.targetRing.scale.setScalar(ringScale);
       this.targetRing.position.set(simCarryPos.x, Math.max(simCarryPos.y, carryGroundY) + 0.06, simCarryPos.z);
       this.targetRing.visible = true;
@@ -1456,23 +1359,26 @@ void main() {
       this.targetRing.visible = false;
     }
 
-    // Keep 3D view focused on carry arc + ground ring; rollout stop is shown on the blue meter bar
-
-    this.rollPreviewLine.visible = false;
   }
 
-  private updateTrailGeometry(): void {
-    const count = Math.min(this.trailPoints.length, this.maxTrailPoints);
-    const posAttr = this.trailLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < count; i++) {
-      const pt = this.trailPoints[i];
-      const base = i * 3;
-      this.trailPositions[base] = pt.x;
-      this.trailPositions[base + 1] = pt.y;
-      this.trailPositions[base + 2] = pt.z;
+  private clearTrail(): void {
+    this.trailPointCount = 0;
+    this.trailLine.geometry.setDrawRange(0, 0);
+  }
+
+  private appendTrailPoint(point: THREE.Vector3): void {
+    if (this.trailPointCount > 0 && this.lastTrailPoint.distanceToSquared(point) <= 0.65 * 0.65) return;
+    if (this.trailPointCount === this.maxTrailPoints) {
+      this.trailPositions.copyWithin(0, 3);
+      this.trailPointCount--;
     }
-    posAttr.needsUpdate = true;
-    this.trailLine.geometry.setDrawRange(0, count);
+    const offset = this.trailPointCount++ * 3;
+    this.trailPositions[offset] = point.x;
+    this.trailPositions[offset + 1] = point.y;
+    this.trailPositions[offset + 2] = point.z;
+    this.lastTrailPoint.copy(point);
+    this.trailLine.geometry.attributes.position.needsUpdate = true;
+    this.trailLine.geometry.setDrawRange(0, this.trailPointCount);
   }
 
   private showCallout(text: string, variant: 'default' | 'gold' | 'hazard' = 'default', durationMs = 2000): void {
@@ -1498,12 +1404,17 @@ void main() {
     );
     document.body.classList.remove('in-flight');
     this.flightReadout.hidden = true;
-    if (this.tvMode && !state.ball.holedOut && state.ball.hazard === 'none') {
+    this.clearTrail();
+    if (!state.ball.holedOut && state.ball.hazard === 'none') {
       const remaining = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
-      const fmt = (v: number) => v.toFixed(v < 10 ? 2 : 1).replace('.', ',');
+      const fmt = (v: number) => v.toFixed(v < 10 ? 2 : 1).replace('.', ',') + ' m';
       const carry = state.ball.carryDistance;
-      const split = carry > 0 ? ' · Flug ' + fmt(carry) + ' m · Roll ' + fmt(distMoved - carry) + ' m' : '';
-      this.result.textContent = fmt(distMoved) + ' m' + split + ' · Rest ' + fmt(remaining) + ' m';
+      this.resultDistance.textContent = fmt(distMoved);
+      this.resultCarryRoll.hidden = carry <= 0;
+      this.resultCarry.textContent = fmt(carry);
+      this.resultRoll.textContent = fmt(distMoved - carry);
+      this.resultRemaining.hidden = this.players.length <= 1;
+      this.resultRemaining.textContent = `Rest ${fmt(remaining)}`;
       this.result.hidden = false;
       window.clearTimeout(this.shotResultTimer);
       this.shotResultTimer = window.setTimeout(() => { this.result.hidden = true; }, 2200);
@@ -1643,6 +1554,12 @@ void main() {
     renderScorecardTable(table, this.players, this.teeCategory, this.activeHoleIdx);
   }
 
+  private updatePinDistance(distance: number): void {
+    this.range.textContent = distance < 1
+      ? `${Math.round(distance * 100)} cm`
+      : `${distance.toFixed(distance < 10 ? 2 : 0).replace('.', ',')} m`;
+  }
+
   private updateHUD(): void {
     const hole = this.activeHole;
     const state = this.currentShotState;
@@ -1653,18 +1570,12 @@ void main() {
     const displayDist = distToPin < 1 ? Math.round(distToPin * 100) : distToPin.toFixed(distToPin < 10 ? 1 : 0);
     const unit = distToPin < 1 ? 'cm' : 'm';
     document.body.classList.toggle('putting', !!club.isPutter);
-    this.range.textContent = (distToPin < 1 ? Math.round(distToPin * 100) : distToPin.toFixed(distToPin < 10 ? 2 : 0).replace('.', ',')) + ' ' + unit;
+    this.updatePinDistance(distToPin);
     const holeDist = this.teeCategory === 'women' ? hole.distanceWomen : hole.distanceMen;
-    const hudTheme = document.documentElement.dataset.hudTheme ?? 'clubhouse';
 
     const holePillText = document.getElementById('hud-hole-pill-text');
     if (holePillText) {
-      holePillText.textContent =
-        hudTheme === 'nordic'
-          ? `${String(hole.number).padStart(2, '0')} / PAR ${hole.par} · ${holeDist} M`
-          : hudTheme === 'sunlit'
-            ? `LOCH ${hole.number} • PAR ${hole.par} • ${holeDist}m`
-            : `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m`;
+      holePillText.textContent = `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m`;
     }
     const numEl = document.getElementById('hud-hole-num');
     if (numEl) numEl.textContent = String(hole.number);
@@ -1677,7 +1588,7 @@ void main() {
 
     const playerPill = document.getElementById('hud-player-pill');
     if (playerPill) {
-      playerPill.hidden = !this.tvMode && this.players.length <= 1;
+      playerPill.hidden = false;
     }
     const hudRoot = document.getElementById('hud-root');
     if (hudRoot) hudRoot.dataset.multiplayer = String(this.players.length > 1);
@@ -1704,15 +1615,7 @@ void main() {
       this.playerProfile
     );
     const clubNameEl = document.getElementById('hud-club-name');
-    if (clubNameEl) {
-      clubNameEl.textContent =
-        hudTheme === 'nordic'
-          ? club.shortName
-          : hudTheme === 'clubhouse'
-            ? `${club.shortName} ${club.name.toUpperCase()}`
-            : `${club.shortName} ${club.name}`;
-    }
-    if (clubNameEl && this.tvMode) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
+    if (clubNameEl) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
     const clubMaxEl = document.getElementById('hud-club-max');
     if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m`;
     const clubDescEl = document.getElementById('hud-club-desc');
@@ -1820,8 +1723,7 @@ void main() {
     if (windArrow) windArrow.style.transform = `rotate(${-relWind}rad)`;
     const windSpeedEl = document.getElementById('hud-wind-speed');
     if (windSpeedEl) {
-      const speed = this.windSpeed.toFixed(1);
-      windSpeedEl.textContent = `${this.tvMode ? speed.replace('.', ',') : speed} m/s`;
+      windSpeedEl.textContent = `${this.windSpeed.toFixed(1).replace('.', ',')} m/s`;
     }
 
     this.minimap.render(hole, this.teeCategory, state.ball.pos.x, state.ball.pos.z,
@@ -1832,11 +1734,36 @@ void main() {
     this.updateCamera(0.016, true);
   }
 
+  private avoidAddressOcclusion(ballPos: THREE.Vector3): void {
+    const trees = this.courseBuilder.getCollidableTrees();
+    this.cameraAvatarSight.copy(this.avatar.root.position);
+    this.cameraAvatarSight.y += 1.05;
+    if (this.cachedCameraTurn !== this.turnId || this.cachedCameraTrees !== trees ||
+        this.cachedCameraDesired.distanceToSquared(this.cameraTargetPos) > 0.0004 ||
+        this.cachedAvatarSight.distanceToSquared(this.cameraAvatarSight) > 0.0004) {
+      this.cachedCameraTurn = this.turnId;
+      this.cachedCameraTrees = trees;
+      this.cachedCameraDesired.copy(this.cameraTargetPos);
+      this.cachedAvatarSight.copy(this.cameraAvatarSight);
+      this.cameraBallSight.copy(ballPos);
+      this.cameraBallSight.y += 0.12;
+      this.cameraAdjusted = resolveAddressCamera(this.cameraTargetPos, this.cameraBallSight,
+        this.cameraAvatarSight, trees, this.cachedCameraResolved, this.cameraGroundHeight);
+    }
+    if (!this.cameraAdjusted) return;
+    this.cameraTargetPos.copy(this.cachedCameraResolved);
+    // A closer or side-facing fallback must frame the golfer, not the distant fairway.
+    this.cameraLookAt.copy(this.cameraAvatarSight).lerp(this.cameraBallSight, 0.2);
+    this.cameraLookAt.x += Math.sin(this.aimYawRad) * 0.55;
+    this.cameraLookAt.z += Math.cos(this.aimYawRad) * 0.55;
+  }
+
   private updateCamera(dt: number, immediate = false): void {
     const hole = this.activeHole;
     const state = this.currentShotState;
     const pin = getPinPosition(hole);
     const ballPos = state.ball.pos;
+    let fallbackView = false;
     if (immediate || this.cameraMode !== 'address') this.returnOrbit = undefined;
     if (state.holedOut && !immediate) return;
 
@@ -1920,6 +1847,10 @@ void main() {
         ballPos.y + lookY,
         ballPos.z + dirZ * lookAhead + leftZ * (isPutting ? 0.0 : 0.14)
       );
+      if (!this.returnOrbit) {
+        this.avoidAddressOcclusion(ballPos);
+        fallbackView = this.cameraAdjusted;
+      }
     }
 
     const orbit = this.returnOrbit;
@@ -1946,6 +1877,14 @@ void main() {
     this.camera.position.lerp(this.cameraTargetPos, damp);
     this.currentLookAt.lerp(this.cameraLookAt, damp);
     this.camera.lookAt(this.currentLookAt);
+    // A very close emergency camera widens its view so the head and ball stay visible.
+    const fov = fallbackView ? THREE.MathUtils.clamp(
+      THREE.MathUtils.radToDeg(2 * Math.atan2(1.35, this.cameraTargetPos.distanceTo(this.cameraLookAt))),
+      44, 75) : 44;
+    if (Math.abs(this.camera.fov - fov) > 0.1) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   private adjustCameraZoom(delta: number): void {
@@ -2162,11 +2101,7 @@ void main() {
       if (!command) return;
 
       if (typeof msg.theme === 'string' && msg.theme !== this.activeTheme.id) {
-        const hudArg =
-          msg.hud === 'clubhouse' || msg.hud === 'sunlit' || msg.hud === 'nordic' || msg.hud === 'auto'
-            ? msg.hud
-            : 'auto';
-        this.applyTheme(msg.theme as CourseThemeId, hudArg);
+        this.applyTheme(msg.theme as CourseThemeId);
       }
 
       if (command === 'resume') {
@@ -2440,25 +2375,22 @@ void main() {
       this.ballShadow.scale.setScalar(Math.min(2.6, 1 + alt * 0.08));
       (this.ballShadow.material as THREE.MeshBasicMaterial).opacity = 0.42 / (1 + alt * 0.14);
       this.flightTime += dt;
-      if (this.tvMode && this.flightTime - this.lastFlightUpdate >= 0.125) {
+      if (this.flightTime - this.lastFlightUpdate >= 0.125) {
         this.lastFlightUpdate = this.flightTime;
         const pos = state.ball.pos;
         const meters = Math.hypot(pos.x - this.shotStartPos.x, pos.z - this.shotStartPos.z);
-        this.flightReadout.textContent = meters.toLocaleString('de-DE', {maximumFractionDigits: 1}) + ' m';
+        this.flightDistance.textContent = meters.toLocaleString('de-DE', {maximumFractionDigits: 1}) + ' m';
         this.flightReadout.hidden = false;
-        this.minimap.render(this.activeHole, this.teeCategory, pos.x, pos.z, this.aimYawRad, 0);
+        const pin = getPinPosition(this.activeHole);
+        this.updatePinDistance(Math.hypot(pos.x - pin.x, pos.z - pin.z));
+        if (this.tvMode) this.minimap.render(this.activeHole, this.teeCategory, pos.x, pos.z, this.aimYawRad, 0);
       }
       if (state.ball.holedOut) {
         this.ballMesh.visible = false;
         this.ballShadow.visible = false;
       }
 
-      const lastPt = this.trailPoints[this.trailPoints.length - 1];
-      if (!lastPt || lastPt.distanceTo(state.ball.pos) > 0.65) {
-        this.trailPoints.push(state.ball.pos.clone());
-        if (this.trailPoints.length > this.maxTrailPoints) this.trailPoints.shift();
-        this.updateTrailGeometry();
-      }
+      this.appendTrailPoint(state.ball.pos);
 
       for (const ev of events) {
         if (ev.type === 'bounce' && ev.speed && ev.speed > 1.2) {

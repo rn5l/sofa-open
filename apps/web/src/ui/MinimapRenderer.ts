@@ -6,7 +6,17 @@ import {
   type TeeBoxCategory,
   type Vec2
 } from '@golf2/golf-core';
-import { STYLE_PACKS, type HudThemeId, type StylePackDefinition } from '../packs/stylePacks';
+
+const MINIMAP_COLORS = {
+  rough: '#428735',
+  fairway: '#7dc94c',
+  green: '#9fe366',
+  bunker: '#f2e0aa',
+  water: '#3bb5e5',
+  line: '#ffe04b',
+  pin: '#e13b35',
+  strokeOutline: 'rgba(255, 255, 255, 0.94)'
+};
 
 export class MinimapRenderer {
   private readonly background = document.createElement('canvas');
@@ -14,20 +24,12 @@ export class MinimapRenderer {
   private cachedTee?: TeeBoxCategory;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private theme: StylePackDefinition = STYLE_PACKS['golden-hour'];
-  private hudTheme: HudThemeId = 'clubhouse';
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Unable to create 2D minimap context');
     this.ctx = ctx;
-  }
-
-  public setTheme(theme: StylePackDefinition, hudTheme: HudThemeId): void {
-    this.cachedHole = undefined;
-    this.theme = theme;
-    this.hudTheme = hudTheme;
   }
 
   public render(
@@ -39,10 +41,9 @@ export class MinimapRenderer {
     clubMaxMeters: number,
     landing?: Vec2 | null
   ): void {
-    const m = this.theme.minimap;
-    const isLandscape = m.layout === 'landscape';
-    const targetW = isLandscape ? 228 : 90;
-    const targetH = isLandscape ? 78 : 206;
+    const m = MINIMAP_COLORS;
+    const targetW = 90;
+    const targetH = 206;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const pxW = Math.round(targetW * dpr);
@@ -69,7 +70,7 @@ export class MinimapRenderer {
     const perpX = -dirZ;
     const perpZ = dirX;
 
-    // Local coordinates before landscape/portrait mapping:
+    // Local coordinates before portrait mapping:
     // u = along hole from tee (0) to pin (dist), v = lateral offset
     const toLocal = (wx: number, wz: number): { u: number; v: number } => {
       const rx = wx - tee.x;
@@ -102,30 +103,23 @@ export class MinimapRenderer {
     inspectPt(hole.green.x, hole.green.z, Math.max(hole.green.rx, hole.green.rz) + 14);
 
     const spanU = maxU - minU;
-    const padX = isLandscape ? 12 : 8;
-    const padY = isLandscape ? 8 : 10;
-    const availAlong = isLandscape ? targetW - padX * 2 : targetH - padY * 2;
-    const availCross = isLandscape ? targetH - padY * 2 : targetW - padX * 2;
+    const padX = 8;
+    const padY = 10;
+    const availAlong = targetH - padY * 2;
+    const availCross = targetW - padX * 2;
     const scale = Math.min(availAlong / spanU, availCross / (maxAbsV * 2));
-    const crossOffset = isLandscape ? targetH * 0.5 : targetW * 0.5;
-    const startAlong = isLandscape
-      ? padX + (availAlong - spanU * scale) * 0.5
-      : targetH - padY - (availAlong - spanU * scale) * 0.5;
+    const crossOffset = targetW * 0.5;
+    const startAlong = targetH - padY - (availAlong - spanU * scale) * 0.5;
 
     const toPx = (wx: number, wz: number): [number, number] => {
       const { u, v } = toLocal(wx, wz);
-      if (isLandscape) {
-        const px = startAlong + (u - minU) * scale;
-        const py = crossOffset - v * scale;
-        return [px, py];
-      }
       // Portrait: Tee at bottom, Green at top
       const py = startAlong - (u - minU) * scale;
       const px = crossOffset + v * scale;
       return [px, py];
     };
 
-    if (!m.lineArtOnly && this.cachedHole === hole && this.cachedTee === teeCat &&
+    if (this.cachedHole === hole && this.cachedTee === teeCat &&
         this.background.width === pxW && this.background.height === pxH) {
       ctx.drawImage(this.background, 0, 0, targetW, targetH);
     } else {
@@ -245,63 +239,12 @@ export class MinimapRenderer {
         }
       };
 
-      if (m.lineArtOnly) {
-        // Nordic architectural topographic schematic — fine delicate strokes, zero box fill
-        strokeCorridor(10, 'rgba(44, 58, 68, 0.42)');
-        ctx.save();
-        ctx.globalCompositeOperation = 'destination-out';
-        strokeCorridor(8.4, '#000000');
-        ctx.restore();
-
-        ctx.strokeStyle = m.border;
-        ctx.lineWidth = 1.1;
-        for (const w of hole.water) {
-          drawZonePolygon(w.x, w.z, w.rx, w.rz, w.rotation, w.contour, 1);
-          ctx.fillStyle = m.water;
-          ctx.fill();
-          ctx.stroke();
-        }
-        for (const b of hole.bunkers) {
-          drawZonePolygon(b.x, b.z, b.rx, b.rz, b.rotation, b.contour, 1);
-          ctx.stroke();
-        }
-        drawZonePolygon(hole.green.x, hole.green.z, hole.green.rx, hole.green.rz, hole.green.rotation, hole.green.contour, 1);
-        ctx.fillStyle = m.green;
+      // White outer island contour keeps the minimap legible on every course.
+      strokeCorridor(11.5, m.strokeOutline, m.strokeOutline);
+      for (const w of hole.water) {
+        drawZonePolygon(w.x, w.z, w.rx + 4, w.rz + 4, w.rotation, w.contour, 1.15);
+        ctx.fillStyle = m.strokeOutline;
         ctx.fill();
-        ctx.stroke();
-
-        // Subtle centerline sight dash
-        const [bx, by] = toPx(ballX, ballZ);
-        const [px, py] = toPx(pin.x, pin.z);
-        ctx.strokeStyle = 'rgba(44, 58, 68, 0.55)';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(bx, by);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Ball & Pin dots
-        ctx.fillStyle = '#2c3a44';
-        ctx.beginPath();
-        ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(px, py, 2.6, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-        return;
-      }
-
-      // Standard Golden-Hour (dark capsule inside card) or Sunlit (contoured frameless island with crisp white rim)
-      if (m.strokeOutline) {
-        // Sunlit white outer island contour outline + deep green outer rough silhouette
-        strokeCorridor(11.5, m.strokeOutline, m.strokeOutline);
-        for (const w of hole.water) {
-          drawZonePolygon(w.x, w.z, w.rx + 4, w.rz + 4, w.rotation, w.contour, 1.15);
-          ctx.fillStyle = m.strokeOutline;
-          ctx.fill();
-        }
       }
 
       // Outer contoured rough silhouette inside island/card
@@ -408,7 +351,7 @@ export class MinimapRenderer {
 
     // Ball position
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = this.hudTheme === 'sunlit' ? '#13263a' : '#111812';
+    ctx.strokeStyle = '#13263a';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(bx, by, 3.1, 0, Math.PI * 2);

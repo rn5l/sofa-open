@@ -4,35 +4,13 @@ import type { AvatarPresetId } from '../avatar/GolferAvatar';
 
 export type StylePackId = 'golden-hour' | 'sunlit' | 'nordic';
 export type CourseThemeId = StylePackId;
-export type HudThemeId = 'clubhouse' | 'sunlit' | 'nordic';
 export type TeePlatformStyle = 'turf-terrace' | 'sunlit-mound' | 'concrete-plinth';
 export type WaterPackStyle = 'mirror-reflector' | 'turquoise-sparkle';
 export type TreePackStyle = 'clubhouse-conifer' | 'sunlit-lush' | 'nordic-sculptural';
 export type SceneryStyle = TreePackStyle | 'clubhouse-pines' | 'diorama-lush' | 'minimal-faceted';
-export type MinimapLayout = 'landscape' | 'portrait';
-
-export interface MinimapStyleConfig {
-  layout: MinimapLayout;
-  /** Compact frameless floating outline/card vs rounded cutout */
-  lineArtOnly?: boolean;
-  bg: string;
-  border: string;
-  rough: string;
-  fairway: string;
-  green: string;
-  bunker: string;
-  water: string;
-  line: string;
-  pin: string;
-  strokeOutline?: string;
-}
-
 export interface ShotArcStyleConfig {
   color: string;
-  opacity: number;
-  baseWidth: number;
   ringColor: string;
-  ringGlow: boolean;
 }
 
 export interface StylePackPalette {
@@ -56,7 +34,6 @@ export interface StylePackPalette {
   treeBottom: string;
   pineTop: string;
   pineBottom: string;
-  aimRibbon: string;
   targetRing: string;
   trail: string;
   flag: string;
@@ -98,7 +75,6 @@ export interface StylePackDefinition {
   id: StylePackId;
   name: string;
   subtitle: string;
-  defaultHud: HudThemeId;
   defaultAvatarPreset: AvatarPresetId;
   sceneryStyle: TreePackStyle;
   teePlatform: TeePlatformStyle;
@@ -108,7 +84,6 @@ export interface StylePackDefinition {
   palette: StylePackPalette;
   lighting: StylePackLighting;
   shotArc: ShotArcStyleConfig;
-  minimap: MinimapStyleConfig;
   optionalAssets?: OptionalPackAssets;
 }
 
@@ -119,7 +94,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     id: 'golden-hour',
     name: 'Golden-Hour Clubhouse',
     subtitle: 'Warm dusk broadcast sun, mowed stripes, dark pine silhouettes & mirror pond',
-    defaultHud: 'clubhouse',
     defaultAvatarPreset: 'switch-clean',
     sceneryStyle: 'clubhouse-conifer',
     teePlatform: 'turf-terrace',
@@ -147,7 +121,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       treeBottom: '#344a22',
       pineTop: '#6d883a',
       pineBottom: '#2d401e',
-      aimRibbon: '#e2eb76',
       targetRing: '#e2eb76',
       trail: '#f0e28c',
       flag: '#f4efe2',
@@ -176,22 +149,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     },
     shotArc: {
       color: '#e2eb76',
-      opacity: 0.72,
-      baseWidth: 0.44,
-      ringColor: '#e2eb76',
-      ringGlow: false
-    },
-    minimap: {
-      layout: 'landscape',
-      bg: 'rgba(20, 32, 22, 0.72)',
-      border: 'rgba(182, 214, 78, 0.34)',
-      rough: '#233621',
-      fairway: '#5f8433',
-      green: '#8bc34a',
-      bunker: '#d9b574',
-      water: '#243a40',
-      line: '#edf5a8',
-      pin: '#ffffff'
+      ringColor: '#e2eb76'
     },
     optionalAssets: {
       pineGlb: './assets/trees/PineTree_1.glb',
@@ -203,7 +161,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     id: 'sunlit',
     name: 'Sunlit Resort',
     subtitle: 'Crisp blue skies, lush sculpted oaks, turquoise water & athletic resort UI',
-    defaultHud: 'sunlit',
     defaultAvatarPreset: 'tour',
     sceneryStyle: 'sunlit-lush',
     teePlatform: 'sunlit-mound',
@@ -231,7 +188,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       treeBottom: '#2d7a2c',
       pineTop: '#4da843',
       pineBottom: '#236629',
-      aimRibbon: '#ffe04b',
       targetRing: '#3ce6ff',
       trail: '#fff4a3',
       flag: '#e13b35',
@@ -259,23 +215,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     },
     shotArc: {
       color: '#ffdd47',
-      opacity: 0.78,
-      baseWidth: 0.56,
-      ringColor: '#38e8ff',
-      ringGlow: true
-    },
-    minimap: {
-      layout: 'portrait',
-      bg: 'transparent',
-      border: '#ffffff',
-      rough: '#428735',
-      fairway: '#7dc94c',
-      green: '#9fe366',
-      bunker: '#f2e0aa',
-      water: '#3bb5e5',
-      line: '#ffe04b',
-      pin: '#e13b35',
-      strokeOutline: 'rgba(255, 255, 255, 0.94)'
+      ringColor: '#38e8ff'
     },
     optionalAssets: {
       pineGlb: './assets/trees/PineTree_2.glb',
@@ -287,7 +227,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     id: 'nordic',
     name: 'Nordic Architectural Minimal',
     subtitle: 'Architectural sage greens, grass tees, matte trees & frosted silhouette',
-    defaultHud: 'nordic',
     defaultAvatarPreset: 'minimal-silhouette',
     sceneryStyle: 'nordic-sculptural',
     teePlatform: 'turf-terrace',
@@ -315,7 +254,6 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       treeBottom: '#7e8f7b',
       pineTop: '#b7c2b0',
       pineBottom: '#738470',
-      aimRibbon: '#ffffff',
       targetRing: '#ffffff',
       trail: '#ffffff',
       flag: '#ffffff',
@@ -343,23 +281,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     },
     shotArc: {
       color: '#ffffff',
-      opacity: 0.72,
-      baseWidth: 0.48,
-      ringColor: '#ffffff',
-      ringGlow: false
-    },
-    minimap: {
-      layout: 'landscape',
-      lineArtOnly: true,
-      bg: 'transparent',
-      border: '#2c3a44',
-      rough: 'transparent',
-      fairway: 'rgba(44, 58, 68, 0.08)',
-      green: 'rgba(44, 58, 68, 0.14)',
-      bunker: 'transparent',
-      water: 'rgba(44, 58, 68, 0.12)',
-      line: '#2c3a44',
-      pin: '#2c3a44'
+      ringColor: '#ffffff'
     },
     optionalAssets: {
       pineGlb: './assets/trees/SimpleTree_2.glb',

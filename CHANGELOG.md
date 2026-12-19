@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Gemeinsamer HUD, Distanzkarten und Kamerasicht](plans/review/2026-12-19-unified-hud.md)
+
+- `[web]` Einheitliche dunkle HUD- und Minimap-Gestaltung im Desktop- und TV-Modus. Die geschlagene Distanz steht als temporäre gleich breite Karte oberhalb der live aktualisierten Fahnenentfernung. Flug/Roll getrennt, Restdistanz bei mehreren Spielern zusätzlich.
+- `[web]` Adresskamera weicht vor verdeckendem Baum automatisch aus und hält Avatar und Ball im Blick; bestehende Baumkollisionsdaten genutzt und Sichtprüfung gecacht. Opake dünne Ziellinie mit wiederverwendetem Puffer, einzelner Landering ohne Glow und gepufferter Flugtrail ohne alte Spur nach Schlagende.
+- **Checks:** Golf 54 Carry-Fälle mit 0 m Fehler, 4/4 Cast-/Kameratests, Voll- und Receiver-Build in isolierter und gemeinsamer Kopie. Browser-Sichtprüfung beider HUD-Ansichten, geometrisch gleich breite Karten mit 8 px Abstand; realer Baum im Browser-Test mit freier Sicht nach Kameraausweichung. Physischer TV-Test und FPS-Messung offen.
+
 ## 2026-12-19 — [Kompakter TV-HUD und Spin-Auswahl](plans/review/2026-12-19-spin-wind-hud.md)
 
 - `[web]` Schwungmeter kompakter, Windanzeige als konsistentes HUD-Pill mit Richtungs-Icon und deutschem Dezimalwert. Aktiver Spin-Modus neben dem Schläger.

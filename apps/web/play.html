@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-hud-theme="sunlit" data-theme="sunlit">
+<html lang="de" data-theme="sunlit">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -22,8 +22,7 @@
       <!-- TOP-LEFT: Hole Pill + Minimap directly underneath -->
       <section class="hud-top-left" aria-label="Hole & Minimap">
         <div id="hud-hole-pill" class="hud-hole-pill">
-          <span class="hole-dot" aria-hidden="true"></span>
-          <span id="hud-hole-pill-text">HOLE 1 · PAR 4 · 262m</span>
+          <span id="hud-hole-pill-text">LOCH 1 · PAR 4 · 262 m</span>
           <span id="hud-hole-num" hidden>1</span>
           <span id="hud-hole-par" hidden>4</span>
           <span id="hud-hole-dist" hidden>262</span>
@@ -52,14 +51,10 @@
       <!-- TOP-RIGHT: Wind Gauge + Single Minimal Menu Button (desktop only) -->
       <section class="hud-top-right" aria-label="Wind & Menu">
         <div id="hud-wind-pill" class="hud-wind-pill">
-          <span class="compass-n" aria-hidden="true">▲</span>
-          <span class="compass-e" aria-hidden="true">▸</span>
-          <span class="compass-s" aria-hidden="true">▾</span>
-          <span class="compass-w" aria-hidden="true">◂</span>
           <svg id="hud-wind-arrow" class="wind-arrow" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3l6 15-6-3.4L6 18z" fill="currentColor" />
           </svg>
-          <span class="tv-wind-label">Wind</span>
+          <span class="wind-label">Wind</span>
           <span id="hud-wind-speed" class="wind-speed">3.4 m/s</span>
         </div>
 
@@ -97,39 +92,56 @@
         <span id="hud-club-desc" hidden>Maximum tee distance</span>
       </section>
 
-      <!-- BOTTOM-RIGHT: Compact Non-Blocking Desktop Swing Trigger (hidden in TV Cast mode) -->
-      <section id="hud-swing-corner" class="hud-swing-corner" aria-label="Swing Controls">
-        <div id="swing-stats" class="swing-corner-stats">Pull &amp; flick up (or Space)</div>
-
-        <div id="drag-swing-wrap" class="drag-swing-wrap">
-          <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Pull down to load, flick up to swing">
-            <div class="drag-guide-line"></div>
-            <div id="drag-roll-line" class="drag-roll-line" title="Rollout stop at pin"></div>
-            <div id="drag-pin-line" class="drag-pin-line" title="First ground touch (Carry) at pin"></div>
-            <div id="drag-power-arc" class="drag-power-arc"></div>
-            <div id="drag-handle" class="drag-handle">DRAG TO SWING</div>
+      <!-- Shared right-hand distance stack; desktop controls sit below it. -->
+      <aside class="hud-right-bottom">
+        <section class="hud-distance-stack" aria-label="Entfernungen">
+          <div id="flight-readout" class="hud-distance-card" hidden>
+            <small>GESCHLAGEN</small><strong id="flight-distance">0 m</strong>
           </div>
-        </div>
-
-        <div id="click-meter-wrap" class="click-meter-wrap" hidden>
-          <div class="click-meter-track">
-            <div class="click-meter-zone sweet"></div>
-            <div id="click-meter-fill" class="click-meter-fill"></div>
-            <div id="click-meter-target" class="click-meter-target"></div>
-            <div id="click-meter-roll" class="click-meter-roll" title="Rollout stop at pin"></div>
-            <div id="click-meter-pin" class="click-meter-pin" title="First ground touch (Carry) at pin"></div>
-            <div id="click-meter-cursor" class="click-meter-cursor"></div>
+          <div id="shot-result" class="hud-distance-card" hidden>
+            <small>GESCHLAGEN</small><strong id="shot-result-distance">0 m</strong>
+            <div id="shot-result-carry-roll" class="distance-breakdown" hidden>
+              <span>Flug <b id="shot-result-carry"></b></span>
+              <span>Roll <b id="shot-result-roll"></b></span>
+            </div>
+            <span id="shot-result-remaining" class="distance-detail" hidden></span>
           </div>
-          <button id="btn-click-swing" type="button" class="swing-action-btn">Swing (Space)</button>
-        </div>
+          <div id="pin-distance" class="hud-distance-card">
+            <small>ZUR FAHNE</small><strong id="tv-range"></strong>
+          </div>
+        </section>
+        <section id="hud-swing-corner" class="hud-swing-corner" aria-label="Swing Controls">
+          <div id="swing-stats" class="swing-corner-stats">Pull &amp; flick up (or Space)</div>
 
-        <div id="swing-telemetry-row" class="swing-telemetry-row">
-          <span id="swing-prompt" class="swing-prompt-mini">Aim: ← / → · Club: ↑ / ↓</span>
-          <span class="tel-pill"><span id="hud-last-dist">—</span> · <span id="hud-last-shape">—</span></span>
-        </div>
-      </section>
+          <div id="drag-swing-wrap" class="drag-swing-wrap">
+            <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Pull down to load, flick up to swing">
+              <div class="drag-guide-line"></div>
+              <div id="drag-roll-line" class="drag-roll-line" title="Rollout stop at pin"></div>
+              <div id="drag-pin-line" class="drag-pin-line" title="First ground touch (Carry) at pin"></div>
+              <div id="drag-power-arc" class="drag-power-arc"></div>
+              <div id="drag-handle" class="drag-handle">DRAG TO SWING</div>
+            </div>
+          </div>
 
-      <div class="tv-distance"><small>ZUR FAHNE</small><strong id="tv-range"></strong></div>
+          <div id="click-meter-wrap" class="click-meter-wrap" hidden>
+            <div class="click-meter-track">
+              <div class="click-meter-zone sweet"></div>
+              <div id="click-meter-fill" class="click-meter-fill"></div>
+              <div id="click-meter-target" class="click-meter-target"></div>
+              <div id="click-meter-roll" class="click-meter-roll" title="Rollout stop at pin"></div>
+              <div id="click-meter-pin" class="click-meter-pin" title="First ground touch (Carry) at pin"></div>
+              <div id="click-meter-cursor" class="click-meter-cursor"></div>
+            </div>
+            <button id="btn-click-swing" type="button" class="swing-action-btn">Swing (Space)</button>
+          </div>
+
+          <div id="swing-telemetry-row" class="swing-telemetry-row">
+            <span id="swing-prompt" class="swing-prompt-mini">Aim: ← / → · Club: ↑ / ↓</span>
+            <span class="tel-pill"><span id="hud-last-dist">—</span> · <span id="hud-last-shape">—</span></span>
+          </div>
+        </section>
+      </aside>
+
       <section id="tv-power" class="tv-swing-meter" hidden aria-label="Schwungauswertung">
         <span id="tv-swing-mode">SCHWUNG</span>
         <strong id="tv-swing-power">0 %</strong>
@@ -142,8 +154,6 @@
         <span id="tv-swing-direction">Geradeaus</span>
         <span id="tv-swing-spin">Spin neutral</span>
       </section>
-      <div id="flight-readout" hidden></div>
-      <div id="shot-result" hidden></div>
       <!-- TV BENCHMARK OVERLAY (only ?bench=1) -->
       <div id="bench-stats" class="bench-stats" hidden>30 fps</div>
 
@@ -197,16 +207,6 @@
             <option value="golden-hour">Golden-Hour Clubhouse</option>
             <option value="sunlit">Sunlit Resort</option>
             <option value="nordic">Nordic Architectural Minimal</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>HUD Skin</span>
-          <select id="select-hud-skin">
-            <option value="auto">Match Style Pack (Auto)</option>
-            <option value="clubhouse">Clubhouse Dark Glass</option>
-            <option value="sunlit">Sunlit Resort Sky</option>
-            <option value="nordic">Nordic Architectural</option>
           </select>
         </label>
 
