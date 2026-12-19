@@ -4,9 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Sofa Open](plans/review/2026-12-19-sofa-open.md)
+
+- `[mobile]` `[web]` Runder Clubaufnäher als SVG, Launcher-Icons und Anzeigename für iOS und Android, Lobby, TV-Einstieg, Labor und Webmenü. Drei Iconentwürfe. Technische IDs unverändert.
+- Flutter-Analyse und 24 Tests, Golf- und Cast-Tests, Voll- und Receiver-Build, iOS-Iconmaße und Info.plist geprüft. Sichtprüfung auf echten Geräten offen.
+
 ## 2026-12-19 — GitHub Deployment-Pipelines für Receiver & Mobile ([2026-12-19-github-deployment-pipeline](plans/review/2026-12-19-github-deployment-pipeline.md))
 
-- `[web]` `[tools]` `RECEIVER_ONLY=1`-Vite-Build (ohne Editoren), schlankes Multi-Stage-`Dockerfile` (`node:24-bookworm-slim` → unprivilegiertes `nginx:1.27-alpine`), `.dockerignore`, `deploy/nginx.conf` (`.glb`-MIME, differenziertes Caching, `X-Frame-Options: SAMEORIGIN`, 404 für Editoren & `/__dev/`), `deploy/compose.yml` (Port `3200`, `read_only: true`), `deploy/verify-container.sh` und `.github/workflows/receiver.yml` (PR-Tests + Container-Check, Multi-Arch-GHCR-Push, Portainer-Webhook, `version.json`-SHA-Prüfung).
+- `[web]` `[tools]` `RECEIVER_ONLY=1`-Vite-Build (ohne Editoren), schlankes Multi-Stage-`Dockerfile` (`node:24-bookworm-slim` → unprivilegiertes `nginx:1.27-bookworm` mit direktem `nginx`-Start ohne `/docker-entrypoint.sh` und `curl`-Healthcheck), `.dockerignore`, `deploy/nginx.conf` (`.glb`-MIME, differenziertes Caching, `X-Frame-Options: SAMEORIGIN`, 404 für Editoren & `/__dev/`), `deploy/compose.yml` (Port `3200`, kompatibel mit `love-daily`-Portainer-Setup), `deploy/verify-container.sh` und `.github/workflows/receiver.yml` (PR-Tests + Container-Check, Multi-Arch-GHCR-Push, Portainer-Webhook, `version.json`-SHA-Prüfung).
 - `[mobile]` `[tools]` `CAST_APP_ID` via `--dart-define` konfigurierbar (`cast_game_bridge.dart`, `cast_display.dart`) und `--app-id`/`CAST_APP_ID` in `tools/cast_golf_preview.py`; `apps/mobile/android/app/build.gradle.kts` bricht bei fehlendem `key.properties` für Release-Builds sauber ab statt mit dem Debug-Key zu signieren; `.github/workflows/mobile.yml` (PR-Checks ohne Secrets, Tag-/Dispatch-gesteuerte Android- und iOS-Betas mit Flutter `3.50.1` und monotonen Buildnummern).
 - `[meta]` `README.md` auf `/index.html`-Einstieg korrigiert (kein `/cast/`-Verzeichnis), Betriebshandbuch `docs/deployment.md` ergänzt und umgesetzten Repo-Punkt in `plans/backlog/2026-12-19-deployment.md` abgehakt.
 - **Checks:** `npm run test:golf` (54 Carry-Fälle, 0 m Fehler, 2/2 Cast-Tests) ✓ · `npm run build` & `RECEIVER_ONLY=1 npm run build` ✓ · `docker build` + `./deploy/verify-container.sh` ✓ · `dart analyze` (0 Issues) ✓ · `flutter analyze && flutter test` (24/24) ✓ · Gradle DSL + Fail-Closed-Release-Signatur ✓ · YAML/Bash/Python-Syntax ✓ *(offen: GitHub-Remote/Secrets, Portainer-Stack/Rollback, Cast-Pilot & Store-/TestFlight-Geräteabnahme)*

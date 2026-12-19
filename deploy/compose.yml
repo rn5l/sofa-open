@@ -3,10 +3,5 @@ services:
     image: ${SWINGCLUB_RECEIVER_IMAGE:-ghcr.io/rn5l/sofa-open:latest}
     pull_policy: always
     restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
     ports:
       - "127.0.0.1:${SWINGCLUB_RECEIVER_PORT:-3200}:8080"

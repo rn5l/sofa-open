@@ -16,15 +16,16 @@ ARG GIT_SHA=dev
 ARG BUILD_TIME=unknown
 RUN node -e 'const fs = require("node:fs"); fs.writeFileSync("apps/web/dist/version.json", JSON.stringify({ app: "swingclub-receiver", sha: process.env.GIT_SHA, builtAt: process.env.BUILD_TIME }, null, 2) + "\n");'
 
-FROM nginx:1.27-alpine
+FROM nginx:1.27-bookworm
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build --chown=nginx:nginx /app/apps/web/dist /usr/share/nginx/html
-RUN nginx -t
 
 EXPOSE 8080
 USER nginx
+RUN nginx -t
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD wget -qO- http://127.0.0.1:8080/version.json >/dev/null 2>&1 || exit 1
+  CMD curl -fsS http://127.0.0.1:8080/version.json >/dev/null || exit 1
 
+ENTRYPOINT []
 CMD ["nginx", "-g", "daemon off;"]
