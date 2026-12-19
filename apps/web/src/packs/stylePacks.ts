@@ -122,7 +122,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       pineTop: '#6d883a',
       pineBottom: '#2d401e',
       targetRing: '#e2eb76',
-      trail: '#f0e28c',
+      trail: '#ffffff',
       flag: '#f4efe2',
       teePlatformSide: '#4a5f2a',
       teePlatformTop: '#648535'
@@ -148,8 +148,8 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       azimuthDeg: 58
     },
     shotArc: {
-      color: '#e2eb76',
-      ringColor: '#e2eb76'
+      color: '#ffffff',
+      ringColor: '#38e8ff'
     },
     optionalAssets: {
       pineGlb: './assets/trees/PineTree_1.glb',
@@ -189,7 +189,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       pineTop: '#4da843',
       pineBottom: '#236629',
       targetRing: '#3ce6ff',
-      trail: '#fff4a3',
+      trail: '#ffffff',
       flag: '#e13b35',
       teePlatformSide: '#4a8c32',
       teePlatformTop: '#83cc52'
@@ -214,7 +214,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
       azimuthDeg: 35
     },
     shotArc: {
-      color: '#ffdd47',
+      color: '#ffffff',
       ringColor: '#38e8ff'
     },
     optionalAssets: {
@@ -281,7 +281,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
     },
     shotArc: {
       color: '#ffffff',
-      ringColor: '#ffffff'
+      ringColor: '#38e8ff'
     },
     optionalAssets: {
       pineGlb: './assets/trees/SimpleTree_2.glb',

@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Weiße Fluglinie und blauer Landekreis](plans/review/2026-12-19-shot-line-style.md)
+
+- `[web]` Zielbahn weiß, 2,6 px Bildschirmbreite und 65 % Deckkraft; Flugtrail weiß halbtransparent. Blauer, etwas größerer Landering ohne zusätzliche Glow-Geometrie. Fester wiederverwendeter Segmentpuffer, kursunabhängige Farben.
+- **Checks:** Golf 54 Carry-Fälle mit 0 m Fehler, 4/4 Cast-/Kameratests, Voll-/Receiver-Build in isolierter und gemeinsamer Kopie, TV-Browser-Sichtprüfung mit Driver, Sand Wedge und Chipper. Geräteabnahme offen.
+
 ## 2026-12-19 — [Gemeinsamer HUD, Distanzkarten und Kamerasicht](plans/review/2026-12-19-unified-hud.md)
 
 - `[web]` Einheitliche dunkle HUD- und Minimap-Gestaltung im Desktop- und TV-Modus. Die geschlagene Distanz steht als temporäre gleich breite Karte oberhalb der live aktualisierten Fahnenentfernung. Flug/Roll getrennt, Restdistanz bei mehreren Spielern zusätzlich.

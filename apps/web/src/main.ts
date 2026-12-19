@@ -1,5 +1,8 @@
 import './styles/main.css';
 import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import savedGolfer from './avatar/avatarConfig.json';
 import { AVATAR_PRESETS, GolferAvatar, type AvatarConfig } from './avatar/GolferAvatar';
 import { SoundEngine } from './audio/SoundEngine';
@@ -106,7 +109,7 @@ class GolfGameApp {
   private readonly ballMesh: THREE.Mesh;
   private readonly teePegMesh: THREE.Mesh;
   private readonly ballShadow: THREE.Mesh;
-  private readonly aimLine: THREE.Line;
+  private readonly aimLine: LineSegments2;
   private readonly targetRing: THREE.Mesh;
   private readonly maxTrailPoints = 120;
   private readonly trailPositions = new Float32Array(120 * 3);
@@ -330,20 +333,33 @@ class GolfGameApp {
     this.ballShadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.ballShadow, this.impact.points);
 
-    // A single, opaque trajectory line. The fast solver produces at most 217 carry samples.
-    const aimGeometry = new THREE.BufferGeometry();
-    aimGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(256 * 3), 3)
-      .setUsage(THREE.DynamicDrawUsage));
-    aimGeometry.setDrawRange(0, 0);
-    this.aimLine = new THREE.Line(aimGeometry,
-      new THREE.LineBasicMaterial({ color: this.activeTheme.shotArc.color, toneMapped: false }));
+    // A narrow screen-space trajectory with one reused instanced segment buffer.
+    // The fast solver produces at most 217 carry samples.
+    const aimGeometry = new LineSegmentsGeometry();
+    aimGeometry.setPositions(new Float32Array(256 * 6));
+    (aimGeometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
+    aimGeometry.instanceCount = 0;
+    this.aimLine = new LineSegments2(aimGeometry, new LineMaterial({
+      color: this.activeTheme.shotArc.color,
+      linewidth: 2.6,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      toneMapped: false
+    }));
     this.aimLine.frustumCulled = false;
     this.scene.add(this.aimLine);
 
     // Thin carry landing marker without a separate transparent glow mesh.
     this.targetRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.82, 1, 24),
-      new THREE.MeshBasicMaterial({ color: this.activeTheme.shotArc.ringColor, toneMapped: false })
+      new THREE.RingGeometry(0.76, 1, 32),
+      new THREE.MeshBasicMaterial({
+        color: this.activeTheme.shotArc.ringColor,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        toneMapped: false
+      })
     );
     this.targetRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.targetRing);
@@ -354,7 +370,13 @@ class GolfGameApp {
     trailGeo.setDrawRange(0, 0);
     this.trailLine = new THREE.Line(
       trailGeo,
-      new THREE.LineBasicMaterial({ color: this.activeTheme.palette.trail, toneMapped: false })
+      new THREE.LineBasicMaterial({
+        color: this.activeTheme.palette.trail,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+        toneMapped: false
+      })
     );
     this.trailLine.frustumCulled = false;
     this.scene.add(this.trailLine);
@@ -559,7 +581,7 @@ class GolfGameApp {
       this.sunDirection.set(...theme.lighting.sunPos).normalize();
     }
 
-    (this.aimLine.material as THREE.LineBasicMaterial).color.set(theme.shotArc.color);
+    this.aimLine.material.color.set(theme.shotArc.color);
     (this.targetRing.material as THREE.MeshBasicMaterial).color.set(theme.shotArc.ringColor);
     (this.trailLine.material as THREE.LineBasicMaterial).color.set(theme.palette.trail);
 
@@ -1293,8 +1315,14 @@ class GolfGameApp {
     );
 
     const geometry = this.aimLine.geometry;
-    const positions = geometry.attributes.position;
+    const starts = geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
+    const ends = geometry.attributes.instanceEnd as THREE.InterleavedBufferAttribute;
     let pointCount = 0;
+    const addPoint = (x: number, y: number, z: number): void => {
+      if (pointCount > 0) ends.setXYZ(pointCount - 1, x, y, z);
+      starts.setXYZ(pointCount, x, y, z);
+      pointCount++;
+    };
     let simCarryPos: THREE.Vector3 | null = null;
     let simCarryDist = 0;
 
@@ -1310,7 +1338,7 @@ class GolfGameApp {
         const px = state.ball.pos.x + dirX * d;
         const pz = state.ball.pos.z + dirZ * d;
         const py = this.courseBuilder.sampleRenderedHeight(px, pz) + 0.06;
-        positions.setXYZ(pointCount++, px, py, pz);
+        addPoint(px, py, pz);
       }
     } else {
       const sim = computeFastShotEstimate(
@@ -1333,24 +1361,24 @@ class GolfGameApp {
         const p = sim.carryPoints[idx];
         const groundH = this.courseBuilder.sampleRenderedHeight(p.x, p.z);
         const minOffset = idx === 0 ? 0.04 : 0.05;
-        positions.setXYZ(pointCount++, p.x, Math.max(p.y, groundH + minOffset), p.z);
+        addPoint(p.x, Math.max(p.y, groundH + minOffset), p.z);
       }
       if (pointCount < 2) {
         const end = sim.carryPos;
-        positions.setXYZ(pointCount++, end.x,
+        addPoint(end.x,
           Math.max(end.y, this.courseBuilder.sampleRenderedHeight(end.x, end.z) + 0.06), end.z);
       }
     }
 
 
-    geometry.setDrawRange(0, pointCount);
-    positions.needsUpdate = true;
+    geometry.instanceCount = Math.max(0, pointCount - 1);
+    starts.data.needsUpdate = true;
     this.aimLine.visible = !this.shotInProgress;
 
     if (!this.shotInProgress && !club.isPutter && simCarryPos) {
       this.landingPoint = simCarryPos;
       const carryGroundY = this.courseBuilder.sampleRenderedHeight(simCarryPos.x, simCarryPos.z);
-      const ringScale = Math.max(0.7, Math.min(2.8, simCarryDist / 55));
+      const ringScale = Math.max(0.85, Math.min(4, simCarryDist / 48));
       this.targetRing.scale.setScalar(ringScale);
       this.targetRing.position.set(simCarryPos.x, Math.max(simCarryPos.y, carryGroundY) + 0.06, simCarryPos.z);
       this.targetRing.visible = true;
