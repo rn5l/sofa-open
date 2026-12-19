@@ -66,7 +66,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `aa` | `0 \| 1 \| boolean` | Optionales Überschreiben von WebGL-Antialiasing |
 | `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
 | `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
-| `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus (`bite` wird bei Loft < 20° auf `normal` geklemmt) |
+| `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus der Live-Schlagvorbereitung (`bite` wird bei Loft < 20° auf `normal` geklemmt; Putter stets `normal`) |
 | `aimOffsetDeg` | `number` | Zielabweichung zur Fahne in Grad (Mobile klemmt auf `-60..+60`) |
 | `liveBackswing` | `number \| null` | Live-Ausholfortschritt `0..1` (oder `null` zum Beenden der Vorschau) |
 | `liveFaceDeg` | `number` | Live-Richtungsabweichung in Grad (`-25..+25`; Avatar klemmt auf `-18..+18`) |
@@ -76,7 +76,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `cameraMode` | `'address' \| 'green' \| 'flyover'` | Ziel-Kameraperspektive |
 | `greenGrid` | `boolean` | Sichtbarkeit des Grün-Grids |
 | `scorecard` | `boolean` | Sichtbarkeit des TV-Scorecard-Dialogs |
-| `shot` | `object` | `{ club: string, power: number, deviationDeg: number, sideSpin: number }` |
+| `shot` | `object` | `{ club: string, power: number, deviationDeg: number, sideSpin: number, spinMode?: "roll" \| "normal" \| "bite" }` (optionaler Spin-Modus des konkreten Schlags hat Vorrang vor Live-Setup; Putter/Loft-Einschränkungen gelten) |
 
 ---
 

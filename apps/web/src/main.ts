@@ -18,6 +18,7 @@ import {
   getTeePosition,
   launchBall,
   resolveClubId,
+  resolveEffectiveSpinMode,
   sampleHoleTerrain,
   selectRecommendedClubIndex,
   setActiveCourse,
@@ -1231,9 +1232,8 @@ void main() {
     if (this.shotInProgress) return;
     this.clubIdx = (this.clubIdx + delta + CLUB_BAG.length) % CLUB_BAG.length;
     const club = CLUB_BAG[this.clubIdx];
-    if (club.loftDeg < 20 && this.spinMode === 'bite') {
-      this.setSpinMode('normal', true);
-    }
+    const spin = resolveEffectiveSpinMode(club, this.spinMode);
+    if (spin !== this.spinMode) this.setSpinMode(spin, true);
     this.avatar.setClubVisual(club);
     this.syncVisualBallPosition(this.currentShotState);
     this.alignAvatarToBall(this.currentShotState.ball.pos);
@@ -1276,10 +1276,10 @@ void main() {
   }
 
   private setSpinMode(mode: SpinMode, silent = false): void {
-    this.spinMode = mode;
+    this.spinMode = resolveEffectiveSpinMode(CLUB_BAG[this.clubIdx], mode);
     this.cachedMarkers = null;
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-spin]')) {
-      btn.classList.toggle('is-active', btn.dataset.spin === mode);
+      btn.classList.toggle('is-active', btn.dataset.spin === this.spinMode);
     }
     if (!silent && !this.shotInProgress && this.holeStates.length > 0) {
       this.updateAimVisuals();
@@ -1722,6 +1722,11 @@ void main() {
         : club.description;
     }
 
+    const tvSpin = document.getElementById('tv-spin-mode');
+    if (tvSpin) {
+      tvSpin.hidden = Boolean(club.isPutter);
+      tvSpin.textContent = this.spinMode === 'roll' ? 'Roll' : this.spinMode === 'bite' ? 'Bite' : 'Normal';
+    }
     const spinPill = document.getElementById('hud-spin-pill');
     if (spinPill) spinPill.hidden = Boolean(club.isPutter);
     const biteBtn = document.querySelector<HTMLButtonElement>('[data-spin="bite"]');
@@ -1814,7 +1819,10 @@ void main() {
     const windArrow = document.getElementById('hud-wind-arrow') as HTMLElement | null;
     if (windArrow) windArrow.style.transform = `rotate(${-relWind}rad)`;
     const windSpeedEl = document.getElementById('hud-wind-speed');
-    if (windSpeedEl) windSpeedEl.textContent = `${this.windSpeed.toFixed(1)} m/s`;
+    if (windSpeedEl) {
+      const speed = this.windSpeed.toFixed(1);
+      windSpeedEl.textContent = `${this.tvMode ? speed.replace('.', ',') : speed} m/s`;
+    }
 
     this.minimap.render(hole, this.teeCategory, state.ball.pos.x, state.ball.pos.z,
       this.aimYawRad, effectiveMax, club.isPutter ? null : this.landingPoint);
@@ -2263,15 +2271,13 @@ void main() {
             const idx = CLUB_BAG.findIndex((c) => c.id === mapped);
             if (idx >= 0 && idx !== this.clubIdx) {
               this.clubIdx = idx;
-              if (CLUB_BAG[this.clubIdx].loftDeg < 20 && this.spinMode === 'bite') {
-                this.setSpinMode('normal', true);
-              }
+              const spin = resolveEffectiveSpinMode(CLUB_BAG[this.clubIdx], this.spinMode);
+              if (spin !== this.spinMode) this.setSpinMode(spin, true);
               this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
             }
           }
           if (msg.spinMode === 'roll' || msg.spinMode === 'normal' || msg.spinMode === 'bite') {
-            const clampedSpin =
-              CLUB_BAG[this.clubIdx].loftDeg < 20 && msg.spinMode === 'bite' ? 'normal' : msg.spinMode;
+            const clampedSpin = resolveEffectiveSpinMode(CLUB_BAG[this.clubIdx], msg.spinMode);
             if (clampedSpin !== this.spinMode) this.setSpinMode(clampedSpin, true);
           }
           if (typeof msg.handicap === 'number' && Number.isFinite(msg.handicap)) {
@@ -2344,6 +2350,10 @@ void main() {
             this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
           }
         }
+        const requestedSpin = shotPayload.spinMode;
+        const validSpin = requestedSpin === 'roll' || requestedSpin === 'normal' || requestedSpin === 'bite';
+        const effectiveSpin = resolveEffectiveSpinMode(CLUB_BAG[this.clubIdx], validSpin ? requestedSpin : this.spinMode);
+        if (effectiveSpin !== this.spinMode) this.setSpinMode(effectiveSpin, true);
         this.closeScorecardDialog();
         if (typeof msg.aimOffsetDeg === 'number' && Number.isFinite(msg.aimOffsetDeg)) {
           const pin = getPinPosition(this.activeHole);
@@ -2353,7 +2363,7 @@ void main() {
         }
         this.pendingCastRequest = { token, mode };
         this.postToCastParent({ request: token, type: 'started' });
-        this.executeShot(swingEventToShotCommand(shotPayload), shotPayload);
+        this.executeShot(swingEventToShotCommand({ ...shotPayload, spinMode: effectiveSpin }), shotPayload);
       }
     });
   }

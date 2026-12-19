@@ -194,6 +194,7 @@ function createGolfPreview(castContext, namespace) {
       hud: message.hud,
       clubId: message.clubId,
       aimOffsetDeg: message.aimOffsetDeg,
+      spinMode: message.spinMode,
       liveBackswing: message.liveBackswing,
       liveFaceDeg: message.liveFaceDeg,
       liveSideSpin: message.liveSideSpin,

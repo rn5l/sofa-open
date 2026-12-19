@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [Kompakter TV-HUD und Spin-Auswahl](plans/review/2026-12-19-spin-wind-hud.md)
+
+- `[web]` Schwungmeter kompakter, Windanzeige als konsistentes HUD-Pill mit Richtungs-Icon und deutschem Dezimalwert. Aktiver Spin-Modus neben dem Schläger.
+- `[mobile]` `[protocol]` Roll/Normal/Bite in Swipe und Schwung; Bite abhängig vom Schläger, Putter normal. Spin-Setup inklusive aktualisierter Zielmarken über Cast, Spin-Modus zusätzlich im Schlagpaket gegen Zustandsrennen abgesichert.
+- **Checks:** Flutter-Analyse und 28/28 Tests, 54 Carry-Fälle mit 0 m Fehler, 3/3 Cast-Tests, Voll-/Receiver-Builds und Browser-Sichtprüfung samt Spin-Übernahme erfolgreich. Geräteabnahme offen.
+
 ## 2026-12-19 — [Spieler-Kalibrierung, Probeschwung und TV-Anzeige](plans/review/2026-12-19-sensor-practice-avatar.md)
 
 - `[mobile]` `[swing]` Sensoren starten beim Wechsel in den Schwungmodus automatisch und bleiben beim Spielerwechsel aktiv. Gelernte Haltung, Achse, Gyro-Bias und Handwahl werden je Spieler gespeichert. Großer Schlagknopf, separate Probeschwung-Taste, Neukalibrierung bei Bedarf.

@@ -541,6 +541,14 @@ void main() {
         stateCountAfterReady,
       );
 
+      // Spin choice is shared by sensor and swipe mode.
+      await tester.tap(find.text('Roll'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        cast.sentPayloads.lastWhere((p) => p['command'] == 'state')['spinMode'],
+        'roll',
+      );
+
       // Arm swing -> club/handedness switching blocked during swing
       await tester.tap(find.text('Schwung starten'));
       await tester.pump(const Duration(milliseconds: 120));
@@ -595,10 +603,12 @@ void main() {
       feed(45, -2);
       await tester.pump(const Duration(milliseconds: 120));
 
-      final shots =
-          cast.sentPayloads.where((p) => p['command'] == 'shot').toList();
+      final shots = cast.sentPayloads
+          .where((p) => p['command'] == 'shot')
+          .toList();
       expect(shots, hasLength(1));
       expect((shots.single['shot'] as Map)['club'], 'driver');
+      expect((shots.single['shot'] as Map)['spinMode'], 'roll');
 
       // Complete shot & switch to left-handed putter -> verify separate profile reference
       cast.acceptGameMessage({
@@ -790,6 +800,92 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Spin selection updates TV guide and is included in the shot', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cast = _MockCastBridge()..connected = true;
+    addTearDown(cast.dispose);
+    await tester.pumpWidget(MaterialApp(home: PlayControllerPage(cast: cast)));
+    cast.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'snapshot',
+      'turnId': 1,
+      'readyForShot': true,
+      'clubId': '7i',
+      'spinMode': 'normal',
+      'distance': 110.0,
+      'carryPower': 0.7,
+      'effectiveMaxM': 142,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Flug · 70 %'), findsOneWidget);
+    await tester.tap(find.text('Bite'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      cast.sentPayloads.lastWhere((p) => p['command'] == 'state')['spinMode'],
+      'bite',
+    );
+    expect(find.text('Flug · 70 %'), findsNothing);
+    cast.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'state',
+      'turnId': 1,
+      'readyForShot': true,
+      'clubId': '7i',
+      'spinMode': 'bite',
+      'distance': 110.0,
+      'carryPower': 0.76,
+      'effectiveMaxM': 142,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Flug · 76 %'), findsOneWidget);
+    // Selecting Roll and immediately releasing a swing must carry the new mode,
+    // even if the throttled state update has not yet been acknowledged.
+    await tester.tap(find.text('Roll'));
+    final pad = tester.getRect(find.byType(SwipeShotPad));
+    final gesture = await tester.startGesture(
+      Offset(pad.center.dx, pad.top + 16),
+    );
+    await gesture.moveBy(Offset(0, pad.height * 0.5));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      (cast.sentPayloads.lastWhere((p) => p['command'] == 'shot')['shot']
+          as Map)['spinMode'],
+      'roll',
+    );
+    cast.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'complete',
+      'turnId': 2,
+      'readyForShot': true,
+      'clubId': 'driver',
+      'spinMode': 'normal',
+    });
+    await tester.pumpAndSettle();
+    final bite = find.text('Bite');
+    expect(bite, findsOneWidget);
+    final payloadCount = cast.sentPayloads.length;
+    await tester.tap(bite);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(cast.sentPayloads, hasLength(payloadCount));
+    // Putting always uses Normal (the selector is hidden).
+    cast.acceptGameMessage({
+      'golfGame': 0,
+      'type': 'turn',
+      'turnId': 3,
+      'readyForShot': true,
+      'clubId': 'pt',
+      'spinMode': 'normal',
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Bite'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'SwipeShotPad labels Flug/Stopp, hides stale club marker, shows kein Ziel, and cancels mid-drag on disable',

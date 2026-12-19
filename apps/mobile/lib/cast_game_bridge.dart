@@ -701,6 +701,7 @@ class CastGameBridge extends ChangeNotifier {
   void sendLiveState({
     required String clubId,
     required double aimOffsetDeg,
+    String? spinMode,
     double? liveBackswing,
     double? liveFaceDeg,
     double? liveSideSpin,
@@ -719,6 +720,7 @@ class CastGameBridge extends ChangeNotifier {
           'turnId': turn,
           'clubId': clubId,
           'aimOffsetDeg': aimOffsetDeg,
+          'spinMode': ?spinMode,
           'liveBackswing': liveBackswing,
           'liveFaceDeg': ?liveFaceDeg,
           'liveSideSpin': ?liveSideSpin,
@@ -743,6 +745,7 @@ class CastGameBridge extends ChangeNotifier {
     required double power,
     required double deviationDeg,
     required double sideSpin,
+    String? spinMode,
     double aimOffsetDeg = 0,
   }) async {
     if (!canShoot) return;
@@ -761,6 +764,7 @@ class CastGameBridge extends ChangeNotifier {
         'power': power,
         'deviationDeg': deviationDeg,
         'sideSpin': sideSpin,
+        'spinMode': ?spinMode,
       },
     });
   }

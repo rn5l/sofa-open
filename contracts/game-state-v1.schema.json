@@ -35,6 +35,7 @@
       "type": "string",
       "enum": ["driver", "3w", "4i", "7i", "9i", "pw", "sw", "lw", "chip", "pt", "putter", "iron", "wedge"]
     },
+    "spinMode": { "enum": ["roll", "normal", "bite"] },
     "aimOffsetDeg": {
       "type": "number",
       "minimum": -90,
@@ -59,7 +60,8 @@
         "club": { "type": "string" },
         "power": { "type": "number", "minimum": 0, "maximum": 1 },
         "deviationDeg": { "type": "number", "minimum": -180, "maximum": 180 },
-        "sideSpin": { "type": "number", "minimum": -1, "maximum": 1 }
+        "sideSpin": { "type": "number", "minimum": -1, "maximum": 1 },
+        "spinMode": { "enum": ["roll", "normal", "bite"] }
       }
     }
   }

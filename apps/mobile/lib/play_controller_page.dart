@@ -35,6 +35,8 @@ const _dortmundClubs = <_ClubItem>[
 
 enum _InputMode { swipe, sensor }
 
+enum _SpinMode { roll, normal, bite }
+
 Color _parseHexColor(String hex, {Color fallback = const Color(0xff38bdf8)}) {
   final clean = hex.replaceFirst('#', '').trim();
   if (clean.length == 6) {
@@ -78,6 +80,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   String _tee = 'men';
   _InputMode _inputMode = _InputMode.swipe;
   bool _straightAssist = false;
+  _SpinMode _spinMode = _SpinMode.normal;
   List<String> _playerNames = [
     'Spieler 1',
     'Spieler 2',
@@ -91,6 +94,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   String? _sensorError;
 
   String? _lastSyncedClubId;
+  _SpinMode? _lastSyncedSpinMode;
   double? _lastSyncedAimDeg;
   double? _lastSyncedBackswing;
   double? _lastSyncedFaceDeg;
@@ -111,6 +115,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   _ClubItem get _club => _dortmundClubs[_clubIdx];
   bool get _isPutt => _club.id == 'pt';
+  bool get _supportsBite =>
+      !_isPutt && _club.id != 'driver' && _club.id != '3w';
   bool get _isShortGame => _club.id == 'pt' || _club.id == 'chip';
   bool get _isSwinging =>
       _motionSub != null &&
@@ -187,6 +193,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   void _clearSyncCache() {
     _lastSyncedClubId = null;
+    _lastSyncedSpinMode = null;
     _lastSyncedAimDeg = null;
     _lastSyncedBackswing = null;
     _lastSyncedFaceDeg = null;
@@ -225,6 +232,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         }
         final idx = _dortmundClubs.indexWhere((c) => c.id == cast.tvClubId);
         if (idx >= 0) _clubIdx = idx;
+        _spinMode = _effectiveSpinMode(
+          _SpinMode.values.firstWhere(
+            (mode) => mode.name == cast.spinMode,
+            orElse: () => _SpinMode.normal,
+          ),
+        );
         _clearSyncCache();
         if (_lastPlayerIdentity != _playerIdentity) {
           _lastPlayerIdentity = _playerIdentity;
@@ -435,6 +448,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
     if (!force &&
         _lastSyncedClubId == _club.id &&
+        _lastSyncedSpinMode == _spinMode &&
         _lastSyncedAimDeg != null &&
         (_lastSyncedAimDeg! - _aimOffsetDeg).abs() < 0.01 &&
         sameOpt(_lastSyncedBackswing, normBackswing) &&
@@ -446,6 +460,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
 
     _lastSyncedClubId = _club.id;
+    _lastSyncedSpinMode = _spinMode;
     _lastSyncedAimDeg = _aimOffsetDeg;
     _lastSyncedBackswing = normBackswing;
     _lastSyncedFaceDeg = normFace;
@@ -456,6 +471,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     widget.cast.sendLiveState(
       clubId: _club.id,
       aimOffsetDeg: _aimOffsetDeg,
+      spinMode: _spinMode.name,
       liveBackswing: liveBackswing,
       liveFaceDeg: liveFace,
       liveSideSpin: liveSpin,
@@ -496,6 +512,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 power: hit.power,
                 deviationDeg: hit.deviationDeg,
                 sideSpin: hit.sideSpin,
+                spinMode: _spinMode.name,
               ),
             );
           }
@@ -553,9 +570,25 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     setState(() {
       _clubIdx =
           (_clubIdx + delta + _dortmundClubs.length) % _dortmundClubs.length;
+      _spinMode = _effectiveSpinMode(_spinMode);
       _practiceResult = null;
     });
     _syncLiveState();
+  }
+
+  _SpinMode _effectiveSpinMode(_SpinMode mode) =>
+      _isPutt || (mode == _SpinMode.bite && !_supportsBite)
+      ? _SpinMode.normal
+      : mode;
+
+  void _setSpinMode(_SpinMode mode) {
+    if (!widget.cast.canShoot || _isSwinging || mode == _spinMode) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _spinMode = _effectiveSpinMode(mode);
+      _practiceResult = null;
+    });
+    _syncLiveState(force: true);
   }
 
   void _nudgeAim(double deltaDeg) {
@@ -595,7 +628,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   ({double? power, String? label, bool synced}) _computeTargetGuide() {
     final tv = widget.cast;
-    if (tv.tvClubId != _club.id) {
+    if (tv.tvClubId != _club.id || tv.spinMode != _spinMode.name) {
       return (power: null, label: null, synced: false);
     }
     if (_isPutt || _club.id == 'chip') {
@@ -1337,6 +1370,49 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
+  Widget _spinPicker(bool enabled) => Row(
+    children: [
+      const Padding(
+        padding: EdgeInsets.only(right: 10),
+        child: Text('Spin', style: small),
+      ),
+      Expanded(
+        child: SegmentedButton<_SpinMode>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: WidgetStatePropertyAll(Size(0, 36)),
+          ),
+          segments: [
+            const ButtonSegment(
+              value: _SpinMode.roll,
+              label: Text('Roll'),
+              tooltip: 'Weniger Rückspin · mehr Ausrollen',
+            ),
+            const ButtonSegment(
+              value: _SpinMode.normal,
+              label: Text('Normal'),
+              tooltip: 'Normaler Rückspin',
+            ),
+            ButtonSegment(
+              value: _SpinMode.bite,
+              label: const Text('Bite'),
+              tooltip: _supportsBite
+                  ? 'Mehr Rückspin · schneller Stopp'
+                  : 'Für diesen Schläger nicht verfügbar',
+              enabled: _supportsBite,
+            ),
+          ],
+          selected: {_spinMode},
+          onSelectionChanged: enabled
+              ? (values) => _setSpinMode(values.first)
+              : null,
+        ),
+      ),
+    ],
+  );
+
   Widget _aim(bool enabled) {
     final step = _isPutt ? 0.1 : 0.5;
     return Row(
@@ -1505,6 +1581,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               power: power,
               deviationDeg: dev,
               sideSpin: spin,
+              spinMode: _spinMode.name,
             ),
           );
         },
@@ -1650,6 +1727,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 ),
                 const SizedBox(height: 6),
                 _clubPicker(enabled),
+                if (!_isPutt) ...[
+                  const SizedBox(height: 4),
+                  _spinPicker(enabled),
+                ],
                 _aim(enabled),
                 _modeSwitch(enabled: enabled),
                 const SizedBox(height: 8),
