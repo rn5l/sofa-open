@@ -1116,4 +1116,60 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Settings sheet selects TV graphics quality, persists it, and forwards start payload',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+
+      expect(cast.tvQuality, 'medium');
+      await cast.startGame(hole: 1);
+      final defaultStart = cast.sentPayloads.last;
+      expect(defaultStart['quality'], 'medium');
+      expect(defaultStart['res'], 1080);
+      expect(defaultStart['fps'], 60);
+      cast.syncing = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(cast: cast, prefs: prefs),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Einstellungen'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Niedrig'));
+      await tester.pumpAndSettle();
+      expect(cast.tvQuality, 'low');
+      expect(prefs.getString(tvQualityPrefKey), 'low');
+
+      await cast.startGame(hole: 1);
+      final lowStart = cast.sentPayloads.last;
+      expect(lowStart['quality'], 'low');
+      expect(lowStart['res'], 720);
+      expect(lowStart['fps'], 60);
+      cast.syncing = false;
+
+      await tester.tap(find.text('Hoch'));
+      await tester.pumpAndSettle();
+      expect(cast.tvQuality, 'high');
+      expect(prefs.getString(tvQualityPrefKey), 'high');
+
+      await cast.startGame(hole: 1);
+      final highStart = cast.sentPayloads.last;
+      expect(highStart['quality'], 'high');
+      expect(highStart['res'], 1080);
+      expect(highStart['fps'], 60);
+    },
+  );
 }

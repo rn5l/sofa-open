@@ -92,7 +92,7 @@ def main():
         "--res",
         type=int,
         default=None,
-        help="TV internal vertical resolution cap in px (default 540; e.g. 360, 480, 540, 720, 1080)",
+        help="TV internal vertical resolution cap in px (default: 1080 for medium/high, 720 for low; e.g. 540, 720, 1080)",
     )
     parser.add_argument(
         "--shadows",
@@ -107,13 +107,13 @@ def main():
         type=int,
         choices=[30, 60],
         default=None,
-        help="TV frame pacing cap (30 default, 60 optional)",
+        help="TV frame pacing cap (60 default, 30 optional)",
     )
     parser.add_argument(
         "--quality",
-        choices=["tv", "medium", "high"],
+        choices=["low", "tv", "medium", "high"],
         default=None,
-        help="TV graphics preset (tv default, medium uses active-hole GLB trees + baked FBM terrain + static VSM@2048, high enables full desktop quality)",
+        help="TV graphics preset (medium default: 1080p/60fps/vsm@2048; low/tv: 720p/60fps/vsm@1024; high: desktop quality)",
     )
     parser.add_argument(
         "--aa",

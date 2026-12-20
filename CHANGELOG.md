@@ -4,6 +4,21 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [TV-Grafikstufen, Ladebildschirm, High-Optimierungen & Review-Triage](plans/review/2026-12-20-tv-quality-loading-and-review.md)
+
+- `[web]` `[protocol]` `[tools]` Neuer TV-Standard ist `medium` (`1920×1080 · 60 fps · vsm@2048`); `low` (Alias für `tv`) nutzt `1280×720 · 60 fps · vsm@1024`, `high` nutzt `1920×1080 · 60 fps · soft@2048`. Cast-`resize` erlaubt für alle TV-Stufen die volle Zielauflösung auch bei `960×540`-CSS-Viewports; `getTelemetry()` und Bench-Overlay melden `low` statt `tv`.
+- `[web]` Zwischen-Ladebildschirm im Cast-Host (`index.html`, `golf-cast.js`) und im Spiel (`play.html`, `main.ts`) mit Sofa-Open-Optik: `finishInitialSetup()` wartet auf `.glb`-Bäume (`waitForInitialAssets(3500)`), kompiliert Shader (`renderer.compile`), rendert 2 Warm-up-Frames und blendet erst nach bereiter erster Szene weich ein.
+- `[web]` Verlustfreie Optimierungen auch für `high`: GPU-gebackene Terrain-Albedo (`2048×1024` Kurs, `2048×2048` aktives Loch mit Anisotropie unter `MeshStandardMaterial` + `normalMap`/`roughnessMap`/`IBL`, nur mit `renderer` und nicht bei Küstenklippen), `deepRoughTex`-Cache, `castShadow`/`receiveShadow = false` für ferne/Außenring-Bäume (`> 135 m`) und Außen-Slabs, Gras-Distanzculling (`260 m`) und On-Demand-Schatten (`autoUpdate = false`).
+- `[mobile]` Persistente Auswahl `TV-Grafikqualität` (`Niedrig` / `Mittel` / `Hoch`, Standard `Mittel`, Key `tv-graphics-quality`) im `Einstellungen`-Sheet (`CastGameBridge`, `GolfHomeShell`, `PlayControllerPage`), synchron im `start`-Payload (`quality`, `res`, `fps`).
+- `[meta]` 5 auf OLED-TV/Pixel 11 Pro verifizierte Pläne aus `plans/review/` nach `plans/done/` verschoben (`2026-12-19-tv-medium-quality-lod`, `2026-12-20-tv-performance-review`, `2026-12-19-shot-line-style`, `2026-12-19-unified-hud`, `2026-12-19-sofa-open`).
+- **Checks:** `npm run test:golf` (54 Carry-Fälle, 0 m Fehler, 4/4 Cast-/Kameratests) ✓ · `npm run build` & `RECEIVER_ONLY=1 npm run build` ✓ · `structuredClone`-Audit (`clean`) ✓ · `py_compile` ✓ · `flutter analyze` sauber & `29/29` Tests ✓
+- **OLED-TV-Benchmarks (`--app-id 8BF2C0C8`, `aa=off`, 60-fps-Cap):**
+  - Standard `medium@1080p` Loch 1: Driver **52.9**, PW **55.5**, LW **59.3**, Chip **59.4**, Putter **59.5 / 59.7 fps**
+  - Standard `medium@1080p` Loch 8 (Wasser): 9i **53.3**, Chip **42.8** (kurzer Bunker-Hop), Chip **55.8 / 58.0 / 59.0 / 58.9 fps**
+  - `low@720p` Loch 1: Driver **54.5**, SW **57.3**, Chip **59.5**, Putter **59.8 / 59.0 fps**
+  - `high@1080p` (`aa=off`, `soft@2048`) Loch 1: **11.3–12.5 fps** (lief erstmals sauber ohne Timeout durch; GPU-limitiert durch 16-Tap-PCF + PBR + ~600k Tris)
+- **Offen:** Physischer Smartphone-Test der neuen `TV-Grafikqualität`-Auswahl in `Einstellungen`.
+
 ## 2026-12-20 — [SofaOpen als Cast-Standard](plans/review/2026-12-20-sofaopen-default.md)
 
 - `[mobile]` `[tools]` Flutter, Android-/iOS-Builds und Cast-Vorschau verwenden standardmäßig `235C7E4E`. Gespeicherte Auswahlen und explizite Overrides bleiben erhalten.

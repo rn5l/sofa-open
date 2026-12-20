@@ -725,8 +725,8 @@ export function buildThemedTreesGroup(
 
   const leafMatBroad = makeLeafMat();
   const leafMatPine = makeLeafMat();
-  const castTreeShadow = isMedium ? !isBackdrop : true;
-  const receiveTreeShadow = !isMedium;
+  const castTreeShadow = !isBackdrop;
+  const receiveTreeShadow = !isMedium && !isBackdrop;
 
   const dummy = new THREE.Object3D();
   const cInstance = new THREE.Color();

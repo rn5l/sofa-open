@@ -396,6 +396,7 @@ export class CourseBuilder {
   private grassTileMeshes: Array<{ mesh: THREE.InstancedMesh; cx: number; cz: number }> = [];
   private collidableTrees: TreeCollider[] = [];
   private treeLoadToken = 0;
+  private pendingTreeLoadPromise: Promise<void> | null = null;
   private onAssetsReady?: () => void;
   private lastFlagUpdateSec = -1;
 
@@ -407,6 +408,7 @@ export class CourseBuilder {
   private worldAlbedoCache?: {
     course: ReturnType<typeof getActiveCourse>;
     themeId: string;
+    quality: GameQuality;
     target: THREE.WebGLRenderTarget;
   };
   private activeAlbedoTarget?: THREE.WebGLRenderTarget;
@@ -456,31 +458,52 @@ export class CourseBuilder {
     const expectedThemeId = this.theme.id;
     const expectedQuality = this.quality;
     const token = ++this.treeLoadToken;
-    void preloadPackTreeAssets(this.theme, this.quality).then(() => {
-      if (token !== this.treeLoadToken || this.theme.id !== expectedThemeId || this.quality !== expectedQuality) {
-        return;
-      }
-      if (this.lastBackdropTrees.length > 0 && this.quality === 'high') {
-        disposeGroupResources(this.backdropTreesGroup);
-        this.backdropTreesGroup.add(
-          buildThemedTreesGroup(this.lastBackdropTrees, this.theme, { quality: 'high', isBackdrop: true })
-        );
-      }
-      if (this.lastActiveTrees.length > 0) {
-        disposeGroupResources(this.activeTreesGroup);
-        if (this.quality === 'medium') {
-          this.activeTreesGroup.add(
-            buildThemedTreesGroup(this.lastNearActiveTrees, this.theme, { quality: 'medium', isBackdrop: false }),
-            buildThemedTreesGroup(this.lastFarActiveTrees, this.theme, { quality: 'tv', isBackdrop: true })
-          );
-        } else {
-          this.activeTreesGroup.add(
-            buildThemedTreesGroup(this.lastActiveTrees, this.theme, { quality: this.quality, isBackdrop: false })
+    const loadPromise = preloadPackTreeAssets(this.theme, this.quality)
+      .then(() => {
+        if (token !== this.treeLoadToken || this.theme.id !== expectedThemeId || this.quality !== expectedQuality) {
+          return;
+        }
+        if (this.lastBackdropTrees.length > 0 && this.quality === 'high') {
+          disposeGroupResources(this.backdropTreesGroup);
+          this.backdropTreesGroup.add(
+            buildThemedTreesGroup(this.lastBackdropTrees, this.theme, { quality: 'high', isBackdrop: true })
           );
         }
-      }
-      this.onAssetsReady?.();
-    });
+        if (this.lastActiveTrees.length > 0) {
+          disposeGroupResources(this.activeTreesGroup);
+          if (this.quality === 'medium') {
+            this.activeTreesGroup.add(
+              buildThemedTreesGroup(this.lastNearActiveTrees, this.theme, { quality: 'medium', isBackdrop: false }),
+              buildThemedTreesGroup(this.lastFarActiveTrees, this.theme, { quality: 'tv', isBackdrop: true })
+            );
+          } else if (this.quality === 'high') {
+            this.activeTreesGroup.add(
+              buildThemedTreesGroup(this.lastNearActiveTrees, this.theme, { quality: 'high', isBackdrop: false }),
+              buildThemedTreesGroup(this.lastFarActiveTrees, this.theme, { quality: 'high', isBackdrop: true })
+            );
+          } else {
+            this.activeTreesGroup.add(
+              buildThemedTreesGroup(this.lastActiveTrees, this.theme, { quality: this.quality, isBackdrop: false })
+            );
+          }
+        }
+        this.onAssetsReady?.();
+      })
+      .finally(() => {
+        if (this.pendingTreeLoadPromise === loadPromise) {
+          this.pendingTreeLoadPromise = null;
+        }
+      });
+    this.pendingTreeLoadPromise = loadPromise;
+  }
+
+  public async waitForInitialAssets(timeoutMs = 3500): Promise<void> {
+    const pending = this.pendingTreeLoadPromise;
+    if (!pending) return;
+    await Promise.race([
+      pending,
+      new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs))
+    ]);
   }
 
   public setOnAssetsReady(cb: () => void): void {
@@ -602,8 +625,9 @@ export class CourseBuilder {
       u.uTime.value = timeSec;
     }
 
-    if (cameraPos && this.quality !== 'high' && this.grassTileMeshes.length > 0) {
-      const maxDistSq = 185 * 185;
+    if (cameraPos && this.grassTileMeshes.length > 0) {
+      const maxDist = this.quality === 'high' ? 260 : 185;
+      const maxDistSq = maxDist * maxDist;
       for (const tile of this.grassTileMeshes) {
         const dx = tile.cx - cameraPos.x;
         const dz = tile.cz - cameraPos.z;
@@ -710,7 +734,7 @@ export class CourseBuilder {
         geo.rotateX(-Math.PI / 2);
         const mesh = new THREE.Mesh(geo, outerMat);
         mesh.position.set(cx, env?.baseElevation ?? 0, cz);
-        mesh.receiveShadow = this.quality === 'high';
+        mesh.receiveShadow = false;
         this.backdropGroup.add(mesh);
       };
       const tW = spanX + 280;
@@ -1994,11 +2018,15 @@ export class CourseBuilder {
           surfCol = mix(surfCol, uColWaterBed, waterBedMask * 0.86);
     `;
 
-    // TV & Medium fast path: bake the procedural terrain albedo once per hole into mipmapped textures
-    // so every runtime terrain fragment performs a single texture fetch.
-    if (isFast && this.renderer && !hasCoastalCliffs) {
+    // Bake procedural terrain albedo once per hole into mipmapped textures so every
+    // runtime terrain fragment performs a single texture fetch (editor keeps live shader).
+    if (this.renderer && !hasCoastalCliffs) {
       const bakeBody = buildBodyGlsl(true);
-      if (this.worldAlbedoCache?.course !== course || this.worldAlbedoCache.themeId !== this.theme.id) {
+      if (
+        this.worldAlbedoCache?.course !== course ||
+        this.worldAlbedoCache.themeId !== this.theme.id ||
+        this.worldAlbedoCache.quality !== this.quality
+      ) {
         this.worldAlbedoCache?.target.dispose();
         // The per-hole splat deliberately omits the active hole. The persistent
         // world texture must include every hole so previous holes stay visible.
@@ -2009,12 +2037,14 @@ export class CourseBuilder {
           uHoleDir: { value: new THREE.Vector2(0, 1) },
           uHolePerp: { value: new THREE.Vector2(1, 0) }
         };
-        const worldTarget = this.bakeAlbedoTarget(1024, 512, bounds, worldUniforms, declarationsGlsl, bakeBody, false);
+        const worldW = this.quality === 'high' ? 2048 : 1024;
+        const worldH = this.quality === 'high' ? 1024 : 512;
+        const worldTarget = this.bakeAlbedoTarget(worldW, worldH, bounds, worldUniforms, declarationsGlsl, bakeBody, false);
         worldSplat.dispose();
-        this.worldAlbedoCache = { course, themeId: this.theme.id, target: worldTarget };
+        this.worldAlbedoCache = { course, themeId: this.theme.id, quality: this.quality, target: worldTarget };
       }
       this.activeAlbedoTarget?.dispose();
-      const activeRes = this.quality === 'medium' ? 1536 : 1024;
+      const activeRes = this.quality === 'high' ? 2048 : this.quality === 'medium' ? 1536 : 1024;
       const activeTarget = this.bakeAlbedoTarget(
         activeRes,
         activeRes,
@@ -2024,6 +2054,10 @@ export class CourseBuilder {
         bakeBody,
         true
       );
+      activeTarget.texture.anisotropy = Math.min(
+        this.quality === 'high' ? 8 : 4,
+        this.renderer.capabilities.getMaxAnisotropy()
+      );
       this.activeAlbedoTarget = activeTarget;
 
       // Input splat/SDF maps are no longer needed at runtime once baked into GPU textures.
@@ -2032,8 +2066,30 @@ export class CourseBuilder {
 
       const worldTex = this.worldAlbedoCache.target.texture;
       const activeTex = activeTarget.texture;
-      const bakedMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-      bakedMat.customProgramCacheKey = () => 'golf-tv-baked-terrain-v1';
+      let bakedMat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+      if (isFast) {
+        bakedMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+        bakedMat.customProgramCacheKey = () => 'golf-tv-baked-terrain-v1';
+      } else {
+        const normalMap = getGrassNormalMap().clone();
+        normalMap.repeat.set(140, 82);
+        normalMap.userData.ownTexture = true;
+        normalMap.needsUpdate = true;
+        const roughnessMap = getGrassRoughnessMap().clone();
+        roughnessMap.repeat.set(140, 82);
+        roughnessMap.userData.ownTexture = true;
+        roughnessMap.needsUpdate = true;
+
+        bakedMat = new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          normalMap,
+          normalScale: new THREE.Vector2(this.theme.terrainNormalStrength, this.theme.terrainNormalStrength),
+          roughnessMap,
+          roughness: this.theme.terrainRoughnessBase,
+          metalness: 0.0
+        });
+        bakedMat.customProgramCacheKey = () => 'golf-high-baked-terrain-v1';
+      }
       bakedMat.onBeforeCompile = (shader) => {
         shader.uniforms.uWorldAlbedoMap = { value: worldTex };
         shader.uniforms.uActiveAlbedoMap = { value: activeTex };
@@ -2152,8 +2208,8 @@ export class CourseBuilder {
     const worldBounds = getCourseWorldBounds();
     const splatTex = this.bakeFullCourseSplatMap(worldBounds, hole.number);
     const course = getActiveCourse();
-    // The TV/Medium receiver uses immutable course data. Editors keep rebuilding their maps.
-    if (this.quality !== 'high' && this.roughCache?.course !== course) {
+    // Game runtime uses immutable course data; editors (without renderer) rebuild maps live.
+    if (this.renderer && this.roughCache?.course !== course) {
       this.roughCache?.texture.dispose();
       const texture = this.bakeDeepRoughMap(worldBounds);
       texture.userData.ownTexture = false;
@@ -2941,11 +2997,11 @@ export class CourseBuilder {
 
   private rebuildActiveTrees(hole: HoleDefinition, trees: TreeInstanceInput[]): void {
     disposeGroupResources(this.activeTreesGroup);
+    const activeTee = getTeePosition(hole, this.teeCategory);
+    const pin = getPinPosition(hole);
+    const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
     if (this.quality === 'tv' || this.quality === 'medium') {
       // Classify once per hole, keeping the full collision set even for distant trees.
-      const activeTee = getTeePosition(hole, this.teeCategory);
-      const pin = getPinPosition(hole);
-      const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
       const radiusSq = (this.quality === 'medium' ? 65 : 55) ** 2;
       const near: TreeInstanceInput[] = [];
       const far: TreeInstanceInput[] = [];
@@ -2959,9 +3015,19 @@ export class CourseBuilder {
         buildThemedTreesGroup(far, this.theme, { quality: 'tv', isBackdrop: true })
       );
     } else {
-      this.lastNearActiveTrees = trees;
-      this.lastFarActiveTrees = [];
-      this.activeTreesGroup.add(buildThemedTreesGroup(trees, this.theme, { quality: this.quality }));
+      // Keep full .glb geometry everywhere in high, but disable shadows on trees outside the ±125 m shadow frustum.
+      const radiusSq = 135 * 135;
+      const near: TreeInstanceInput[] = [];
+      const far: TreeInstanceInput[] = [];
+      for (const tree of trees) {
+        (this.distanceToHoleCorridorSq(tree.x, tree.z, route) < radiusSq ? near : far).push(tree);
+      }
+      this.lastNearActiveTrees = near;
+      this.lastFarActiveTrees = far;
+      this.activeTreesGroup.add(
+        buildThemedTreesGroup(near, this.theme, { quality: 'high', isBackdrop: false }),
+        buildThemedTreesGroup(far, this.theme, { quality: 'high', isBackdrop: true })
+      );
     }
   }
 }

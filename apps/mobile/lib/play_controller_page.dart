@@ -1070,7 +1070,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   subtitle: Text(
-                    'TV-Empfänger: ${cast.appLabel}',
+                    'Grafik: ${cast.tvQualityLabel} · ${cast.appLabel}',
                     style: const TextStyle(color: muted),
                   ),
                   trailing: const Icon(Icons.arrow_forward_rounded),
@@ -1116,7 +1116,35 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     'Einstellungen',
                     style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'TV-Grafikqualität',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final preset in tvQualityPresets)
+                        ButtonSegment<String>(
+                          value: preset.id,
+                          label: Text(preset.label),
+                        ),
+                    ],
+                    selected: {widget.cast.tvQuality},
+                    onSelectionChanged: (selection) {
+                      final next = selection.first;
+                      widget.cast.setTvQuality(next);
+                      unawaited(widget.prefs?.setString(tvQualityPrefKey, next));
+                      setSheetState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${widget.cast.tvQualityPreset.subtitle} · wird beim nächsten Rundenstart aktiv.',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const Divider(height: 24),
                   const Text(
                     'Cast-Empfänger (Application ID)',
                     style: TextStyle(color: muted),

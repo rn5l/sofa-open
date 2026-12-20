@@ -11,6 +11,60 @@ const defaultCastAppId = String.fromEnvironment(
 );
 const castChannel = 'urn:x-cast:us.ludewig.sofaopen.game';
 const castAppIdPrefKey = 'cast-app-id';
+const defaultTvQuality = 'medium';
+const tvQualityPrefKey = 'tv-graphics-quality';
+
+class TvQualityPreset {
+  const TvQualityPreset({
+    required this.id,
+    required this.label,
+    required this.subtitle,
+    required this.res,
+    required this.fps,
+  });
+
+  final String id;
+  final String label;
+  final String subtitle;
+  final int res;
+  final int fps;
+}
+
+const tvQualityPresets = <TvQualityPreset>[
+  TvQualityPreset(
+    id: 'low',
+    label: 'Niedrig',
+    subtitle: '720p · 60 fps · einfache Bäume (für ältere TVs)',
+    res: 720,
+    fps: 60,
+  ),
+  TvQualityPreset(
+    id: 'medium',
+    label: 'Mittel',
+    subtitle: '1080p · 60 fps · Standard (empfohlen)',
+    res: 1080,
+    fps: 60,
+  ),
+  TvQualityPreset(
+    id: 'high',
+    label: 'Hoch',
+    subtitle: '1080p · Desktop-Grafik mit PBR & Reflexionen',
+    res: 1080,
+    fps: 60,
+  ),
+];
+
+String normalizeTvQuality(String? raw) {
+  switch (raw?.trim().toLowerCase()) {
+    case 'low':
+    case 'tv':
+      return 'low';
+    case 'high':
+      return 'high';
+    default:
+      return defaultTvQuality;
+  }
+}
 
 class CastAppPreset {
   const CastAppPreset({
@@ -72,14 +126,31 @@ class PlayerScoreSummary {
 
 /// Bidirectional Google Cast bridge shared across Play Mode and SensorLab.
 class CastGameBridge extends ChangeNotifier {
-  CastGameBridge({String? initialAppId})
-    : _appId = normalizeCastAppId(initialAppId);
+  CastGameBridge({String? initialAppId, String? initialTvQuality})
+    : _appId = normalizeCastAppId(initialAppId),
+      _tvQuality = normalizeTvQuality(initialTvQuality);
 
   static bool _sdkConfigured = false;
   String _appId;
+  String _tvQuality;
 
   String get appId => _appId;
   bool get sdkConfigured => _sdkConfigured;
+  String get tvQuality => _tvQuality;
+
+  TvQualityPreset get tvQualityPreset => tvQualityPresets.firstWhere(
+    (preset) => preset.id == _tvQuality,
+    orElse: () => tvQualityPresets[1],
+  );
+
+  String get tvQualityLabel => tvQualityPreset.label;
+
+  void setTvQuality(String value) {
+    final next = normalizeTvQuality(value);
+    if (next == _tvQuality) return;
+    _tvQuality = next;
+    notifyListeners();
+  }
 
   String get appLabel {
     for (final preset in castAppPresets) {
@@ -646,6 +717,7 @@ class CastGameBridge extends ChangeNotifier {
     lastHazard = null;
     _clearShotInFlight();
     notifyListeners();
+    final preset = tvQualityPreset;
     return sendCommand('start', {
       'hole': hole,
       'players': players,
@@ -653,6 +725,9 @@ class CastGameBridge extends ChangeNotifier {
       'tee': tee,
       'bench': bench,
       'theme': theme,
+      'quality': preset.id,
+      'res': preset.res,
+      'fps': preset.fps,
     });
   }
 

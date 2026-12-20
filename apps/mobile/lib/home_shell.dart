@@ -20,6 +20,7 @@ class _GolfHomeShellState extends State<GolfHomeShell> {
     super.initState();
     _cast = CastGameBridge(
       initialAppId: widget.prefs?.getString(castAppIdPrefKey),
+      initialTvQuality: widget.prefs?.getString(tvQualityPrefKey),
     );
   }
 

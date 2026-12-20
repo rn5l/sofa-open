@@ -3,10 +3,35 @@ function createGolfPreview(castContext, namespace) {
   let lastNamespace = namespace;
   let frameConfigKey = '';
   let pendingQueue = [];
+  let revealFallbackTimer;
+  let awaitingInitialScene = false;
   const pendingResumes = new Map();
   const reply = (senderId, data, ns = namespace) => castContext.sendCustomMessage(ns, senderId, data);
 
+  function setHostLoading(visible) {
+    if (typeof document.getElementById !== 'function') return;
+    const el = document.getElementById('loading-overlay');
+    if (el) el.hidden = !visible;
+  }
+
+  function clearRevealTimer() {
+    if (revealFallbackTimer) {
+      if (typeof clearTimeout === 'function') clearTimeout(revealFallbackTimer);
+      revealFallbackTimer = undefined;
+    }
+  }
+
+  function revealFrame() {
+    clearRevealTimer();
+    awaitingInitialScene = false;
+    if (frame) frame.style.opacity = '1';
+    setHostLoading(false);
+  }
+
   function close() {
+    clearRevealTimer();
+    awaitingInitialScene = false;
+    setHostLoading(false);
     frame?.remove();
     frame = activeRequest = undefined;
     frameConfigKey = '';
@@ -28,7 +53,7 @@ function createGolfPreview(castContext, namespace) {
     if (opts.fps === 30 || opts.fps === 60) {
       parts.push(`fps=${opts.fps}`);
     }
-    if (opts.quality === 'high' || opts.quality === 'medium' || opts.quality === 'tv') {
+    if (opts.quality === 'high' || opts.quality === 'medium' || opts.quality === 'low' || opts.quality === 'tv') {
       parts.push(`quality=${opts.quality}`);
     }
     if (opts.aa === true || opts.aa === 1 || opts.aa === '1') {
@@ -46,6 +71,7 @@ function createGolfPreview(castContext, namespace) {
     const queryStr = buildFrameQuery(opts);
     if (frame) {
       if (!allowRecreate || frameConfigKey === queryStr) return;
+      clearRevealTimer();
       frame.remove();
       frame = undefined;
       pendingQueue = [];
@@ -53,8 +79,10 @@ function createGolfPreview(castContext, namespace) {
     }
     frame = document.createElement('iframe');
     frame.title = 'Sofa Open · GolfRange Dortmund';
-    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#103b30';
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#103b30;opacity:0;transition:opacity .25s ease';
     frameConfigKey = queryStr;
+    awaitingInitialScene = true;
+    setHostLoading(true);
     frame.src = `./play.html?${queryStr}&v=${Date.now()}`;
     document.body.append(frame);
   }
@@ -76,12 +104,19 @@ function createGolfPreview(castContext, namespace) {
     if (data?.source !== 'swingclub-golf') return;
     if (data.type === 'ready') {
       frame.dataset.ready = 'true';
+      const hasInitialLoad = pendingQueue.some(item => item.command === 'start' || item.command === 'reset');
       if (pendingQueue.length > 0) {
         const toFlush = pendingQueue;
         pendingQueue = [];
         for (const item of toFlush) {
           frame.contentWindow.postMessage(item, location.origin);
         }
+      }
+      if (!hasInitialLoad) {
+        revealFrame();
+      } else {
+        clearRevealTimer();
+        revealFallbackTimer = setTimeout(revealFrame, 2000);
       }
     } else if (pendingResumes.has(data.request)) {
       const req = pendingResumes.get(data.request);
@@ -90,6 +125,7 @@ function createGolfPreview(castContext, namespace) {
     } else if (activeRequest && data.request === activeRequest.token) {
       const key = activeRequest.mode;
       reply(activeRequest.senderId, { ...data, [key]: activeRequest.revision }, activeRequest.namespace);
+      if (awaitingInitialScene && (data.type === 'state' || data.type === 'reset')) revealFrame();
       if (data.type !== 'started') activeRequest = undefined;
     } else if ((data.type === 'snapshot' || data.type === 'turn' || data.type === 'holeComplete' || data.type === 'state') && lastSenderId) {
       reply(lastSenderId, { ...data, [lastMode || 'golfGame']: 0 }, lastNamespace);

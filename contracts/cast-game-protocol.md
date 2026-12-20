@@ -11,7 +11,7 @@ Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/
 - **Nachrichtenfluss:**
   1. **Sender ↔ Receiver Host:** JSON-Payloads über den Google-Cast-Message-Channel.
   2. **Receiver Host ↔ 3D-Iframe (`./play.html?tv=1&...`):** Same-Origin `window.postMessage`.
-     - Der Receiver Host puffert Nachrichten in `pendingQueue`, bis das Iframe `{ source: 'swingclub-golf', type: 'ready' }` sendet (neuere `state`-Updates überschreiben ältere gepufferte `state`-Updates).
+     - Der Receiver Host puffert Nachrichten in `pendingQueue` und blendet während des Initial-Aufbaus einen Sofa-Open-Ladebildschirm ein (`opacity: 0` auf dem Iframe), bis das Iframe `{ source: 'swingclub-golf', type: 'ready' }` sendet (nach Preload der `.glb`-Bäume, Shader-Compile & Warm-up-Frames) und die initiale `start`/`reset`-Antwort vorliegt (Fallback-Timer 2 s). Neuere `state`-Updates in `pendingQueue` überschreiben ältere gepufferte `state`-Updates.
      - Das Iframe antwortet mit `{ source: 'swingclub-golf', engine: 'three', ... }`; der Receiver Host ergänzt `[mode]: revision` (bzw. `0` bei unaufgeforderten Broadcasts) und leitet an `senderId` zurück.
 
 ---
@@ -59,10 +59,10 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `theme` | `'golden-hour' \| 'sunlit' \| 'nordic'` | Style Pack |
 | `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | Legacy-Parameter; Desktop und TV verwenden das gemeinsame Sofa-Open-HUD. |
 | `bench` | `boolean` | FPS-/Draw-Overlay (`?bench=1`) |
-| `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `540`, min. `360`, max. `1080`) |
-| `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'vsm' \| 'soft'` | TV-Schattenmodus (Standard `'vsm'` im TV-Modus, `'soft'` bei `quality='high'`) |
-| `fps` | `30 \| 60` | TV-Framerate-Cap (Standard `30`) |
-| `quality` | `'tv' \| 'medium' \| 'high'` | TV-Grafikpreset (Standard `'tv'`; `'medium'` nutzt aktive `.glb`-Bäume mit Lambert-Shading, statische Hintergrund-Silhouetten, gebackenes FBM-Terrain und `vsm@2048`; `'high'` aktiviert Desktop-Geometrie, AA, IBL, dynamische 2048er Schatten und Standard-`1080p` ohne explizites `res`) |
+| `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `1080` bei `medium`/`high`, `720` bei `low`/`tv`; min. `360`, max. `1080`) |
+| `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'vsm' \| 'soft'` | TV-Schattenmodus (Standard `'vsm'` bei `low`/`medium`, `'soft'` bei `high`) |
+| `fps` | `30 \| 60` | TV-Framerate-Cap (Standard `60`, optional `30`) |
+| `quality` | `'low' \| 'tv' \| 'medium' \| 'high'` | TV-Grafikpreset (Standard `'medium'`; `'low'`/`'tv'` nutzt `720p`, einfache Bäume und `vsm@1024`; `'medium'` nutzt `1080p`, aktive `.glb`-Bäume mit Lambert-Shading, statische Hintergrund-Silhouetten, gebackenes FBM-Terrain und `vsm@2048`; `'high'` aktiviert `1080p`-Desktop-Geometrie, AA, IBL, gebackenes Albedo + PBR-Maps und On-Demand-`soft@2048`-Schatten) |
 | `aa` | `0 \| 1 \| boolean` | Optionales Überschreiben von WebGL-Antialiasing |
 | `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
 | `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |

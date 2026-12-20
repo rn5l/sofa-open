@@ -154,6 +154,18 @@ test('Timeout after reconnect notifies the new sender and config change recreate
   assert.notEqual(frame, mediumFrame);
   assert.match(frame.src, /shadows=vsm/);
   assert.match(frame.src, /quality=medium/);
+  assert.match(frame.style.cssText, /opacity:0/);
+  reply('ready');
+  assert.notEqual(frame.style.opacity, '1');
+  reply('state', commands.at(-1).request, { hole: 2, turnId: 1 });
+  assert.equal(frame.style.opacity, '1');
+
+  const lowFrame = frame;
+  send('start', { players: 1, theme: 'sunlit', hole: 1, quality: 'low' }, 'b');
+  assert.equal(lowFrame.removed, true);
+  assert.notEqual(frame, lowFrame);
+  assert.match(frame.src, /quality=low/);
+  assert.match(frame.style.cssText, /opacity:0/);
 });
 
 test('Dual namespace routes replies, resumes, and timeouts on each sender namespace', () => {

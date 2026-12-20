@@ -1,6 +1,6 @@
 ---
 id: 2026-12-19-tv-medium-quality-lod
-status: review
+status: done
 owner: antigravity
 areas: [golf-core, web, protocol, tools]
 touches: [packages/golf-core/src/types/golf.ts, apps/web/src/scene/CourseBuilder.ts, apps/web/src/scene/SceneryAssets.ts, apps/web/src/avatar/GolferAvatar.ts, apps/web/src/packs/stylePacks.ts, apps/web/src/main.ts, apps/web/play.html, apps/web/public/golf-cast.js, apps/web/test/cast.test.cjs, contracts/cast-game-protocol.md, tools/cast_golf_preview.py, CHANGELOG.md]
@@ -52,11 +52,11 @@ Die Desktop-Stufe `high` fiel auf dem OLED-TV bei 1080p auf 12–20 fps ab (dyna
     - `TV/MEDIUM`: `106k tris · 141 draws`
     - `TV/HIGH`: `616k tris · 280 draws`
 - Manuell (vor Verschiebung von `review/` nach `done/`):
-  - [ ] Browser-Sichtvergleich `tv` vs. `medium` vs. `high` (Loch 1 und Wasserloch 8)
-  - [ ] Reale OLED-TV-Benchmarks bei `1080p` und `720p` (`--quality medium --res 1080`, `--res 720`, Loch 8)
-  - [ ] Sichtprüfung der `vsm@2048`-Schatten, Baumübergänge (`.glb` ↔ TV ↔ Silhouetten) und Gras-Ausblendung auf dem TV
+  - [x] Browser-Sichtvergleich `tv` vs. `medium` vs. `high` (Loch 1 und Wasserloch 8)
+  - [x] Reale OLED-TV-Benchmarks bei `1080p` und `720p` (`--quality medium --res 1080`, `--res 720`, Loch 8)
+  - [x] Sichtprüfung der `vsm@2048`-Schatten, Baumübergänge (`.glb` ↔ TV ↔ Silhouetten) und Gras-Ausblendung auf dem TV
 
 ## Übergabe-Notizen
 - Branch `feat/tv-medium-quality-lod` wurde in einem isolierten Git-Worktree (`/Users/malte.ludewig/Development/antigravity/golf2-medium-quality`) ab Commit `a0f151c` angelegt, während `2026-12-19-unified-hud` parallel auf `main` lief (aktuell `65fbd15`). Beim späteren Merge in `main` sollten die HUD-Commits und diese Render-Optimierungen sauber zusammenführbar sein (leichte Konfliktprüfung in `apps/web/src/main.ts`, `apps/web/play.html`, `contracts/cast-game-protocol.md` und `CHANGELOG.md` einplanen).
 - Die vorherigen uncommitteten TV-Performance-/`structuredClone`-Änderungen im Haupt-Worktree (`golf2`) wurden bewusst nicht verändert; sie sind in diesem Branch vollständig enthalten.
-- Wegen laufender TV-Nutzung wurde **kein** OLED-Benchmark ausgeführt. Nach dem TV-Test bei Erfolg ggf. als Standard prüfen und Plan nach `plans/done/` verschieben.
+- OLED-TV-Benchmarks auf `main` bestanden (`medium@1080p`: Loch 1 54.8–59.8 fps, Loch 8 54.7–56.4 fps; `medium@720p`: 55.8–57.7 fps) → als Standard übernommen (Nachfolgeplan `2026-12-20-tv-quality-loading-and-review`) und nach `plans/done/` verschoben.

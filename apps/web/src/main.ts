@@ -233,14 +233,22 @@ class GolfGameApp {
     const params = new URLSearchParams(window.location.search);
     this.tvMode = params.get('tv') === '1';
     this.benchMode = params.get('bench') === '1';
-    this.tvFpsCap = this.tvMode && params.get('fps') !== '60' ? 30 : 60;
+    this.tvFpsCap = this.tvMode && params.get('fps') === '30' ? 30 : 60;
     const qualityParam = params.get('quality');
+    const parsedQuality: GameQuality | null =
+      qualityParam === 'high'
+        ? 'high'
+        : qualityParam === 'medium'
+          ? 'medium'
+          : qualityParam === 'low' || qualityParam === 'tv'
+            ? 'tv'
+            : null;
     if (this.tvMode) {
-      this.quality = qualityParam === 'high' ? 'high' : qualityParam === 'medium' ? 'medium' : 'tv';
+      this.quality = parsedQuality ?? 'medium';
       document.documentElement.classList.add('is-tv-mode');
       document.body.classList.add('tv-mode');
     } else {
-      this.quality = qualityParam === 'tv' ? 'tv' : qualityParam === 'medium' ? 'medium' : 'high';
+      this.quality = parsedQuality ?? 'high';
     }
     this.installTvOverlays();
     const useHighGraphics = this.quality === 'high';
@@ -251,7 +259,7 @@ class GolfGameApp {
     this.tvMaxHeight = this.tvResExplicit
       ? Math.min(1080, Math.round(resParam))
       : this.quality === 'tv'
-        ? 540
+        ? 720
         : 1080;
 
     const shadowsParam = params.get('shadows');
@@ -295,9 +303,8 @@ class GolfGameApp {
         : this.tvShadowMode === 'vsm'
           ? THREE.VSMShadowMap
           : THREE.PCFSoftShadowMap;
-    if (!useHighGraphics) {
-      this.renderer.shadowMap.autoUpdate = false;
-    } else {
+    this.renderer.shadowMap.autoUpdate = false;
+    if (useHighGraphics) {
       this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       this.pmremGenerator.compileEquirectangularShader();
     }
@@ -445,8 +452,45 @@ class GolfGameApp {
     const holes = getActiveHoles();
     const startIdx = Math.max(0, Math.min(holes.length - 1, initialHoleParam - 1));
     this.startNewRound(startIdx);
+    void this.finishInitialSetup();
+  }
+
+  private async finishInitialSetup(): Promise<void> {
+    await this.courseBuilder.waitForInitialAssets(3500);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    this.courseBuilder.update(0, { x: this.windVec.x, z: this.windVec.y }, this.windSpeed, this.camera.position);
+    this.avatar.update(0.016, 0);
+    this.requestShadowMapUpdate();
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.lastFrameMs = performance.now();
+    this.nextTvFrameMs = 0;
+
+    const overlay = document.getElementById('pack-loading-overlay');
+    if (overlay && overlay.classList.contains('is-initial')) {
+      overlay.classList.add('is-fading');
+      window.setTimeout(() => {
+        if (overlay.classList.contains('is-initial')) {
+          overlay.hidden = true;
+          overlay.classList.remove('is-initial', 'is-fading');
+        }
+      }, 260);
+    }
+
     this.postToCastParent({ type: 'ready', ...this.getTelemetry() });
     requestAnimationFrame(this.loop);
+  }
+
+  private warmRenderCurrentScene(): void {
+    this.courseBuilder.update(
+      this.elapsedSec,
+      { x: this.windVec.x, z: this.windVec.y },
+      this.windSpeed,
+      this.camera.position
+    );
+    this.requestShadowMapUpdate();
+    this.renderer.render(this.scene, this.camera);
   }
 
   private setupLightingAndSky(): void {
@@ -562,8 +606,11 @@ class GolfGameApp {
     const theme = resolveCourseTheme(themeId);
     const overlay = document.getElementById('pack-loading-overlay');
     const titleEl = document.getElementById('pack-loading-title');
-    if (titleEl) titleEl.textContent = `Loading ${theme.name}…`;
-    if (overlay) overlay.hidden = false;
+    if (titleEl) titleEl.textContent = `Lade ${theme.name} …`;
+    if (overlay) {
+      overlay.classList.remove('is-initial', 'is-fading');
+      overlay.hidden = false;
+    }
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -1133,6 +1180,7 @@ class GolfGameApp {
   private handleSwingPreview(preview: SwingPreviewState, spin = 0, practice = false): void {
     if (this.shotInProgress) return;
     this.avatar.setLiveBackswing(preview.backswing, THREE.MathUtils.clamp(preview.faceAngleDeg, -18, 18));
+    if (this.quality === 'high') this.requestShadowMapUpdate();
     if (preview.active) {
       this.showSwingMeter(preview.backswing, preview.faceAngleDeg, spin, practice ? 'PROBESCHWUNG' : 'LIVE-SCHWUNG');
     } else {
@@ -1224,6 +1272,7 @@ class GolfGameApp {
       stanceGroundY,
       this.teePegMesh.visible ? 0.036 : 0
     );
+    if (this.quality === 'high') this.requestShadowMapUpdate();
   }
 
   private stepClub(delta: number): void {
@@ -1989,11 +2038,7 @@ class GolfGameApp {
     if (this.tvMode) {
       const maxH = this.tvMaxHeight;
       const maxW = Math.round((maxH * 16) / 9);
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
-      const scale =
-        this.tvResExplicit || this.quality !== 'tv'
-          ? Math.min(maxW / cssW, maxH / cssH)
-          : Math.min(dpr, maxW / cssW, maxH / cssH);
+      const scale = Math.min(maxW / cssW, maxH / cssH);
       const bufW = Math.max(320, Math.round(cssW * scale));
       const bufH = Math.max(180, Math.round(cssH * scale));
       this.renderer.setPixelRatio(1);
@@ -2121,7 +2166,7 @@ class GolfGameApp {
       cssW: this.canvas.clientWidth || window.innerWidth,
       cssH: this.canvas.clientHeight || window.innerHeight,
       dpr: Number((window.devicePixelRatio || 1).toFixed(2)),
-      quality: this.quality,
+      quality: this.quality === 'tv' ? 'low' : this.quality,
       antialias: this.antialiasEnabled,
       shadows: this.renderer.shadowMap.enabled,
       shadowMode: this.tvShadowMode,
@@ -2204,6 +2249,7 @@ class GolfGameApp {
           this.loadHole(holeIdx);
         }
         this.pinBaseYawRad = this.aimYawRad;
+        this.warmRenderCurrentScene();
         this.postToCastParent({
           request: token,
           type: command === 'reset' ? 'reset' : 'state',
@@ -2217,6 +2263,7 @@ class GolfGameApp {
         const nextIdx = (this.activeHoleIdx + 1) % getActiveHoles().length;
         this.loadHole(nextIdx);
         this.pinBaseYawRad = this.aimYawRad;
+        this.warmRenderCurrentScene();
         this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
         return;
       }
@@ -2409,10 +2456,14 @@ class GolfGameApp {
         state.ball.pos.distanceToSquared(this.shotStartPos) > 196
       ) {
         this.avatar.root.visible = false;
+        if (this.quality === 'high') this.requestShadowMapUpdate();
       }
     }
     if (this.avatar.root.visible) {
       this.avatar.update(dt, this.elapsedSec);
+      if (this.quality === 'high' && this.avatar.getIsSwinging()) {
+        this.requestShadowMapUpdate();
+      }
     }
 
     if (this.shotInProgress && state.ball.moving) {
@@ -2501,8 +2552,9 @@ class GolfGameApp {
         this.benchCpuTotalMs = 0;
         const size = this.renderer.getDrawingBufferSize(this.benchSizeVec);
         const stats = this.renderer.info.render;
+        const qLabel = (this.quality === 'tv' ? 'low' : this.quality).toUpperCase();
         this.benchEl.textContent =
-          `${fps.toFixed(1)} fps · ${cpuMs.toFixed(1)} ms CPU · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? `TV/${this.quality.toUpperCase()}` : this.quality.toUpperCase()}`;
+          `${fps.toFixed(1)} fps · ${cpuMs.toFixed(1)} ms CPU · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? `TV/${qLabel}` : qLabel}`;
       }
     }
   };

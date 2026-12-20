@@ -544,6 +544,39 @@ body {
   display: grid;
   place-items: center;
   background: rgba(11, 18, 14, 0.62);
+  opacity: 1;
+  transition: opacity 0.25s ease;
+}
+
+.pack-loading-overlay.is-initial {
+  background: radial-gradient(ellipse at 70% 0%, #236452, #0b3027 80%);
+}
+
+.pack-loading-overlay.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pack-loading-logo {
+  inline-size: 64px;
+  block-size: 64px;
+  display: none;
+}
+
+.pack-loading-overlay.is-initial .pack-loading-logo {
+  display: block;
+}
+
+.pack-loading-sub {
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+  display: none;
+}
+
+.pack-loading-overlay.is-initial .pack-loading-sub {
+  display: block;
 }
 
 .pack-loading-card {

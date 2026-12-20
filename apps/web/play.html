@@ -10,11 +10,13 @@
   <body>
     <canvas id="game-canvas" aria-label="3D Golf Course Viewport"></canvas>
 
-    <!-- Brief transition overlay during exchangeable Style-Pack switches -->
-    <div id="pack-loading-overlay" class="pack-loading-overlay" hidden>
+    <!-- Initial load & style-pack transition overlay -->
+    <div id="pack-loading-overlay" class="pack-loading-overlay is-initial">
       <div class="pack-loading-card">
+        <img src="/sofa-open.svg" alt="Sofa Open" class="pack-loading-logo" />
         <div class="pack-loading-spinner"></div>
-        <div id="pack-loading-title" class="pack-loading-title">Loading Style Pack…</div>
+        <div id="pack-loading-title" class="pack-loading-title">Platz wird vorbereitet …</div>
+        <div id="pack-loading-sub" class="pack-loading-sub">GolfRange Dortmund</div>
       </div>
     </div>
 
@@ -286,8 +288,8 @@
           <span>Render Quality</span>
           <select id="select-quality">
             <option value="high">High (Desktop)</option>
-            <option value="medium">Medium (TV HD)</option>
-            <option value="tv">TV Receiver (Fast 30 fps)</option>
+            <option value="medium">Medium (TV 1080p · Standard)</option>
+            <option value="tv">Low (TV 720p)</option>
           </select>
         </label>
 

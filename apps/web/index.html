@@ -16,9 +16,15 @@ canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
 #welcome h1{font-size:8vw;letter-spacing:-.05em}
 #choice{font-size:1.9vw;color:#e3f2df}
 #course{font-size:1.5vw;letter-spacing:.18em;color:#d5f786;font-weight:800}
+#loading-overlay{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;gap:2vh;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 70% 0%,#236452,#0b3027 80%);color:#f5f5e9}
+#loading-spinner{width:5.2vh;height:5.2vh;border-radius:50%;border:4px solid rgba(255,255,255,.22);border-top-color:#d5f786;animation:so-spin .75s linear infinite}
+#loading-overlay p{margin:0;font-size:2.1vw;font-weight:700;letter-spacing:.01em}
+#loading-overlay span{font-size:1.25vw;letter-spacing:.16em;color:#d5f786;text-transform:uppercase;opacity:.85}
+@keyframes so-spin{to{transform:rotate(360deg)}}
 [hidden]{display:none!important}
 </style>
 <main id="welcome"><img src="/sofa-open.svg" alt="" style="width:min(32vh,28vw)"><h1>Sofa Open</h1><span id="course">DORTMUND · SUNLIT RESORT</span><p id="choice">Starte eine Runde oder öffne das Schwunglabor auf dem Handy.</p></main>
+<div id="loading-overlay" hidden><img src="/sofa-open.svg" alt="" style="width:min(16vh,14vw)"><div id="loading-spinner"></div><p>Platz wird vorbereitet …</p><span>GolfRange Dortmund</span></div>
 <main id="lab" hidden><section><h1><img src="/sofa-open.svg" alt="" style="width:1.35em;vertical-align:middle;margin-right:.25em">Sofa Open</h1><p id="hint" aria-live="polite"></p><p id="club">Probeschwung</p><strong id="power">–</strong><meter id="meter" min="0" max="1" value="0" aria-label="Schlagstärke"></meter><p id="direction">Bereit für den ersten Schlag</p><p id="spin"></p></section><canvas width="640" height="720" aria-label="Schlagvorschau von oben"></canvas></main>
 <a class="desktop-link" id="desktop-link" href="./play.html">Desktop 3D-Spiel öffnen →</a>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
