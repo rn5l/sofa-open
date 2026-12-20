@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 const defaultCastAppId = String.fromEnvironment(
   'CAST_APP_ID',
-  defaultValue: '8BF2C0C8',
+  defaultValue: '235C7E4E',
 );
 const castChannel = 'urn:x-cast:us.ludewig.sofaopen.game';
 const castAppIdPrefKey = 'cast-app-id';
