@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [Zielsteuerung, Fluglinie und TV-Performance-Review](plans/review/2026-12-20-tv-performance-review.md)
+
+- `[web]` Weiße Ziellinie auf 5,4 px mit weichen Alpha-Kanten verbreitert; Pfeiltasten und A/D reagieren sofort sowie beim Halten auch im TV-Browsermodus. Tastenzustand wird bei Fokusverlust zurückgesetzt.
+- `[web]` Idle-Pose des Avatars in TV/Medium auf maximal 15 Hz reduziert; Live- und Schlaganimation ungedrosselt. Kurs-Albedo-Cache enthält alle Löcher, TV-Frame-Pacing verwendet 30/60-FPS-Deadlines. Benchmark misst tatsächlich gerenderte Frames pro Zeitfenster und gemittelte CPU-Zeit.
+- **Checks:** 54 Carry-Fälle mit 0 m Abweichung, 4/4 Cast-/Kameratests, Voll- und Receiver-Build erfolgreich. Browserprüfung in 1920×1080 mit SwiftShader: Medium 106k Dreiecke/138 Draw Calls gegenüber High 618k/279, Lochwechsel und Keyboard-Zielen erfolgreich. Reale TV-FPS und Sichtabnahme offen.
+
 ## 2026-12-19 — [TV Medium-Grafikstufe, Spatial LOD & GPU-gebackenes Terrain](plans/review/2026-12-19-tv-medium-quality-lod.md)
 
 - `[golf-core]` `[web]` Neue Grafikstufe `medium` (`GameQuality = 'tv' | 'medium' | 'high'`) inkl. Dropdown in `play.html`: 3-stufiges Baum-LOD (`.glb`-Bäume mit `MeshLambertMaterial` und nur `castShadow` im 65-m-Lochkorridor, leichte TV-Bäume ohne Schatten für übrige Löcher, statische `160 m`-Silhouetten für den Außenring), räumliche `120 m`-Baum- und `90 m`-Graskacheln (Tiefenrough-Gras in `tv`/`medium` nur `150 m` um das aktive Loch, ab `185 m` Kameradistanz ausgeblendet), GPU-gebackene FBM-Terrain-Albedo (`1536×1536` aktiv in `medium`, `1024×1024` in `tv`, `1024×512` Kurs-Cache, 1-Tap-Fragment-Lookup auf `160×115`-Mesh in `medium`), statische 1-Tap-`VSMShadowMap` (`vsm@2048` in `medium`, `vsm@1024` als TV-Standard), `stencil: false`, Sky-Early-Z (`renderOrder = 999`, ohne `pow()`), 1-Draw-Instanced-Clouds sowie `cloneAvatarConfig()` statt `structuredClone()` für ältere Cast-Chromium-Versionen und früheres `installTvOverlays()`.

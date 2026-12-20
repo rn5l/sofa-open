@@ -212,10 +212,11 @@ class GolfGameApp {
   private pendingCastRequest: { token: number; mode: 'golfPreview' | 'golfGame' } | null = null;
   private shotFrames = 0;
   private shotStartWallMs = 0;
-  private lastRenderWallMs = 0;
+  private nextTvFrameMs = 0;
   private lastBenchDomMs = 0;
   private readonly benchSizeVec = new THREE.Vector2();
-  private benchFpsSmooth = 30;
+  private benchFrameCount = 0;
+  private benchCpuTotalMs = 0;
   private benchEl: HTMLDivElement | null = null;
   private tvHintEl: HTMLDivElement | null = null;
   private sunDirection = new THREE.Vector3(0.75, 0.25, 0.55).normalize();
@@ -351,7 +352,7 @@ class GolfGameApp {
     aimGeometry.instanceCount = 0;
     const aimMaterial = new LineMaterial({
       color: this.activeTheme.shotArc.color,
-      linewidth: 4.2,
+      linewidth: 5.4,
       transparent: true,
       opacity: 0.65,
       depthWrite: false,
@@ -856,7 +857,13 @@ class GolfGameApp {
 
       this.keysPressed.add(e.code);
 
-      if (e.code === 'ArrowUp') {
+      if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) {
+          const direction = e.code === 'ArrowLeft' || e.code === 'KeyA' ? 1 : -1;
+          this.adjustAim(direction * (CLUB_BAG[this.clubIdx].isPutter ? 0.28 : 1.1) / 60);
+        }
+      } else if (e.code === 'ArrowUp') {
         e.preventDefault();
         this.stepClub(-1);
       } else if (e.code === 'ArrowDown') {
@@ -895,6 +902,7 @@ class GolfGameApp {
     window.addEventListener('keyup', (e) => {
       this.keysPressed.delete(e.code);
     });
+    window.addEventListener('blur', () => this.keysPressed.clear());
   }
 
   private syncCourseSelectorOptions(): void {
@@ -2362,20 +2370,20 @@ class GolfGameApp {
 
     // TV frame pacing: default to 30 fps on receivers, with explicit 60 fps opt-in
     if (this.tvMode) {
-      const minFrameMs = this.tvFpsCap <= 30 ? 28 : 0;
-      if (nowMs - this.lastRenderWallMs < minFrameMs) {
-        return;
-      }
+      const intervalMs = 1000 / this.tvFpsCap;
+      if (nowMs + 1 < this.nextTvFrameMs) return;
+      // Track a deadline to absorb small rAF timing jitter without running
+      // at 120 Hz on faster displays or trying to catch up after a long stall.
+      this.nextTvFrameMs = Math.max(this.nextTvFrameMs + intervalMs, nowMs + intervalMs - 1);
     }
-    const frameStartMs = performance.now();
+    const frameStartMs = this.benchEl ? performance.now() : 0;
     const rawDeltaMs = Math.max(1, nowMs - this.lastFrameMs);
     const dt = Math.min(0.05, rawDeltaMs / 1000);
     this.lastFrameMs = nowMs;
-    this.lastRenderWallMs = nowMs;
     this.elapsedSec += dt;
 
     // Continuous keyboard aiming & camera height adjustment
-    if (!this.tvMode && !this.shotInProgress && this.keysPressed.size > 0 && !document.querySelector('dialog[open]')) {
+    if (!this.shotInProgress && this.keysPressed.size > 0 && !document.querySelector('dialog[open]')) {
       const aimStep = (CLUB_BAG[this.clubIdx].isPutter ? 0.28 : 1.1) * dt;
       if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) {
         this.adjustAim(aimStep);
@@ -2481,15 +2489,20 @@ class GolfGameApp {
     this.renderer.render(this.scene, this.camera);
 
     if (this.benchEl) {
-      const instFps = 1000 / rawDeltaMs;
-      this.benchFpsSmooth = this.benchFpsSmooth * 0.85 + instFps * 0.15;
-      if (nowMs - this.lastBenchDomMs >= 250) {
+      if (!this.lastBenchDomMs) this.lastBenchDomMs = nowMs - rawDeltaMs;
+      this.benchFrameCount += 1;
+      this.benchCpuTotalMs += performance.now() - frameStartMs;
+      const windowMs = nowMs - this.lastBenchDomMs;
+      if (windowMs >= 1000) {
+        const fps = this.benchFrameCount * 1000 / windowMs;
+        const cpuMs = this.benchCpuTotalMs / this.benchFrameCount;
         this.lastBenchDomMs = nowMs;
-        const renderMs = performance.now() - frameStartMs;
+        this.benchFrameCount = 0;
+        this.benchCpuTotalMs = 0;
         const size = this.renderer.getDrawingBufferSize(this.benchSizeVec);
         const stats = this.renderer.info.render;
         this.benchEl.textContent =
-          `${this.benchFpsSmooth.toFixed(1)} fps · ${renderMs.toFixed(1)} ms · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? `TV/${this.quality.toUpperCase()}` : this.quality.toUpperCase()}`;
+          `${fps.toFixed(1)} fps · ${cpuMs.toFixed(1)} ms CPU · ${size.x}×${size.y} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tris · ${this.tvMode ? `TV/${this.quality.toUpperCase()}` : this.quality.toUpperCase()}`;
       }
     }
   };

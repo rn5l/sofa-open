@@ -676,6 +676,7 @@ export class GolferAvatar {
   private impactFired = false;
   private scrubPose: number | null = null;
   private liveBackswing = 0;
+  private lastIdlePoseSec = -Infinity;
   private liveFaceDeg = 0;
   private lastPhase = 0;
   private lastFace = 0;
@@ -1538,6 +1539,9 @@ export class GolferAvatar {
     }
 
     if (this.liveBackswing <= 0.01) {
+      // The subtle idle breathing does not need a full mesh/IK update at 60 Hz.
+      if (this.quality !== 'high' && elapsedSec - this.lastIdlePoseSec < 1 / 15) return;
+      this.lastIdlePoseSec = elapsedSec;
       const breath = Math.sin(elapsedSec * 2.1) * 0.012;
       if (this.tour) this.tour.pose(0, 0, breath);
       else this.applyPose(breath, 0);

@@ -2000,7 +2000,17 @@ export class CourseBuilder {
       const bakeBody = buildBodyGlsl(true);
       if (this.worldAlbedoCache?.course !== course || this.worldAlbedoCache.themeId !== this.theme.id) {
         this.worldAlbedoCache?.target.dispose();
-        const worldTarget = this.bakeAlbedoTarget(1024, 512, bounds, terrainUniforms, declarationsGlsl, bakeBody, false);
+        // The per-hole splat deliberately omits the active hole. The persistent
+        // world texture must include every hole so previous holes stay visible.
+        const worldSplat = this.bakeFullCourseSplatMap(bounds);
+        const worldUniforms = {
+          ...terrainUniforms,
+          uSplatMap: { value: worldSplat },
+          uHoleDir: { value: new THREE.Vector2(0, 1) },
+          uHolePerp: { value: new THREE.Vector2(1, 0) }
+        };
+        const worldTarget = this.bakeAlbedoTarget(1024, 512, bounds, worldUniforms, declarationsGlsl, bakeBody, false);
+        worldSplat.dispose();
         this.worldAlbedoCache = { course, themeId: this.theme.id, target: worldTarget };
       }
       this.activeAlbedoTarget?.dispose();
