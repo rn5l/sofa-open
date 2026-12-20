@@ -22,13 +22,13 @@ function createGolfPreview(castContext, namespace) {
     }
     if (opts.shadows === false || opts.shadows === 0 || opts.shadows === '0' || opts.shadows === 'off') {
       parts.push('shadows=0');
-    } else if (opts.shadows === 'basic' || opts.shadows === 'soft') {
+    } else if (opts.shadows === 'basic' || opts.shadows === 'vsm' || opts.shadows === 'soft') {
       parts.push(`shadows=${opts.shadows}`);
     }
     if (opts.fps === 30 || opts.fps === 60) {
       parts.push(`fps=${opts.fps}`);
     }
-    if (opts.quality === 'high' || opts.quality === 'tv') {
+    if (opts.quality === 'high' || opts.quality === 'medium' || opts.quality === 'tv') {
       parts.push(`quality=${opts.quality}`);
     }
     if (opts.aa === true || opts.aa === 1 || opts.aa === '1') {

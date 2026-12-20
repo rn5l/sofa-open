@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-19 — [TV Medium-Grafikstufe, Spatial LOD & GPU-gebackenes Terrain](plans/review/2026-12-19-tv-medium-quality-lod.md)
+
+- `[golf-core]` `[web]` Neue Grafikstufe `medium` (`GameQuality = 'tv' | 'medium' | 'high'`) inkl. Dropdown in `play.html`: 3-stufiges Baum-LOD (`.glb`-Bäume mit `MeshLambertMaterial` und nur `castShadow` im 65-m-Lochkorridor, leichte TV-Bäume ohne Schatten für übrige Löcher, statische `160 m`-Silhouetten für den Außenring), räumliche `120 m`-Baum- und `90 m`-Graskacheln (Tiefenrough-Gras in `tv`/`medium` nur `150 m` um das aktive Loch, ab `185 m` Kameradistanz ausgeblendet), GPU-gebackene FBM-Terrain-Albedo (`1536×1536` aktiv in `medium`, `1024×1024` in `tv`, `1024×512` Kurs-Cache, 1-Tap-Fragment-Lookup auf `160×115`-Mesh in `medium`), statische 1-Tap-`VSMShadowMap` (`vsm@2048` in `medium`, `vsm@1024` als TV-Standard), `stencil: false`, Sky-Early-Z (`renderOrder = 999`, ohne `pow()`), 1-Draw-Instanced-Clouds sowie `cloneAvatarConfig()` statt `structuredClone()` für ältere Cast-Chromium-Versionen und früheres `installTvOverlays()`.
+- `[protocol]` `[tools]` `quality: 'medium'` und `shadows: 'vsm'` durchgängig in `golf-cast.js`, `tools/cast_golf_preview.py`, `apps/web/test/cast.test.cjs` und `contracts/cast-game-protocol.md` verdrahtet.
+- **Checks:** `npm run test:golf` (54 Carry-Fälle, 0 m Fehler, 4/4 Cast-/Kameratests) ✓ · `npm run build` & `RECEIVER_ONLY=1 npm run build` ✓ · `py_compile` ✓ · `structuredClone`-Audit (`clean`) ✓ · Headless Chrome SwiftShader (0 Fehler, `#tv-hint-banner` hidden) ✓ · Korrektur `sunLight.shadow.camera.bottom = -halfSpan` im Merge ✓ *(offen: realer OLED-TV-Benchmark & Sichtprüfung)*
+
 ## 2026-12-19 — [Geglättete, breitere Fluglinie](plans/review/2026-12-19-shot-line-style.md)
 
 - `[web]` Weißer Zielstrich auf 4,2 px verbreitert. Weiche Alpha-Kanten ohne MSAA und keine überblendeten Segmentkappen. Blaues Landering und feste GPU-Puffer bleiben.

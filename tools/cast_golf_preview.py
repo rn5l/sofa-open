@@ -97,9 +97,9 @@ def main():
     parser.add_argument(
         "--shadows",
         type=str,
-        choices=["0", "1", "basic", "soft"],
+        choices=["0", "1", "basic", "vsm", "soft"],
         default=None,
-        help="TV shadow mode: basic (default), soft, 1 (alias for soft), 0 (off)",
+        help="TV shadow mode: vsm (default soft 1-tap), basic, soft, 1 (alias for soft), 0 (off)",
     )
     parser.add_argument("--no-shadows", action="store_true", help="Shortcut for --shadows 0")
     parser.add_argument(
@@ -111,9 +111,9 @@ def main():
     )
     parser.add_argument(
         "--quality",
-        choices=["tv", "high"],
+        choices=["tv", "medium", "high"],
         default=None,
-        help="TV graphics preset (tv default, high enables desktop geometry/AA/IBL/2048 shadows and 1080p default unless --res is set)",
+        help="TV graphics preset (tv default, medium uses active-hole GLB trees + baked FBM terrain + static VSM@2048, high enables full desktop quality)",
     )
     parser.add_argument(
         "--aa",
@@ -154,7 +154,7 @@ def main():
             reset_opts["res"] = args.res
         if args.no_shadows or args.shadows == "0":
             reset_opts["shadows"] = 0
-        elif args.shadows in ("basic", "soft"):
+        elif args.shadows in ("basic", "vsm", "soft"):
             reset_opts["shadows"] = args.shadows
         elif args.shadows == "1":
             reset_opts["shadows"] = "soft"

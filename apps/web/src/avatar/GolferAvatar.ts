@@ -178,9 +178,16 @@ export const AVATAR_PRESETS: Record<AvatarPresetId, AvatarConfig> = {
   }
 };
 
+function cloneAvatarConfig(config: AvatarConfig): AvatarConfig {
+  return {
+    ...config,
+    colors: { ...config.colors }
+  };
+}
+
 function normalizeConfig(raw: Partial<AvatarConfig> | undefined): AvatarConfig {
   const base = AVATAR_PRESETS['switch-clean'];
-  if (!raw) return structuredClone(base);
+  if (!raw) return cloneAvatarConfig(base);
   const preset = raw.preset && raw.preset in AVATAR_PRESETS ? raw.preset : base.preset;
   const presetCfg = AVATAR_PRESETS[preset];
   return {
@@ -775,7 +782,7 @@ export class GolferAvatar {
   }
 
   public getConfig(): AvatarConfig {
-    return structuredClone(this.config);
+    return cloneAvatarConfig(this.config);
   }
 
   public applyConfig(next: AvatarConfig): void {
@@ -874,7 +881,7 @@ export class GolferAvatar {
       };
       return mat;
     }
-    if (this.quality === 'tv') {
+    if (this.quality !== 'high') {
       return new THREE.MeshLambertMaterial({ color: hex });
     }
     return new THREE.MeshStandardMaterial({
@@ -1025,7 +1032,7 @@ export class GolferAvatar {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
-      mesh.receiveShadow = this.quality !== 'tv';
+      mesh.receiveShadow = this.quality === 'high';
 
       if (baseMesh && !isMinimal) {
         mesh.material = Array.isArray(mesh.material)
@@ -1212,7 +1219,7 @@ export class GolferAvatar {
     const skinnedMesh = new THREE.SkinnedMesh(built.geometry, mats);
     skinnedMesh.frustumCulled = false;
     skinnedMesh.castShadow = true;
-    skinnedMesh.receiveShadow = this.quality !== 'tv';
+    skinnedMesh.receiveShadow = this.quality === 'high';
 
     this.fallbackSkeleton = new THREE.Skeleton(built.allBones);
     skinnedMesh.add(this.fallbackBones.pelvis);

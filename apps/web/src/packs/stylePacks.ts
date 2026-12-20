@@ -412,11 +412,14 @@ export function createAtmosphericSkyMaterial(
           base = mix(uSkyHorizon, uFogColor, smoothstep(0.0, -0.22, y));
         }
 
-        float sunAmt = max(0.0, dot(dir, normalize(uSunDir)));
+        float sunAmt = max(0.0, dot(dir, uSunDir));
         float horizonMask = 1.0 - smoothstep(0.02, 0.56, abs(dir.y));
-        float bloom = pow(sunAmt, 6.0) * 0.34 * uHorizonWarmth * (0.45 + 0.55 * horizonMask);
+        float s2 = sunAmt * sunAmt;
+        float bloom = s2 * s2 * s2 * 0.34 * uHorizonWarmth * (0.45 + 0.55 * horizonMask);
         float disc = smoothstep(0.9991, 0.99985, sunAmt) * (0.48 + 0.52 * uHorizonWarmth);
-        float haze = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 4.0) * 0.22 * uHorizonWarmth;
+        float h1 = 1.0 - min(abs(dir.y), 1.0);
+        float h2 = h1 * h1;
+        float haze = h2 * h2 * 0.22 * uHorizonWarmth;
 
         vec3 col = base + uSunColor * (bloom + disc) + uSkyHorizon * haze;
         gl_FragColor = vec4(col, 1.0);

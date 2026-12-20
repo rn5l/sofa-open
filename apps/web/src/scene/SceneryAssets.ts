@@ -430,17 +430,36 @@ function applyVertexSphericalNormals(mat: THREE.MeshStandardMaterial, blend = 0.
   };
 }
 
-// One opaque, instanced mesh per species. Branches and crowns share the same transform.
+/** Group world-space items into XZ grid tiles so Three.js frustum-culls off-screen clusters. */
+function bucketBySpatialTile<T extends { x: number; z: number }>(items: T[], cellSize = 120): T[][] {
+  if (items.length === 0) return [];
+  const buckets = new Map<string, T[]>();
+  for (const item of items) {
+    const key = `${Math.floor(item.x / cellSize)}_${Math.floor(item.z / cellSize)}`;
+    let list = buckets.get(key);
+    if (!list) {
+      list = [];
+      buckets.set(key, list);
+    }
+    list.push(item);
+  }
+  return Array.from(buckets.values());
+}
+
+// One opaque, instanced mesh per species per spatial tile. Branches and crowns share the same transform.
 function buildTvTrees(trees: TreeInstanceInput[], theme: StylePackDefinition, backdrop: boolean): THREE.Group {
   const group = new THREE.Group();
+  if (trees.length === 0) return group;
   const p = theme.palette;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const up = new THREE.Vector3(0, 1, 0);
-  for (const kind of ['broadleaf', 'pine', 'poplar', 'cypress', 'bush'] as const) {
-    const list = trees.filter(t => t.kind === kind);
-    if (!list.length) continue;
+  const geoByKind = new Map<TreeInstanceInput['kind'], THREE.BufferGeometry>();
+
+  const getKindGeo = (kind: TreeInstanceInput['kind']): THREE.BufferGeometry => {
+    const cached = geoByKind.get(kind);
+    if (cached) return cached;
     const parts: THREE.BufferGeometry[] = [];
     const conifer = kind === 'pine' || kind === 'cypress';
     const bottom = conifer ? p.pineBottom : p.treeBottom;
@@ -484,22 +503,176 @@ function buildTvTrees(trees: TreeInstanceInput[], theme: StylePackDefinition, ba
         crown(0, 0.735, 0, 0.27, flat ? 0.128 : 0.27, 0.245, 1.08);
       }
     }
-    const mesh = new THREE.InstancedMesh(mergeBufferGeometries(parts), material, list.length);
-    mesh.castShadow = !backdrop;
-    mesh.name = 'TV ' + kind;
-    list.forEach((t, i) => {
+    const merged = mergeBufferGeometries(parts);
+    geoByKind.set(kind, merged);
+    return merged;
+  };
+
+  for (const kind of ['broadleaf', 'pine', 'poplar', 'cypress', 'bush'] as const) {
+    const speciesTrees = trees.filter((t) => t.kind === kind);
+    if (!speciesTrees.length) continue;
+    const sharedGeo = getKindGeo(kind);
+    const tiles = bucketBySpatialTile(speciesTrees, 120);
+    for (const list of tiles) {
+      const mesh = new THREE.InstancedMesh(sharedGeo, material, list.length);
+      mesh.castShadow = !backdrop;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = true;
+      mesh.name = 'TV ' + kind;
+      list.forEach((t, i) => {
+        const rnd = seeded(t.seed * 41.7);
+        const width = t.height * (kind === 'bush' ? 1.32 : 1) * (0.82 + rnd() * 0.35);
+        dummy.position.set(t.x, t.y - 0.06, t.z);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.set(width, t.height * (0.94 + rnd() * 0.12), width * (0.86 + rnd() * 0.24));
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        const warmth = rnd() - 0.5;
+        mesh.setColorAt(i, tint.setRGB(1 + warmth * 0.35, 1, 1 - warmth * 0.32).multiplyScalar(0.89 + rnd() * 0.22));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+/**
+ * Ultra-lightweight static 3D perimeter treeline merged into frustum-culled 160m tiles.
+ * Solid from both ground and flyover angles with zero shadow cost (~16-20 tris/tree).
+ */
+export function buildDistantTreelineSilhouettes(
+  trees: TreeInstanceInput[],
+  theme: StylePackDefinition
+): THREE.Group {
+  const group = new THREE.Group();
+  if (trees.length === 0) return group;
+  const p = theme.palette;
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  const buildTemplate = (kind: TreeInstanceInput['kind']): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = [];
+    const conifer = kind === 'pine' || kind === 'cypress';
+    const bottom = conifer ? p.pineBottom : p.treeBottom;
+    const top = conifer ? p.pineTop : p.treeTop;
+    if (kind !== 'bush') {
+      const trunk = new THREE.CylinderGeometry(0.03, 0.045, 0.42, 4, 1, true);
+      trunk.translate(0, 0.2, 0);
+      parts.push(colorizeVertical(trunk, p.trunk, p.trunk, 0, 1));
+    }
+    if (conifer) {
+      const c1 = new THREE.ConeGeometry(0.27, 0.5, 4);
+      c1.translate(0, 0.46, 0);
+      parts.push(colorizeVertical(c1, bottom, top, 0.21, 0.71, 0.86));
+      const c2 = new THREE.ConeGeometry(0.19, 0.44, 4);
+      c2.rotateY(Math.PI / 4).translate(0, 0.74, 0);
+      parts.push(colorizeVertical(c2, bottom, top, 0.52, 0.96, 1.05));
+    } else if (kind === 'poplar') {
+      const crown = new THREE.CylinderGeometry(0.04, 0.16, 0.42, 5, 1, true);
+      crown.translate(0, 0.76, 0);
+      parts.push(colorizeVertical(crown, bottom, top, 0.55, 0.97, 1.02));
+      const low = new THREE.CylinderGeometry(0.16, 0.07, 0.34, 5, 1, true);
+      low.translate(0, 0.38, 0);
+      parts.push(colorizeVertical(low, bottom, top, 0.21, 0.55, 0.84));
+    } else {
+      const crown = new THREE.OctahedronGeometry(0.29, 0);
+      crown.scale(1.05, kind === 'bush' ? 0.65 : 1.0, 1.05);
+      crown.translate(0, kind === 'bush' ? 0.19 : 0.64, 0);
+      parts.push(colorizeVertical(crown, bottom, top, kind === 'bush' ? 0 : 0.35, kind === 'bush' ? 0.38 : 0.93));
+    }
+    return mergeBufferGeometries(parts);
+  };
+
+  const templates = new Map<TreeInstanceInput['kind'], THREE.BufferGeometry>();
+  const getTemplate = (kind: TreeInstanceInput['kind']): THREE.BufferGeometry => {
+    let geo = templates.get(kind);
+    if (!geo) {
+      geo = buildTemplate(kind);
+      templates.set(kind, geo);
+    }
+    return geo;
+  };
+
+  const mat = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const tint = new THREE.Color();
+
+  const tiles = bucketBySpatialTile(trees, 160);
+  for (const list of tiles) {
+    let totalVerts = 0;
+    for (const t of list) {
+      totalVerts += getTemplate(t.kind).attributes.position.count;
+    }
+    const positions = new Float32Array(totalVerts * 3);
+    const normals = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    let offset = 0;
+
+    for (const t of list) {
+      const tpl = getTemplate(t.kind);
+      const srcPos = tpl.attributes.position as THREE.BufferAttribute;
+      const srcNorm = tpl.attributes.normal as THREE.BufferAttribute;
+      const srcCol = tpl.attributes.color as THREE.BufferAttribute;
+      const count = srcPos.count;
+
       const rnd = seeded(t.seed * 41.7);
-      const width = t.height * (kind === 'bush' ? 1.32 : 1) * (0.82 + rnd() * 0.35);
-      dummy.position.set(t.x, t.y - 0.06, t.z);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-      dummy.scale.set(width, t.height * (0.94 + rnd() * 0.12), width * (0.86 + rnd() * 0.24));
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
+      const width = t.height * (t.kind === 'bush' ? 1.32 : 1) * (0.85 + rnd() * 0.3);
+      pos.set(t.x, t.y - 0.1, t.z);
+      quat.setFromAxisAngle(up, rnd() * Math.PI * 2);
+      scl.set(width, t.height * (0.94 + rnd() * 0.12), width * (0.86 + rnd() * 0.24));
+      mat.compose(pos, quat, scl);
+
       const warmth = rnd() - 0.5;
-      mesh.setColorAt(i, tint.setRGB(1 + warmth * 0.35, 1, 1 - warmth * 0.32).multiplyScalar(0.89 + rnd() * 0.22));
-    });
+      tint.setRGB(1 + warmth * 0.3, 1, 1 - warmth * 0.28).multiplyScalar(0.88 + rnd() * 0.2);
+
+      for (let i = 0; i < count; i++) {
+        const dst = (offset + i) * 3;
+        const x = srcPos.getX(i);
+        const y = srcPos.getY(i);
+        const z = srcPos.getZ(i);
+        const e = mat.elements;
+        positions[dst] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        positions[dst + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        positions[dst + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+
+        const nx = srcNorm.getX(i);
+        const ny = srcNorm.getY(i);
+        const nz = srcNorm.getZ(i);
+        const rnx = e[0] * nx + e[4] * ny + e[8] * nz;
+        const rny = e[1] * nx + e[5] * ny + e[9] * nz;
+        const rnz = e[2] * nx + e[6] * ny + e[10] * nz;
+        const nLen = Math.hypot(rnx, rny, rnz) || 1;
+        normals[dst] = rnx / nLen;
+        normals[dst + 1] = rny / nLen;
+        normals[dst + 2] = rnz / nLen;
+
+        colors[dst] = srcCol.getX(i) * tint.r;
+        colors[dst + 1] = srcCol.getY(i) * tint.g;
+        colors[dst + 2] = srcCol.getZ(i) * tint.b;
+      }
+      offset += count;
+    }
+
+    const tileGeo = new THREE.BufferGeometry();
+    tileGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    tileGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    tileGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    tileGeo.computeBoundingSphere();
+
+    const mesh = new THREE.Mesh(tileGeo, material);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = true;
+    mesh.name = 'Distant Treeline Tile';
     group.add(mesh);
   }
+
+  for (const geo of templates.values()) geo.dispose();
   return group;
 }
 
@@ -516,6 +689,7 @@ export function buildThemedTreesGroup(
   if (trees.length === 0) return group;
 
   const isTv = opts.quality === 'tv';
+  const isMedium = opts.quality === 'medium';
   const isBackdrop = Boolean(opts.isBackdrop);
   const treeStyle = normalizeTreeStyle(theme.sceneryStyle);
   const isClubhouse = treeStyle === 'clubhouse-conifer';
@@ -523,12 +697,21 @@ export function buildThemedTreesGroup(
 
   if (isTv) return buildTvTrees(trees, theme, isBackdrop);
 
-  const trunkMat = new THREE.MeshStandardMaterial({
-    color: theme.palette.trunk,
-    roughness: isNordic ? 0.94 : 0.88
-  });
+  const trunkMat: THREE.Material = isMedium
+    ? new THREE.MeshLambertMaterial({ color: theme.palette.trunk })
+    : new THREE.MeshStandardMaterial({
+        color: theme.palette.trunk,
+        roughness: isNordic ? 0.94 : 0.88
+      });
 
   const makeLeafMat = (): THREE.Material => {
+    if (isMedium) {
+      return new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        emissive: isClubhouse ? '#2e4019' : isNordic ? '#000000' : '#1b4717',
+        emissiveIntensity: isClubhouse ? 0.2 : isNordic ? 0.0 : 0.08
+      });
+    }
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: isNordic ? 0.94 : 0.78,
@@ -542,30 +725,36 @@ export function buildThemedTreesGroup(
 
   const leafMatBroad = makeLeafMat();
   const leafMatPine = makeLeafMat();
+  const castTreeShadow = isMedium ? !isBackdrop : true;
+  const receiveTreeShadow = !isMedium;
 
   const dummy = new THREE.Object3D();
   const cInstance = new THREE.Color();
 
-  // Architectural faceted silhouettes for Nordic Minimal theme (desktop)
+  // Architectural faceted silhouettes for Nordic Minimal theme
   if (isNordic) {
     const trunkTrees = trees.filter((t) => t.kind !== 'bush');
     if (trunkTrees.length > 0) {
       const trunkGeo = createNordicTrunkGeo();
-      const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, trunkTrees.length);
-      trunkMesh.castShadow = true;
-      trunkMesh.receiveShadow = true;
-      trunkTrees.forEach((t, idx) => {
-        const rnd = seeded(t.seed * 41.7);
-        const wScale = t.height * (0.9 + rnd() * 0.18);
-        const hScale = t.height * (0.94 + rnd() * 0.12);
-        dummy.position.set(t.x, t.y - 0.1, t.z);
-        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-        dummy.scale.set(wScale, hScale, wScale);
-        dummy.updateMatrix();
-        trunkMesh.setMatrixAt(idx, dummy.matrix);
-      });
-      trunkMesh.instanceMatrix.needsUpdate = true;
-      group.add(trunkMesh);
+      for (const tile of bucketBySpatialTile(trunkTrees, 120)) {
+        const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, tile.length);
+        trunkMesh.castShadow = castTreeShadow;
+        trunkMesh.receiveShadow = receiveTreeShadow;
+        trunkMesh.frustumCulled = true;
+        tile.forEach((t, idx) => {
+          const rnd = seeded(t.seed * 41.7);
+          const wScale = t.height * (0.9 + rnd() * 0.18);
+          const hScale = t.height * (0.94 + rnd() * 0.12);
+          dummy.position.set(t.x, t.y - 0.1, t.z);
+          dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+          dummy.scale.set(wScale, hScale, wScale);
+          dummy.updateMatrix();
+          trunkMesh.setMatrixAt(idx, dummy.matrix);
+        });
+        trunkMesh.instanceMatrix.needsUpdate = true;
+        trunkMesh.computeBoundingSphere();
+        group.add(trunkMesh);
+      }
     }
 
     const byKind: Record<TreeInstanceInput['kind'], TreeInstanceInput[]> = {
@@ -578,8 +767,8 @@ export function buildThemedTreesGroup(
     trees.forEach((t) => byKind[t.kind].push(t));
 
     for (const kind of ['broadleaf', 'pine', 'poplar', 'cypress', 'bush'] as const) {
-      const list = byKind[kind];
-      if (list.length === 0) continue;
+      const allOfKind = byKind[kind];
+      if (allOfKind.length === 0) continue;
       const isPine = kind === 'pine' || kind === 'cypress';
       const geo =
         kind === 'bush'
@@ -589,26 +778,30 @@ export function buildThemedTreesGroup(
               isPine ? theme.palette.pineBottom : theme.palette.treeBottom,
               isPine ? theme.palette.pineTop : theme.palette.treeTop
             );
-      const mesh = new THREE.InstancedMesh(geo, isPine ? leafMatPine : leafMatBroad, list.length);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      list.forEach((t, idx) => {
-        const rnd = seeded(t.seed * 41.7);
-        const wScale = t.height * (0.9 + rnd() * 0.18);
-        const hScale = t.height * (0.94 + rnd() * 0.12);
-        dummy.position.set(t.x, t.y - 0.1, t.z);
-        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-        dummy.scale.set(wScale, hScale, wScale);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(idx, dummy.matrix);
-        const tint = 0.94 + rnd() * 0.1;
-        const warmth = rnd() - 0.5;
-        cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
-        mesh.setColorAt(idx, cInstance);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      group.add(mesh);
+      for (const list of bucketBySpatialTile(allOfKind, 120)) {
+        const mesh = new THREE.InstancedMesh(geo, isPine ? leafMatPine : leafMatBroad, list.length);
+        mesh.castShadow = castTreeShadow;
+        mesh.receiveShadow = receiveTreeShadow;
+        mesh.frustumCulled = true;
+        list.forEach((t, idx) => {
+          const rnd = seeded(t.seed * 41.7);
+          const wScale = t.height * (0.9 + rnd() * 0.18);
+          const hScale = t.height * (0.94 + rnd() * 0.12);
+          dummy.position.set(t.x, t.y - 0.1, t.z);
+          dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+          dummy.scale.set(wScale, hScale, wScale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(idx, dummy.matrix);
+          const tint = 0.94 + rnd() * 0.1;
+          const warmth = rnd() - 0.5;
+          cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
+          mesh.setColorAt(idx, cInstance);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        group.add(mesh);
+      }
     }
     return group;
   }
@@ -619,26 +812,30 @@ export function buildThemedTreesGroup(
   const bushes = trees.filter((t) => t.kind === 'bush');
   if (bushes.length > 0) {
     const bushGeo = createBushGeo(theme.palette.treeBottom, theme.palette.treeTop);
-    const bushMesh = new THREE.InstancedMesh(bushGeo, leafMatBroad, bushes.length);
-    bushMesh.castShadow = true;
-    bushMesh.receiveShadow = true;
-    bushes.forEach((t, idx) => {
-      const rnd = seeded(t.seed * 29.3);
-      const wScale = t.height * (1.15 + rnd() * 0.45);
-      const hScale = t.height * (0.85 + rnd() * 0.28);
-      dummy.position.set(t.x, t.y - 0.06, t.z);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-      dummy.scale.set(wScale, hScale, wScale);
-      dummy.updateMatrix();
-      bushMesh.setMatrixAt(idx, dummy.matrix);
-      const tint = 0.85 + rnd() * 0.24;
-      const warmth = rnd() - 0.5;
-      cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
-      bushMesh.setColorAt(idx, cInstance);
-    });
-    bushMesh.instanceMatrix.needsUpdate = true;
-    if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
-    group.add(bushMesh);
+    for (const tile of bucketBySpatialTile(bushes, 120)) {
+      const bushMesh = new THREE.InstancedMesh(bushGeo, leafMatBroad, tile.length);
+      bushMesh.castShadow = castTreeShadow;
+      bushMesh.receiveShadow = receiveTreeShadow;
+      bushMesh.frustumCulled = true;
+      tile.forEach((t, idx) => {
+        const rnd = seeded(t.seed * 29.3);
+        const wScale = t.height * (1.15 + rnd() * 0.45);
+        const hScale = t.height * (0.85 + rnd() * 0.28);
+        dummy.position.set(t.x, t.y - 0.06, t.z);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.set(wScale, hScale, wScale);
+        dummy.updateMatrix();
+        bushMesh.setMatrixAt(idx, dummy.matrix);
+        const tint = 0.85 + rnd() * 0.24;
+        const warmth = rnd() - 0.5;
+        cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
+        bushMesh.setColorAt(idx, cInstance);
+      });
+      bushMesh.instanceMatrix.needsUpdate = true;
+      if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
+      bushMesh.computeBoundingSphere();
+      group.add(bushMesh);
+    }
   }
 
   // Sculptural coastal Monterey Cypress (wind-swept procedural mesh across every non-Nordic pack)
@@ -646,30 +843,36 @@ export function buildThemedTreesGroup(
   if (cypressTrees.length > 0) {
     const cyTrunkGeo = createCypressTrunkGeo();
     const cyLeafGeo = createCypressCanopyGeo(theme.palette.pineBottom, theme.palette.pineTop);
-    const cyTrunks = new THREE.InstancedMesh(cyTrunkGeo, trunkMat, cypressTrees.length);
-    const cyLeaves = new THREE.InstancedMesh(cyLeafGeo, leafMatPine, cypressTrees.length);
-    cyTrunks.castShadow = true;
-    cyLeaves.castShadow = true;
-    cyLeaves.receiveShadow = true;
-    cypressTrees.forEach((t, idx) => {
-      const rnd = seeded(t.seed * 37.1);
-      const wScale = t.height * (0.92 + rnd() * 0.22);
-      const hScale = t.height * (0.88 + rnd() * 0.18);
-      dummy.position.set(t.x, t.y - 0.12, t.z);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-      dummy.scale.set(wScale, hScale, wScale);
-      dummy.updateMatrix();
-      cyTrunks.setMatrixAt(idx, dummy.matrix);
-      cyLeaves.setMatrixAt(idx, dummy.matrix);
-      const tint = 0.88 + rnd() * 0.22;
-      const warmth = rnd() - 0.5;
-      cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
-      cyLeaves.setColorAt(idx, cInstance);
-    });
-    cyTrunks.instanceMatrix.needsUpdate = true;
-    cyLeaves.instanceMatrix.needsUpdate = true;
-    if (cyLeaves.instanceColor) cyLeaves.instanceColor.needsUpdate = true;
-    group.add(cyTrunks, cyLeaves);
+    for (const tile of bucketBySpatialTile(cypressTrees, 120)) {
+      const cyTrunks = new THREE.InstancedMesh(cyTrunkGeo, trunkMat, tile.length);
+      const cyLeaves = new THREE.InstancedMesh(cyLeafGeo, leafMatPine, tile.length);
+      cyTrunks.castShadow = castTreeShadow;
+      cyLeaves.castShadow = castTreeShadow;
+      cyLeaves.receiveShadow = receiveTreeShadow;
+      cyTrunks.frustumCulled = true;
+      cyLeaves.frustumCulled = true;
+      tile.forEach((t, idx) => {
+        const rnd = seeded(t.seed * 37.1);
+        const wScale = t.height * (0.92 + rnd() * 0.22);
+        const hScale = t.height * (0.88 + rnd() * 0.18);
+        dummy.position.set(t.x, t.y - 0.12, t.z);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.set(wScale, hScale, wScale);
+        dummy.updateMatrix();
+        cyTrunks.setMatrixAt(idx, dummy.matrix);
+        cyLeaves.setMatrixAt(idx, dummy.matrix);
+        const tint = 0.88 + rnd() * 0.22;
+        const warmth = rnd() - 0.5;
+        cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
+        cyLeaves.setColorAt(idx, cInstance);
+      });
+      cyTrunks.instanceMatrix.needsUpdate = true;
+      cyLeaves.instanceMatrix.needsUpdate = true;
+      if (cyLeaves.instanceColor) cyLeaves.instanceColor.needsUpdate = true;
+      cyTrunks.computeBoundingSphere();
+      cyLeaves.computeBoundingSphere();
+      group.add(cyTrunks, cyLeaves);
+    }
   }
 
   // Bucket standard trees by resolved GLB variant URL
@@ -688,32 +891,14 @@ export function buildThemedTreesGroup(
   }
 
   let anyMissingGlb = false;
-  for (const [url, { list, kind }] of byUrl) {
+  for (const [url, { list: allForUrl, kind }] of byUrl) {
     const extracted = treeGlbCache.get(url);
     if (!extracted || !extracted.leafGeo) {
       anyMissingGlb = true;
       continue;
     }
 
-    if (extracted.trunkGeo) {
-      const trunkMesh = new THREE.InstancedMesh(extracted.trunkGeo, trunkMat, list.length);
-      trunkMesh.castShadow = true;
-      trunkMesh.receiveShadow = true;
-      list.forEach((t, idx) => {
-        const rnd = seeded(t.seed * 41.7);
-        const wScale = t.height * (kind === 'poplar' ? 0.78 : 0.95) * (0.9 + rnd() * 0.2);
-        const hScale = t.height * (0.94 + rnd() * 0.14);
-        dummy.position.set(t.x, t.y - 0.12, t.z);
-        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-        dummy.scale.set(wScale, hScale, wScale);
-        dummy.updateMatrix();
-        trunkMesh.setMatrixAt(idx, dummy.matrix);
-      });
-      trunkMesh.instanceMatrix.needsUpdate = true;
-      group.add(trunkMesh);
-    }
-
-    // Clone geometry so vertical gradient vertexColors match this pack's palette cleanly
+    // Clone geometry once per variant so vertical gradient vertexColors match this pack's palette cleanly
     const leafGeo = extracted.leafGeo.clone();
     const isPine = kind === 'pine';
     colorizeVertical(
@@ -723,26 +908,51 @@ export function buildThemedTreesGroup(
       0.16,
       1.0
     );
-    const leafMesh = new THREE.InstancedMesh(leafGeo, isPine ? leafMatPine : leafMatBroad, list.length);
-    leafMesh.castShadow = true;
-    leafMesh.receiveShadow = true;
-    list.forEach((t, idx) => {
-      const rnd = seeded(t.seed * 41.7);
-      const wScale = t.height * (kind === 'poplar' ? 0.78 : 0.95) * (0.9 + rnd() * 0.2);
-      const hScale = t.height * (0.94 + rnd() * 0.14);
-      dummy.position.set(t.x, t.y - 0.12, t.z);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-      dummy.scale.set(wScale, hScale, wScale);
-      dummy.updateMatrix();
-      leafMesh.setMatrixAt(idx, dummy.matrix);
-      const tint = isNordic ? 0.95 + rnd() * 0.08 : 0.9 + rnd() * 0.2;
-      const warmth = rnd() - 0.5;
-      cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
-      leafMesh.setColorAt(idx, cInstance);
-    });
-    leafMesh.instanceMatrix.needsUpdate = true;
-    if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true;
-    group.add(leafMesh);
+
+    for (const list of bucketBySpatialTile(allForUrl, 120)) {
+      if (extracted.trunkGeo) {
+        const trunkMesh = new THREE.InstancedMesh(extracted.trunkGeo, trunkMat, list.length);
+        trunkMesh.castShadow = castTreeShadow;
+        trunkMesh.receiveShadow = receiveTreeShadow;
+        trunkMesh.frustumCulled = true;
+        list.forEach((t, idx) => {
+          const rnd = seeded(t.seed * 41.7);
+          const wScale = t.height * (kind === 'poplar' ? 0.78 : 0.95) * (0.9 + rnd() * 0.2);
+          const hScale = t.height * (0.94 + rnd() * 0.14);
+          dummy.position.set(t.x, t.y - 0.12, t.z);
+          dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+          dummy.scale.set(wScale, hScale, wScale);
+          dummy.updateMatrix();
+          trunkMesh.setMatrixAt(idx, dummy.matrix);
+        });
+        trunkMesh.instanceMatrix.needsUpdate = true;
+        trunkMesh.computeBoundingSphere();
+        group.add(trunkMesh);
+      }
+
+      const leafMesh = new THREE.InstancedMesh(leafGeo, isPine ? leafMatPine : leafMatBroad, list.length);
+      leafMesh.castShadow = castTreeShadow;
+      leafMesh.receiveShadow = receiveTreeShadow;
+      leafMesh.frustumCulled = true;
+      list.forEach((t, idx) => {
+        const rnd = seeded(t.seed * 41.7);
+        const wScale = t.height * (kind === 'poplar' ? 0.78 : 0.95) * (0.9 + rnd() * 0.2);
+        const hScale = t.height * (0.94 + rnd() * 0.14);
+        dummy.position.set(t.x, t.y - 0.12, t.z);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.set(wScale, hScale, wScale);
+        dummy.updateMatrix();
+        leafMesh.setMatrixAt(idx, dummy.matrix);
+        const tint = isNordic ? 0.95 + rnd() * 0.08 : 0.9 + rnd() * 0.2;
+        const warmth = rnd() - 0.5;
+        cInstance.setRGB(tint * (1 + warmth * 0.32), tint, tint * (1 - warmth * 0.28));
+        leafMesh.setColorAt(idx, cInstance);
+      });
+      leafMesh.instanceMatrix.needsUpdate = true;
+      if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true;
+      leafMesh.computeBoundingSphere();
+      group.add(leafMesh);
+    }
   }
 
   // Fallback for any tree whose GLB is still loading on very first frame
@@ -754,39 +964,45 @@ export function buildThemedTreesGroup(
       return !treeGlbCache.has(url);
     });
     if (fallbackList.length > 0) {
-      const trunkGeo = new THREE.CylinderGeometry(0.025, 0.05, 0.4, 7);
-      trunkGeo.translate(0, 0.2, 0);
-      const tMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, fallbackList.length);
-      const pGeo = createFallbackPineGeo(theme.palette.pineBottom, theme.palette.pineTop);
-      const bGeo = createFallbackBroadleafGeo(theme.palette.treeBottom, theme.palette.treeTop);
-      const pines = fallbackList.filter((t) => t.kind === 'pine');
-      const broads = fallbackList.filter((t) => t.kind !== 'pine');
+      if (isMedium) {
+        group.add(buildTvTrees(fallbackList, theme, isBackdrop));
+      } else {
+        const trunkGeo = new THREE.CylinderGeometry(0.025, 0.05, 0.4, 7);
+        trunkGeo.translate(0, 0.2, 0);
+        const tMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, fallbackList.length);
+        const pGeo = createFallbackPineGeo(theme.palette.pineBottom, theme.palette.pineTop);
+        const bGeo = createFallbackBroadleafGeo(theme.palette.treeBottom, theme.palette.treeTop);
+        const pines = fallbackList.filter((t) => t.kind === 'pine');
+        const broads = fallbackList.filter((t) => t.kind !== 'pine');
 
-      fallbackList.forEach((t, idx) => {
-        dummy.position.set(t.x, t.y - 0.12, t.z);
-        dummy.rotation.set(0, t.seed % 6.28, 0);
-        dummy.scale.setScalar(t.height);
-        dummy.updateMatrix();
-        tMesh.setMatrixAt(idx, dummy.matrix);
-      });
-      tMesh.instanceMatrix.needsUpdate = true;
-      group.add(tMesh);
-
-      const addFallbackCanopy = (arr: TreeInstanceInput[], geo: THREE.BufferGeometry, mat: THREE.Material) => {
-        if (arr.length === 0) return;
-        const m = new THREE.InstancedMesh(geo, mat, arr.length);
-        arr.forEach((t, idx) => {
+        fallbackList.forEach((t, idx) => {
           dummy.position.set(t.x, t.y - 0.12, t.z);
           dummy.rotation.set(0, t.seed % 6.28, 0);
           dummy.scale.setScalar(t.height);
           dummy.updateMatrix();
-          m.setMatrixAt(idx, dummy.matrix);
+          tMesh.setMatrixAt(idx, dummy.matrix);
         });
-        m.instanceMatrix.needsUpdate = true;
-        group.add(m);
-      };
-      addFallbackCanopy(pines, pGeo, leafMatPine);
-      addFallbackCanopy(broads, bGeo, leafMatBroad);
+        tMesh.instanceMatrix.needsUpdate = true;
+        tMesh.computeBoundingSphere();
+        group.add(tMesh);
+
+        const addFallbackCanopy = (arr: TreeInstanceInput[], geo: THREE.BufferGeometry, mat: THREE.Material) => {
+          if (arr.length === 0) return;
+          const m = new THREE.InstancedMesh(geo, mat, arr.length);
+          arr.forEach((t, idx) => {
+            dummy.position.set(t.x, t.y - 0.12, t.z);
+            dummy.rotation.set(0, t.seed % 6.28, 0);
+            dummy.scale.setScalar(t.height);
+            dummy.updateMatrix();
+            m.setMatrixAt(idx, dummy.matrix);
+          });
+          m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere();
+          group.add(m);
+        };
+        addFallbackCanopy(pines, pGeo, leafMatPine);
+        addFallbackCanopy(broads, bGeo, leafMatBroad);
+      }
     }
   }
 
@@ -796,7 +1012,12 @@ export function buildThemedTreesGroup(
 /**
  * Stylized layered cumulus clouds for Sunlit Resort.
  */
-export function buildSkyCloudsGroup(theme: StylePackDefinition, centerX = 95, centerZ = 0): THREE.Group {
+export function buildSkyCloudsGroup(
+  theme: StylePackDefinition,
+  centerX = 95,
+  centerZ = 0,
+  quality: GameQuality = 'high'
+): THREE.Group {
   const group = new THREE.Group();
   if (!theme.lighting.clouds) return group;
 
@@ -806,33 +1027,43 @@ export function buildSkyCloudsGroup(theme: StylePackDefinition, centerX = 95, ce
     emissiveIntensity: 0.55,
     fog: false
   });
-  const sphere = new THREE.SphereGeometry(1, 14, 10);
+  const sphere = new THREE.SphereGeometry(1, quality === 'high' ? 14 : 10, quality === 'high' ? 10 : 8);
   const rnd = seeded(5151);
 
   const count = 14;
+  const puffs = [
+    { ox: 0, oy: 4, oz: 0, rx: 28, ry: 16, rz: 12 },
+    { ox: -22, oy: -1, oz: 2, rx: 20, ry: 12, rz: 10 },
+    { ox: 23, oy: -2, oz: 2, rx: 21, ry: 12, rz: 10 },
+    { ox: -10, oy: 9, oz: -2, rx: 17, ry: 13, rz: 10 },
+    { ox: 12, oy: 7, oz: 1, rx: 16, ry: 12, rz: 10 }
+  ];
+  const mesh = new THREE.InstancedMesh(sphere, mat, count * puffs.length);
+  mesh.frustumCulled = false;
+
+  const cg = new THREE.Object3D();
+  const puffObj = new THREE.Object3D();
+  const worldMat = new THREE.Matrix4();
+  let idx = 0;
+
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * Math.PI * 2 + (rnd() - 0.5) * 0.16;
     const rad = 580 + rnd() * 160;
     const y = 52 + rnd() * 38;
     const s = 1.15 + rnd() * 0.65;
 
-    const cg = new THREE.Group();
     cg.position.set(centerX + Math.cos(ang) * rad, y, centerZ + Math.sin(ang) * rad);
     cg.lookAt(centerX, y, centerZ);
-    const puffs = [
-      { ox: 0, oy: 4, oz: 0, rx: 28, ry: 16, rz: 12 },
-      { ox: -22, oy: -1, oz: 2, rx: 20, ry: 12, rz: 10 },
-      { ox: 23, oy: -2, oz: 2, rx: 21, ry: 12, rz: 10 },
-      { ox: -10, oy: 9, oz: -2, rx: 17, ry: 13, rz: 10 },
-      { ox: 12, oy: 7, oz: 1, rx: 16, ry: 12, rz: 10 }
-    ];
+    cg.updateMatrix();
     for (const p of puffs) {
-      const m = new THREE.Mesh(sphere, mat);
-      m.position.set(p.ox * s, p.oy * s, p.oz * s);
-      m.scale.set(p.rx * s, p.ry * s, p.rz * s);
-      cg.add(m);
+      puffObj.position.set(p.ox * s, p.oy * s, p.oz * s);
+      puffObj.scale.set(p.rx * s, p.ry * s, p.rz * s);
+      puffObj.updateMatrix();
+      worldMat.multiplyMatrices(cg.matrix, puffObj.matrix);
+      mesh.setMatrixAt(idx++, worldMat);
     }
-    group.add(cg);
   }
+  mesh.instanceMatrix.needsUpdate = true;
+  group.add(mesh);
   return group;
 }

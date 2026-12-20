@@ -60,9 +60,9 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | Legacy-Parameter; Desktop und TV verwenden das gemeinsame Sofa-Open-HUD. |
 | `bench` | `boolean` | FPS-/Draw-Overlay (`?bench=1`) |
 | `res` | `number` | Vertikales TV-Auflösungscap in px (Standard `540`, min. `360`, max. `1080`) |
-| `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'soft'` | TV-Schattenmodus |
+| `shadows` | `0 \| false \| '0' \| 'off' \| 'basic' \| 'vsm' \| 'soft'` | TV-Schattenmodus (Standard `'vsm'` im TV-Modus, `'soft'` bei `quality='high'`) |
 | `fps` | `30 \| 60` | TV-Framerate-Cap (Standard `30`) |
-| `quality` | `'tv' \| 'high'` | TV-Grafikpreset (Standard `'tv'`; `'high'` aktiviert Desktop-Geometrie, AA, IBL, 2048er Schatten und Standard-`1080p` ohne explizites `res`) |
+| `quality` | `'tv' \| 'medium' \| 'high'` | TV-Grafikpreset (Standard `'tv'`; `'medium'` nutzt aktive `.glb`-Bäume mit Lambert-Shading, statische Hintergrund-Silhouetten, gebackenes FBM-Terrain und `vsm@2048`; `'high'` aktiviert Desktop-Geometrie, AA, IBL, dynamische 2048er Schatten und Standard-`1080p` ohne explizites `res`) |
 | `aa` | `0 \| 1 \| boolean` | Optionales Überschreiben von WebGL-Antialiasing |
 | `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
 | `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
