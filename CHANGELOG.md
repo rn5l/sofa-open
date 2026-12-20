@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [Acht Spieler und Netto-Stableford](plans/review/2026-12-20-spieler.md)
+
+- `[mobile]` Die Lobby speichert Anzahl, Namen, Farben und HCP beim Rundenstart. Bestehende Namen bleiben erhalten.
+- `[web]` `[protocol]` Cast übernimmt Farbe und HCP je Spieler. App und TV ergänzen Stroke Play um Netto-Stableford für abgeschlossene Löcher.
+- `npm run test:golf`, `npm run build`, `flutter analyze` und alle 30 Flutter-Tests bestanden. Cast-Abnahme mit acht Spielern offen.
+
 ## 2026-12-20 — [TV-Grafikstufen, Ladebildschirm, High-Optimierungen & Review-Triage](plans/review/2026-12-20-tv-quality-loading-and-review.md)
 
 - `[web]` `[protocol]` `[tools]` Neuer TV-Standard ist `medium` (`1920×1080 · 60 fps · vsm@2048`); `low` (Alias für `tv`) nutzt `1280×720 · 60 fps · vsm@1024`, `high` nutzt `1920×1080 · 60 fps · soft@2048`. Cast-`resize` erlaubt für alle TV-Stufen die volle Zielauflösung auch bei `960×540`-CSS-Viewports; `getTelemetry()` und Bench-Overlay melden `low` statt `tv`.

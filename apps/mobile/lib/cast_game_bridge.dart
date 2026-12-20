@@ -104,6 +104,17 @@ String normalizeCastAppId(String? raw) {
   return defaultCastAppId;
 }
 
+const playerPalette = [
+  '#38bdf8',
+  '#f472b6',
+  '#fbbf24',
+  '#34d399',
+  '#fb923c',
+  '#a78bfa',
+  '#f87171',
+  '#a3e635',
+];
+
 class PlayerScoreSummary {
   const PlayerScoreSummary({
     required this.name,
@@ -112,6 +123,8 @@ class PlayerScoreSummary {
     required this.holed,
     required this.totalStrokes,
     required this.relPar,
+    this.handicap,
+    this.stableford,
     this.scores = const [],
   });
 
@@ -121,6 +134,8 @@ class PlayerScoreSummary {
   final bool holed;
   final int totalStrokes;
   final String relPar;
+  final int? handicap;
+  final int? stableford;
   final List<int?> scores;
 }
 
@@ -417,9 +432,7 @@ class CastGameBridge extends ChangeNotifier {
             incomingTurn <= _syncFromTurnId) {
           return;
         }
-        if (!_allowTurnReset &&
-            incomingTurn != null &&
-            incomingTurn < turnId) {
+        if (!_allowTurnReset && incomingTurn != null && incomingTurn < turnId) {
           return;
         }
       }
@@ -448,8 +461,7 @@ class CastGameBridge extends ChangeNotifier {
       if (type == 'state' &&
           revision > 0 &&
           (incomingTurn == null || incomingTurn == turnId)) {
-        if (revision < _lastAppliedStateRev ||
-            revision < _latestSentStateRev) {
+        if (revision < _lastAppliedStateRev || revision < _latestSentStateRev) {
           return;
         }
       }
@@ -512,7 +524,10 @@ class CastGameBridge extends ChangeNotifier {
       playerIdx = (data['playerIdx'] as num).toInt();
     }
     if (data['playerCount'] is num) {
-      playerCount = (data['playerCount'] as num).toInt().clamp(1, 4);
+      playerCount = (data['playerCount'] as num).toInt().clamp(
+        1,
+        playerPalette.length,
+      );
     }
     if (data['playerName'] is String) {
       playerName = data['playerName'] as String;
@@ -558,6 +573,8 @@ class CastGameBridge extends ChangeNotifier {
         if (item is Map<String, dynamic>) {
           parsed.add(
             PlayerScoreSummary(
+              handicap: (item['handicap'] as num?)?.toInt(),
+              stableford: (item['stableford'] as num?)?.toInt(),
               scores: (item['scores'] as List? ?? const [])
                   .map((s) => (s as num?)?.toInt())
                   .toList(),
@@ -705,6 +722,8 @@ class CastGameBridge extends ChangeNotifier {
     required int hole,
     int players = 1,
     List<String>? playerNames,
+    List<String>? playerColors,
+    List<int>? playerHandicaps,
     String tee = 'men',
     bool bench = false,
     String theme = 'sunlit',
@@ -722,6 +741,8 @@ class CastGameBridge extends ChangeNotifier {
       'hole': hole,
       'players': players,
       'playerNames': ?playerNames,
+      'playerColors': ?playerColors,
+      'playerHandicaps': ?playerHandicaps,
       'tee': tee,
       'bench': bench,
       'theme': theme,

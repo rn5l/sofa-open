@@ -3,7 +3,20 @@ import { getActiveHoles, type HoleDefinition, type TeeBoxCategory } from '@golf2
 export interface PlayerRoundState {
   name: string;
   color: string;
+  handicap: number;
   scores: Array<number | null>;
+}
+
+// The nine-hole course already uses the odd indices of an 18-hole card.
+export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): number {
+  const full = Math.floor(player.handicap / 18);
+  const remainder = player.handicap % 18;
+  return player.scores.reduce<number>((points, strokes, i) => {
+    const hole = holes[i];
+    if (strokes == null || !hole) return points;
+    const allowance = full + Number(hole.strokeIndex <= remainder);
+    return points + Math.max(0, 2 + hole.par + allowance - strokes);
+  }, 0);
 }
 
 export function formatRelativeToPar(diff: number): string {
@@ -32,6 +45,7 @@ function renderNineSection(
   includeGrandTotal: boolean,
   allHoles: HoleDefinition[]
 ): string {
+  const finalSection = includeGrandTotal || allHoles.length <= 9;
   const subPar = holesSlice.reduce((sum, h) => sum + h.par, 0);
   const subDist = holesSlice.reduce(
     (sum, h) => sum + (teeCategory === 'women' ? h.distanceWomen : h.distanceMen),
@@ -84,6 +98,7 @@ function renderNineSection(
           ${cells}
           <td><strong>${subStrokes || '—'}</strong></td>
           ${totalCell}
+          ${finalSection ? `<td>${stableford(p, allHoles)}</td>` : ''}
         </tr>
       `;
     })
@@ -96,6 +111,7 @@ function renderNineSection(
         ${headCells}
         <th>${subtotalLabel}</th>
         ${includeGrandTotal ? '<th>Total</th>' : ''}
+        ${finalSection ? '<th>Stableford<br>netto</th>' : ''}
       </tr>
     </thead>
     <tbody>
@@ -104,6 +120,7 @@ function renderNineSection(
         ${distCells}
         <td><strong>${subDist} m</strong></td>
         ${includeGrandTotal ? `<td><strong>${totalDist} m</strong></td>` : ''}
+        ${finalSection ? '<td rowspan="2"></td>' : ''}
       </tr>
       <tr>
         <td>Par</td>

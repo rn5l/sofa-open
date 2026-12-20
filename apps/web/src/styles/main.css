@@ -861,6 +861,21 @@ body.tv-mode .hc-tv-hint {
   color: inherit;
 }
 
+body.tv-mode .scorecard-dialog {
+  inline-size: min(94vw, 1050px);
+}
+
+body.tv-mode .scorecard-table :is(th, td) {
+  padding: clamp(3px, 1vh, 8px) 5px;
+  white-space: nowrap;
+}
+
+body.tv-mode .scorecard-table td:first-child {
+  max-inline-size: 21vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .scorecard-wrap {
   padding: 16px 20px 20px;
   overflow-x: auto;

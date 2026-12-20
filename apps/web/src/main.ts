@@ -57,10 +57,11 @@ import {
   formatRelativeToPar,
   getScoreLabel,
   renderScorecardTable,
-  type PlayerRoundState
+  type PlayerRoundState,
+  stableford
 } from './ui/ScorecardView';
 
-const PLAYER_COLORS = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399'];
+const PLAYER_COLORS = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#a78bfa', '#f87171', '#a3e635'];
 const HANDICAP_STORAGE_KEY = 'golf2.handicap';
 
 function loadSavedHandicap(): number {
@@ -132,6 +133,8 @@ class GolfGameApp {
   private avatarStyle: AvatarStyle = 'solid';
   private teeCategory: TeeBoxCategory = 'men';
   private playerCount = 1;
+  private customColors: string[] = [];
+  private customHandicaps: number[] = [];
   private customPlayerNames: string[] = [];
   private players: PlayerRoundState[] = [];
   private activeHoleIdx = 0;
@@ -993,7 +996,8 @@ class GolfGameApp {
     const holes = getActiveHoles();
     this.players = Array.from({ length: this.playerCount }, (_, idx) => ({
       name: this.customPlayerNames[idx]?.trim() || `Spieler ${idx + 1}`,
-      color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+      handicap: this.customHandicaps[idx] ?? this.playerProfile.handicap,
+      color: this.customColors[idx] ?? PLAYER_COLORS[idx % PLAYER_COLORS.length],
       scores: holes.map(() => null)
     }));
     document.documentElement.classList.remove('has-last-shot');
@@ -1064,7 +1068,7 @@ class GolfGameApp {
 
   private applyPlayerAvatar(force = false): void {
     const state = this.holeStates[this.currentTurnIdx];
-    const color = this.players.length > 1 && state ? this.players[state.playerIdx]?.color ?? null : null;
+    const color = (this.players.length > 1 || this.customColors.length) && state ? this.players[state.playerIdx]?.color ?? null : null;
     if (!force && color === this.avatarOutfitColor) return;
     this.avatarOutfitColor = color;
     const base = this.avatarBaseConfig;
@@ -1095,6 +1099,10 @@ class GolfGameApp {
     }
 
     this.currentTurnIdx = bestIdx;
+    if (this.customHandicaps.length) {
+      this.playerProfile = { handicap: this.players[bestIdx].handicap };
+      this.syncHandicapUI();
+    }
     this.turnId++;
     this.gridOverride = undefined;
     this.hideSwingMeter();
@@ -2110,6 +2118,8 @@ class GolfGameApp {
       return {
         name: p.name,
         color: p.color,
+        handicap: p.handicap,
+        stableford: stableford(p, holes),
         holeStrokes: st?.strokes ?? 0,
         holed: Boolean(st?.holedOut),
         totalStrokes: playedStrokes,
@@ -2225,12 +2235,17 @@ class GolfGameApp {
               ? 8
               : this.activeHole.number;
         if (typeof msg.players === 'number') {
-          this.playerCount = Math.max(1, Math.min(4, Math.round(msg.players)));
+          this.playerCount = Math.max(1, Math.min(PLAYER_COLORS.length, Math.round(msg.players)));
         }
-        if (command === 'start' && Array.isArray(msg.playerNames)) {
-          this.customPlayerNames = msg.playerNames
-            .slice(0, 4)
-            .map((n) => (typeof n === 'string' ? n.trim().slice(0, 18) : ''));
+        if (command === 'start') {
+          const values = (v: unknown): unknown[] => Array.isArray(v) ? v.slice(0, this.playerCount) : [];
+          this.customPlayerNames = values(msg.playerNames)
+            .map(n => typeof n === 'string' ? n.trim().slice(0, 18) : '');
+          this.customColors = values(msg.playerColors)
+            .map((c, i) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : PLAYER_COLORS[i]);
+          this.customHandicaps = values(msg.playerHandicaps)
+            .map(h => typeof h === 'number' && Number.isFinite(h)
+              ? Math.max(0, Math.min(54, Math.round(h))) : DEFAULT_PLAYER_PROFILE.handicap);
         }
         if (msg.tee === 'men' || msg.tee === 'women') {
           this.teeCategory = msg.tee;

@@ -53,8 +53,10 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `revision` | `number` | Pflichtfeld, `Number.isSafeInteger(revision) && revision >= 0` |
 | `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
 | `hole` | `number` | Ziel-Loch (1–9) bei `start`, `selectHole`, `reset` |
-| `players` | `number` | Spielerzahl `1..4` |
-| `playerNames` | `string[]` | Bis zu 4 Namen (je max. 18 Zeichen) bei `start` |
+| `players` | `number` | Spielerzahl `1..8` |
+| `playerNames` | `string[]` | Bis zu 8 Namen (je max. 18 Zeichen) bei `start` |
+| `playerColors` | `string[]` | Optional bei `start`, je Spieler `#RRGGBB` in Namensreihenfolge |
+| `playerHandicaps` | `number[]` | Optional bei `start`, ganzzahlig 0–54 je Spieler für Schlagweite und Netto-Stableford |
 | `tee` | `'men' \| 'women'` | Abschlag (`Gelb` / `Rot`) |
 | `theme` | `'golden-hour' \| 'sunlit' \| 'nordic'` | Style Pack |
 | `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | Legacy-Parameter; Desktop und TV verwenden das gemeinsame Sofa-Open-HUD. |
@@ -101,7 +103,8 @@ Unabhängig von `golfGame`/`golfPreview`:
 - **Ball & Zug:** `lie`, `distance` (m zur Fahne), `turnId`, `readyForShot`, `inFlight`, `strokes`, `holed`, `holeComplete`, `roundComplete`
 - **Zielen & Marker:** `aimOffsetDeg`, `carryPower`, `totalPower`, `carryDistance`, `totalDistance`, `elevationDelta` (m), `windRelativeDeg`, `windSpeed`, `windDeg`
 - **Schläger & Setup:** `clubId`, `clubName`, `effectiveMaxM`, `spinMode`, `handicap`
-- **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, holeStrokes, holed, totalStrokes, scores, relPar }`)
+- **Zusatzwertung:** `stableford` summiert je beendetem Loch max(0, 2 + Par + Vorgabeschläge − Schläge). Pro vollen 18 HCP gibt es einen Schlag pro Loch, einen weiteren bei Stroke Index ≤ Rest. Dortmund nutzt ungerade Indizes. Keine Slope-Anpassung. Stroke Play bleibt Hauptwertung.
+- **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, handicap, stableford, holeStrokes, holed, totalStrokes, scores, relPar }`)
 - **UI & Renderer:** `cameraMode`, `greenGrid`, `scorecardOpen`, `bufW`, `bufH`, `cssW`, `cssH`, `dpr`, `quality`, `antialias`, `shadows`, `shadowMode`, `shadowRes`, `fpsCap`
 
 ---

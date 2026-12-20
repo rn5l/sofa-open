@@ -34,10 +34,13 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('resume');
   assert.equal(replies.at(-1).type, 'idle');
   assert.equal(frame, undefined);
-  send('start', {players: 4, theme: 'sunlit', hole: 1});
+  send('start', {players: 8, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
   const original = frame;
   assert.match(frame.src, /tv=1&theme=sunlit/);
   reply('ready');
+  assert.equal(commands.at(-1).players, 8);
+  assert.equal(commands.at(-1).playerColors[0], '#abcdef');
+  assert.equal(commands.at(-1).playerHandicaps[1], 54);
   reply('state', commands.at(-1).request, {turnId: 7});
   send('state', {turnId: 7, liveBackswing: 0.6, liveFaceDeg: -8, liveSideSpin: -0.4, practiceSwing: 'result', spinMode: 'bite'});
   assert.equal(commands.at(-1).command, 'state');
@@ -252,4 +255,22 @@ test('Address camera keeps the original view when clear and moves around a block
   assert.equal(isAddressViewBlocked(output, avatar, [blocking]), false);
   assert.equal(isAddressViewBlocked(output, ball, [blocking]), false);
   assert.notDeepEqual(output, desired);
+});
+
+test('Net Stableford uses stroke indices and completed holes only', () => {
+  const { buildSync } = require('esbuild');
+  const result = buildSync({
+    entryPoints: [require.resolve('../src/ui/ScorecardView.ts')],
+    bundle: true, platform: 'node', write: false
+  });
+  const mod = {exports: {}};
+  vm.runInNewContext(result.outputFiles[0].text, {module: mod, require});
+  const holes = [11, 15, 3, 17, 7, 5, 9, 13, 1].map(strokeIndex => ({strokeIndex, par: 4}));
+  const points = (handicap, scores = Array(9).fill(4)) =>
+    mod.exports.stableford({handicap, scores}, holes);
+  assert.equal(points(0), 18);
+  assert.equal(points(18), 27);
+  assert.equal(points(54), 45);
+  assert.equal(points(3, [null, 10, 4]), 3);
+  assert.equal(points(2, [null, 10, 4]), 2);
 });

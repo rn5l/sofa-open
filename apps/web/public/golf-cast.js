@@ -225,6 +225,8 @@ function createGolfPreview(castContext, namespace) {
       hole: message.hole,
       players: message.players,
       playerNames: message.playerNames,
+      playerColors: message.playerColors,
+      playerHandicaps: message.playerHandicaps,
       tee: message.tee,
       theme: message.theme,
       hud: message.hud,

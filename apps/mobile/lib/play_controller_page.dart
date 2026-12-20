@@ -81,12 +81,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   _InputMode _inputMode = _InputMode.swipe;
   bool _straightAssist = false;
   _SpinMode _spinMode = _SpinMode.normal;
-  List<String> _playerNames = [
-    'Spieler 1',
-    'Spieler 2',
-    'Spieler 3',
-    'Spieler 4',
-  ];
+  final _playerNames = List.generate(
+    playerPalette.length,
+    (i) => 'Spieler ${i + 1}',
+  );
+  final _colors = playerPalette.toList();
+  final _handicaps = List.filled(playerPalette.length, 18);
 
   int _lastTrackedHole = 1;
   int _lastTrackedPlayerIdx = 0;
@@ -154,8 +154,24 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       _tee = savedTee;
     }
     final savedNames = widget.prefs?.getStringList('play-player-names');
-    if (savedNames != null && savedNames.length == 4) {
-      _playerNames = List<String>.of(savedNames);
+    _players = (widget.prefs?.getInt('play-player-count') ?? 1).clamp(
+      1,
+      playerPalette.length,
+    );
+    final colors = widget.prefs?.getStringList('play-player-colors');
+    final handicaps = widget.prefs?.getStringList('play-player-handicaps');
+    for (var i = 0; i < playerPalette.length; i++) {
+      if (savedNames != null && i < savedNames.length) {
+        _playerNames[i] = savedNames[i];
+      }
+      if (colors != null &&
+          i < colors.length &&
+          playerPalette.contains(colors[i])) {
+        _colors[i] = colors[i];
+      }
+      if (handicaps != null && i < handicaps.length) {
+        _handicaps[i] = (int.tryParse(handicaps[i]) ?? 18).clamp(0, 54);
+      }
     }
 
     _loadReferences();
@@ -176,6 +192,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   void _startRound() {
+    widget.prefs?.setInt('play-player-count', _players);
+    widget.prefs?.setStringList('play-player-colors', _colors);
+    widget.prefs?.setStringList(
+      'play-player-handicaps',
+      _handicaps.map((h) => h.toString()).toList(),
+    );
     widget.prefs?.setStringList('play-player-names', _playerNames);
     widget.prefs?.setString('play-tee', _tee);
     if (!mounted) return;
@@ -184,6 +206,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         hole: _selectedHole,
         players: _players,
         playerNames: _activePlayerNames,
+        playerColors: _colors.take(_players).toList(),
+        playerHandicaps: _handicaps.take(_players).toList(),
         tee: _tee,
         bench: _benchOverlay,
         theme: _selectedTheme,
@@ -227,8 +251,15 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _lastTrackedPlayerIdx = cast.playerIdx;
         _players = cast.playerCount;
         _tee = cast.tee;
-        for (var i = 0; i < cast.playersSummary.length && i < 4; i++) {
-          _playerNames[i] = cast.playersSummary[i].name;
+        for (var i = 0; i < cast.playersSummary.length && i < _players; i++) {
+          final player = cast.playersSummary[i];
+          _playerNames[i] = player.name;
+          if (playerPalette.contains(player.colorHex)) {
+            _colors[i] = player.colorHex;
+          }
+          if (player.handicap != null) {
+            _handicaps[i] = player.handicap!.clamp(0, 54);
+          }
         }
         final idx = _dortmundClubs.indexWhere((c) => c.id == cast.tvClubId);
         if (idx >= 0) _clubIdx = idx;
@@ -336,7 +367,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   void _savePlayerCalibration() {
     final key = _calibratedPlayerKey;
     final gravity = _address.baseline;
-    if (key == null || gravity == null || _playerCalibrations.containsKey(key)) {
+    if (key == null ||
+        gravity == null ||
+        _playerCalibrations.containsKey(key)) {
       return;
     }
     final calibration = _detector.calibration;
@@ -721,7 +754,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              p.name,
+                              p.stableford == null
+                                  ? p.name
+                                  : '${p.name}\n${p.stableford} Pkt. netto',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -784,6 +819,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                               hole: 1,
                               players: _players,
                               playerNames: _activePlayerNames,
+                              playerColors: _colors.take(_players).toList(),
+                              playerHandicaps: _handicaps
+                                  .take(_players)
+                                  .toList(),
                               tee: _tee,
                               bench: _benchOverlay,
                               theme: _selectedTheme,
@@ -931,37 +970,109 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         ),
                       ),
                     ),
-                    for (int i = 1; i <= 4; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: ChoiceChip(
-                          showCheckmark: false,
-                          selected: _players == i,
-                          label: Text('$i'),
-                          onSelected: (_) => setState(() => _players = i),
-                        ),
+                    IconButton(
+                      tooltip: 'Spieler entfernen',
+                      onPressed: _players > 1
+                          ? () => setState(() => _players--)
+                          : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Text(
+                      '$_players',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Spieler hinzufügen',
+                      onPressed: _players < playerPalette.length
+                          ? () => setState(() => _players++)
+                          : null,
+                      icon: const Icon(Icons.add),
+                    ),
                   ],
                 ),
                 for (int i = 0; i < _players; i++)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: TextFormField(
-                      initialValue: _playerNames[i],
-                      maxLength: 18,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        counterText: '',
-                        filled: true,
-                        fillColor: tile,
-                        prefixIcon: const Icon(Icons.person_outline_rounded),
-                        hintText: 'Spieler ${i + 1}',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
+                    key: ValueKey('player-$i'),
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            initialValue: _playerNames[i],
+                            maxLength: 18,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              counterText: '',
+                              filled: true,
+                              fillColor: tile,
+                              prefixIcon: PopupMenuButton<String>(
+                                tooltip: 'Farbe für Spieler ${i + 1}',
+                                icon: Icon(
+                                  Icons.circle,
+                                  color: _parseHexColor(_colors[i]),
+                                ),
+                                onSelected: (color) =>
+                                    setState(() => _colors[i] = color),
+                                itemBuilder: (_) => [
+                                  for (final (index, color)
+                                      in playerPalette.indexed)
+                                    PopupMenuItem(
+                                      value: color,
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.circle,
+                                            color: _parseHexColor(color),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            const [
+                                              'Blau',
+                                              'Rosa',
+                                              'Gelb',
+                                              'Türkis',
+                                              'Orange',
+                                              'Violett',
+                                              'Rot',
+                                              'Grün',
+                                            ][index],
+                                          ),
+                                          if (_colors[i] == color)
+                                            const Icon(Icons.check),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              hintText: 'Spieler ${i + 1}',
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            onChanged: (v) => _playerNames[i] = v,
+                          ),
                         ),
-                      ),
-                      onChanged: (v) => _playerNames[i] = v,
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 90,
+                          child: DropdownButtonFormField<int>(
+                            initialValue: _handicaps[i],
+                            decoration: const InputDecoration(labelText: 'HCP'),
+                            menuMaxHeight: 310,
+                            items: [
+                              for (int h = 0; h <= 54; h++)
+                                DropdownMenuItem(value: h, child: Text('$h')),
+                            ],
+                            onChanged: (h) {
+                              if (h != null) _handicaps[i] = h;
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 const SizedBox(height: 12),
@@ -1029,6 +1140,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Farbpunkt antippen, um die Farbe zu ändern. Das Handicap (HCP) bestimmt Schlagweite und Netto-Stableford-Punkte.',
+                  style: TextStyle(fontSize: 12),
                 ),
                 if (cast.status.contains('fehl') ||
                     cast.status.contains('nicht') ||
@@ -1135,7 +1251,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     onSelectionChanged: (selection) {
                       final next = selection.first;
                       widget.cast.setTvQuality(next);
-                      unawaited(widget.prefs?.setString(tvQualityPrefKey, next));
+                      unawaited(
+                        widget.prefs?.setString(tvQualityPrefKey, next),
+                      );
                       setSheetState(() {});
                     },
                   ),
@@ -1200,9 +1318,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                             final candidate = controller.text
                                 .trim()
                                 .toUpperCase();
-                            if (!RegExp(
-                              r'^[A-Z0-9]{6,16}$',
-                            ).hasMatch(candidate)) {
+                            if (!RegExp(r'^[A-Z0-9]{6,16}$')
+                                .hasMatch(candidate)) {
                               setSheetState(() {
                                 errorText = '6–16 Zeichen (A–Z, 0–9)';
                               });
@@ -1279,6 +1396,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (player.stableford != null)
+                    Text(
+                      'HCP ${player.handicap} · ${player.stableford} Stableford-Punkte netto',
+                    ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
