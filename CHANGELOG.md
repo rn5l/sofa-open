@@ -4,6 +4,10 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [TV-Test vorbereitet](plans/review/2026-12-20-tv-install.md)
+
+- `[mobile]` `[web]` Stand `af1a753` als Profil-APK auf dem Pixel 11 Pro installiert und gestartet. [Receiver-Deployment](https://github.com/rn5l/sofa-open/actions/runs/50611746126) erfolgreich, Live-SHA bestätigt. Spieltest am TV offen.
+
 ## 2026-12-20 — [Automatische Probeschwünge und Zielhilfe](plans/review/2026-12-20-probeschwung.md)
 
 - `[mobile]` Stabile Ansprechposition aktiviert wiederholbare Proben. „Schlag aktivieren“ gibt einen Schlag frei. Feinere Puttkurve für Sensor und Swipe.
