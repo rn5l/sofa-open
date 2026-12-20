@@ -25,6 +25,31 @@ class _MockCastBridge extends CastGameBridge {
 }
 
 void main() {
+  testWidgets('Slow start remains locked and accepts delayed response', (tester) async {
+    final tv = _MockCastBridge()..connected = true;
+    addTearDown(tv.dispose);
+    await tv.startGame(hole: 1);
+    tv.acceptGameMessage({'golfGame': 1, 'type': 'loading'});
+    await tester.pump(const Duration(seconds: 25));
+    expect(tv.syncing, isTrue);
+    expect(tv.canShoot, isFalse);
+    tv.acceptGameMessage({'golfGame': 0, 'type': 'idle'});
+    expect(tv.syncing, isTrue);
+    tv.acceptGameMessage({'golfGame': 1, 'type': 'state', 'turnId': 2, 'readyForShot': true});
+    expect(tv.canShoot, isTrue);
+    expect(tv.sentCommands, ['start']);
+  });
+
+  testWidgets('Cold start retries only the snapshot after one minute', (tester) async {
+    final tv = _MockCastBridge()..connected = true;
+    addTearDown(tv.dispose);
+    await tv.startGame(hole: 1);
+    await tester.pump(const Duration(seconds: 61));
+    expect(tv.sentCommands, ['start', 'resume']);
+    tv.acceptGameMessage({'golfGame': 1, 'type': 'snapshot', 'turnId': 8, 'readyForShot': true});
+    expect(tv.canShoot, isTrue);
+  });
+
   test('Putt sensitivity is reduced without limiting full power', () {
     expect(puttPower(0), 0);
     expect(puttPower(0.5), closeTo(0.4125, 0.0001));
@@ -266,7 +291,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-  testWidgets('SwipeShotPad triggers shot on downward pull and release', (
+  testWidgets('SwipeShotPad requires the forward stroke', (
     tester,
   ) async {
     double? shotPower;
@@ -310,6 +335,13 @@ void main() {
     await gesture.up();
     await tester.pump();
 
+    expect(shotPower, isNull);
+    expect(previews.last, isNull);
+    final forward = await tester.startGesture(padCenter);
+    await forward.moveBy(const Offset(45, 95));
+    await forward.moveBy(const Offset(-15, -90));
+    await forward.up();
+    await tester.pump();
     expect(shotPower, isNotNull);
     expect(shotPower!, inInclusiveRange(0.35, 0.9));
     expect(shotDev, 0.0);
@@ -352,7 +384,8 @@ void main() {
       final gesture = await tester.startGesture(
         tester.getCenter(find.byType(SwipeShotPad)),
       );
-      await gesture.moveBy(Offset(dx, 95));
+      await gesture.moveBy(const Offset(10, 95));
+      await gesture.moveBy(Offset(dx, -95));
       await tester.pump();
       await gesture.up();
       await tester.pump();
@@ -389,12 +422,13 @@ void main() {
       );
 
       expect(find.text('Sofa Open'), findsOneWidget);
-      expect(find.text('Schwunglabor'), findsOneWidget);
+      expect(find.text('Mehr'), findsOneWidget);
       expect(find.byType(SwipeShotPad), findsNothing);
       cast.connected = true;
       cast.acceptGameMessage({'golfGame': 1, 'type': 'idle'});
       await tester.pump();
       expect(cast.sentCommands, isEmpty);
+      await tester.ensureVisible(find.text('Runde starten'));
       await tester.tap(find.text('Runde starten'));
       await tester.pump();
       expect(cast.sentCommands, contains('start'));
@@ -567,7 +601,10 @@ void main() {
       );
 
       // Spin choice is shared by sensor and swipe mode.
+      await tester.tap(find.byTooltip('Spin wählen'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Roll'));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         cast.sentPayloads.lastWhere((p) => p['command'] == 'state')['spinMode'],
@@ -856,7 +893,10 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('Flug · 70 %'), findsOneWidget);
+    await tester.tap(find.byTooltip('Spin wählen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bite'));
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 120));
     expect(
       cast.sentPayloads.lastWhere((p) => p['command'] == 'state')['spinMode'],
@@ -878,12 +918,16 @@ void main() {
     expect(find.text('Flug · 76 %'), findsOneWidget);
     // Selecting Roll and immediately releasing a swing must carry the new mode,
     // even if the throttled state update has not yet been acknowledged.
+    await tester.tap(find.byTooltip('Spin wählen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Roll'));
+    await tester.pumpAndSettle();
     final pad = tester.getRect(find.byType(SwipeShotPad));
     final gesture = await tester.startGesture(
       Offset(pad.center.dx, pad.top + 16),
     );
     await gesture.moveBy(Offset(0, pad.height * 0.5));
+    await gesture.moveBy(Offset(0, -pad.height * 0.5));
     await tester.pump();
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 120));
@@ -893,7 +937,7 @@ void main() {
       'roll',
     );
     cast.acceptGameMessage({
-      'golfGame': 0,
+      'golfGame': 1,
       'type': 'complete',
       'turnId': 2,
       'readyForShot': true,
@@ -901,12 +945,16 @@ void main() {
       'spinMode': 'normal',
     });
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Spin wählen'));
+    await tester.pumpAndSettle();
     final bite = find.text('Bite');
     expect(bite, findsOneWidget);
     final payloadCount = cast.sentPayloads.length;
     await tester.tap(bite);
     await tester.pump(const Duration(milliseconds: 120));
     expect(cast.sentPayloads, hasLength(payloadCount));
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
     // Putting always uses Normal (the selector is hidden).
     cast.acceptGameMessage({
       'golfGame': 0,
@@ -922,7 +970,7 @@ void main() {
   });
 
   testWidgets(
-    'SwipeShotPad labels Flug/Stopp, hides stale club marker, shows kein Ziel, and cancels mid-drag on disable',
+    'SwipeShotPad labels Flug/Stopp, hides stale club marker, shows range warning, and cancels mid-drag on disable',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -955,7 +1003,7 @@ void main() {
       expect(find.text('Flug · 72 %'), findsNothing);
       expect(find.textContaining('…'), findsOneWidget);
 
-      // TV syncs new club with no reachable pin target -> "kein Ziel"
+      // TV syncs new club with no reachable pin target -> range warning
       cast.acceptGameMessage({
         'golfGame': 2,
         'type': 'state',
@@ -968,7 +1016,7 @@ void main() {
         'effectiveMaxM': 115,
       });
       await tester.pumpAndSettle();
-      expect(find.textContaining('kein Ziel'), findsOneWidget);
+      expect(find.textContaining('Fahne außer Reichweite'), findsOneWidget);
 
       // Start a drag on SwipeShotPad, then disable (e.g. scorecard open) mid-drag
       final padCenter = tester.getCenter(find.byType(SwipeShotPad));
@@ -1005,6 +1053,7 @@ void main() {
       final fresh = await tester.startGesture(padCenter);
       await fresh.moveBy(const Offset(0, 90));
       await tester.pump(const Duration(milliseconds: 120));
+      await fresh.moveBy(const Offset(0, -90));
       await fresh.up();
       await tester.pump(const Duration(milliseconds: 120));
       expect(cast.sentCommands.where((c) => c == 'shot'), hasLength(1));
@@ -1085,6 +1134,7 @@ void main() {
         await drag.moveBy(Offset(0, padBox.height - 20));
         await tester.pump(const Duration(milliseconds: 120));
         expect(find.text('100 %'), findsOneWidget);
+        await drag.moveBy(Offset(0, -padBox.height));
         await drag.up();
         await tester.pump(const Duration(milliseconds: 120));
         expect(
@@ -1129,6 +1179,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Einstellungen'),
         200,
@@ -1174,6 +1226,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Einstellungen'),
         200,

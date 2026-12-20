@@ -212,6 +212,16 @@ class CastGameBridge extends ChangeNotifier {
   int _lastAppliedStateRev = 0;
   int _latestSentStateRev = 0;
   Timer? _syncTimeout;
+  bool starting = false;
+  Map<String, dynamic>? checkpoint;
+  bool get canPause =>
+      connected &&
+      gameActive &&
+      !syncing &&
+      !shotInFlight &&
+      !roundComplete &&
+      (readyForShot || holeComplete) &&
+      checkpoint != null;
   Timer? _trailingState;
   double? carryPower, totalPower, carryDistance, totalDistance;
   double elevationDelta = 0, windRelativeDeg = 0, aimOffsetDeg = 0;
@@ -227,6 +237,8 @@ class CastGameBridge extends ChangeNotifier {
       !holed;
 
   void _resetSyncTracking() {
+    starting = false;
+    checkpoint = null;
     _syncMinRevision = 0;
     _syncFromTurnId = 0;
     _allowTurnReset = false;
@@ -238,6 +250,7 @@ class CastGameBridge extends ChangeNotifier {
   }
 
   void _awaitGame({
+    bool launch = false,
     bool allowTurnReset = false,
     bool expectSnapshot = false,
     bool expectClose = false,
@@ -250,10 +263,18 @@ class CastGameBridge extends ChangeNotifier {
     _expectSnapshot = expectSnapshot;
     _expectClose = expectClose;
     _requireNewTurn = requireNewTurn;
+    starting = launch;
+    if (launch) status = 'Runde wird gestartet …';
     syncing = true;
     readyForShot = false;
     _syncTimeout?.cancel();
-    _syncTimeout = Timer(const Duration(seconds: 15), () {
+    _syncTimeout = Timer(Duration(seconds: launch ? 60 : 15), () {
+      if (launch && connected) {
+        // Never repeat start: the receiver may already have created the round.
+        status = 'Spielstand wird abgeglichen …';
+        unawaited(resumeGame());
+        return;
+      }
       syncing = false;
       _allowTurnReset = false;
       _expectSnapshot = false;
@@ -345,7 +366,7 @@ class CastGameBridge extends ChangeNotifier {
       if (!online) {
         _trailingState?.cancel();
         _syncTimeout?.cancel();
-        syncing = readyForShot = false;
+        gameActive = syncing = readyForShot = false;
         _resetSyncTracking();
         _clearShotInFlight();
         holeComplete = false;
@@ -393,7 +414,20 @@ class CastGameBridge extends ChangeNotifier {
         ? (data['turnId'] as num).toInt()
         : null;
 
+    if (type == 'loading' || type == 'invalidSave') {
+      if (!starting || !syncing || revision != _syncMinRevision) return;
+      if (type == 'invalidSave') {
+        _syncTimeout?.cancel();
+        starting = syncing = false;
+        status = 'Spielstand nicht kompatibel';
+      } else {
+        status = 'Golfplatz wird auf dem TV geladen …';
+      }
+      notifyListeners();
+      return;
+    }
     if (type == 'idle' || type == 'closed') {
+      if (starting && revision < _syncMinRevision) return;
       if (syncing &&
           !_expectSnapshot &&
           !_expectClose &&
@@ -475,6 +509,16 @@ class CastGameBridge extends ChangeNotifier {
       _clearShotInFlight();
     }
     _syncTimeout?.cancel();
+    if (starting || incomingTurn != null && incomingTurn != turnId) {
+      checkpoint = null;
+    }
+    final save = data['checkpoint'];
+    if (save is Map<String, dynamic> &&
+        save['version'] == 1 &&
+        save['hole'] == data['hole']) {
+      checkpoint = save;
+    }
+    starting = false;
     syncing = false;
     _allowTurnReset = false;
     _expectSnapshot = false;
@@ -707,6 +751,10 @@ class CastGameBridge extends ChangeNotifier {
           .sendMessage(castChannel, jsonEncode(payload))
           .timeout(const Duration(seconds: 3));
     } catch (_) {
+      if (command == 'start' || command == 'restore') {
+        // A slow platform-channel response doesn't imply that Cast lost the message.
+        return;
+      }
       if (connected && command != 'state') {
         _syncTimeout?.cancel();
         syncing = false;
@@ -719,6 +767,7 @@ class CastGameBridge extends ChangeNotifier {
   }
 
   Future<void> startGame({
+    Map<String, dynamic>? savedRound,
     required int hole,
     int players = 1,
     List<String>? playerNames,
@@ -729,7 +778,7 @@ class CastGameBridge extends ChangeNotifier {
     String theme = 'sunlit',
   }) {
     if (!connected || shotInFlight || syncing) return Future.value();
-    _awaitGame(allowTurnReset: true);
+    _awaitGame(allowTurnReset: true, launch: true);
     holeComplete = false;
     roundComplete = false;
     lastScoreLabel = null;
@@ -737,7 +786,8 @@ class CastGameBridge extends ChangeNotifier {
     _clearShotInFlight();
     notifyListeners();
     final preset = tvQualityPreset;
-    return sendCommand('start', {
+    return sendCommand(savedRound == null ? 'start' : 'restore', {
+      'checkpoint': ?savedRound,
       'hole': hole,
       'players': players,
       'playerNames': ?playerNames,

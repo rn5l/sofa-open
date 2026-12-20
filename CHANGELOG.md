@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [Runden pausieren, Cast-Kaltstart und Controller](plans/review/2026-12-20-rundensteuerung.md)
+
+- `[mobile]` Eigene Bereiche für Runde, Spieler und Mehr. Spieler einzeln entfernen, Schläger und Ziel unten, Spin im Menü. Der Vorwärtswisch löst den Schlag aus und bestimmt die Richtung.
+- `[web]` `[protocol]` Ladebestätigung, längeres Startfenster, automatischer Abgleich und lokaler Spielstand für TV-Wechsel. Bei gleicher Entfernung entscheiden die Schläge am Loch.
+- Web-Build, 54 Carry-Fälle, 6 Webtests, Flutter-Analyse, 36 Flutter-Tests und Profil-APK erfolgreich. Lokale Wiederherstellung mit zwei Spielern und beschleunigte Neun-Loch-Runde geprüft. Echter Cast-Wechsel offen.
+
 ## 2026-12-20 — [TV-Test vorbereitet](plans/review/2026-12-20-tv-install.md)
 
 - `[mobile]` `[web]` Stand `af1a753` als Profil-APK auf dem Pixel 11 Pro installiert und gestartet. [Receiver-Deployment](https://github.com/rn5l/sofa-open/actions/runs/50611746126) erfolgreich, Live-SHA bestätigt. Spieltest am TV offen.

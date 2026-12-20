@@ -1,3 +1,4 @@
+import { nextPlayer, validSave, type RoundSave } from './roundSave';
 import './styles/main.css';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -991,10 +992,10 @@ class GolfGameApp {
     return this.holeStates[this.currentTurnIdx];
   }
 
-  private startNewRound(startHoleIdx: number): void {
+  private startNewRound(startHoleIdx: number, save?: RoundSave): void {
     window.clearTimeout(this.pendingResetTimer);
     const holes = getActiveHoles();
-    this.players = Array.from({ length: this.playerCount }, (_, idx) => ({
+    this.players = save?.players ?? Array.from({ length: this.playerCount }, (_, idx) => ({
       name: this.customPlayerNames[idx]?.trim() || `Spieler ${idx + 1}`,
       handicap: this.customHandicaps[idx] ?? this.playerProfile.handicap,
       color: this.customColors[idx] ?? PLAYER_COLORS[idx % PLAYER_COLORS.length],
@@ -1003,10 +1004,10 @@ class GolfGameApp {
     document.documentElement.classList.remove('has-last-shot');
     document.getElementById('hud-last-dist')!.textContent = '—';
     document.getElementById('hud-last-shape')!.textContent = '—';
-    this.loadHole(startHoleIdx);
+    this.loadHole(startHoleIdx, save);
   }
 
-  private loadHole(holeIdx: number): void {
+  private loadHole(holeIdx: number, save?: RoundSave): void {
     window.clearTimeout(this.pendingResetTimer);
     window.clearTimeout(this.shotResultTimer);
     this.result.hidden = true;
@@ -1028,8 +1029,8 @@ class GolfGameApp {
     this.updateSunShadowFocus(tee.x * 0.7 + pin.x * 0.3, tee.z * 0.7 + pin.z * 0.3);
 
     // Generate breezy Dortmund racecourse wind
-    this.windAngleRad = Math.random() * Math.PI * 2;
-    this.windSpeed = Number((1.2 + Math.random() * 4.4).toFixed(1));
+    this.windAngleRad = save?.wind ?? Math.random() * Math.PI * 2;
+    this.windSpeed = save?.speed ?? Number((1.2 + Math.random() * 4.4).toFixed(1));
     this.windVec.set(
       Math.sin(this.windAngleRad) * this.windSpeed,
       Math.cos(this.windAngleRad) * this.windSpeed
@@ -1040,16 +1041,23 @@ class GolfGameApp {
       const ball = createInitialBallState(hole, tee.x, tee.z);
       const teeHeight = sampleHoleTerrain(hole, tee.x, tee.z, this.teeCategory).height;
       ball.pos.y = teeHeight + 0.042;
+      const saved = save?.balls[idx];
+      if (saved) {
+        ball.pos.set(saved.x, saved.y, saved.z);
+        ball.surface = saved.surface;
+        ball.holedOut = saved.holed;
+      }
       return {
         playerIdx: idx,
         ball,
-        strokes: 0,
-        holedOut: false,
-        lastSafePos: new THREE.Vector3(tee.x, teeHeight + 0.042, tee.z)
+        strokes: saved?.strokes ?? 0,
+        holedOut: ball.holedOut,
+        lastSafePos: ball.pos.clone()
       };
     });
 
     this.currentTurnIdx = 0;
+    if (save && this.holeStates.every(s => s.holedOut)) this.turnId++;
     this.shotInProgress = false;
     this.cameraMode = 'address';
     this.clearTrail();
@@ -1081,18 +1089,7 @@ class GolfGameApp {
     const hole = this.activeHole;
     const pin = getPinPosition(hole);
 
-    // Pick player farthest from pin who hasn't holed out
-    let bestIdx = -1;
-    let maxDist = -1;
-    this.holeStates.forEach((st, idx) => {
-      if (st.holedOut) return;
-      const d = Math.hypot(st.ball.pos.x - pin.x, st.ball.pos.z - pin.z);
-      if (d > maxDist) {
-        maxDist = d;
-        bestIdx = idx;
-      }
-    });
-
+    const { bestIdx, maxDist } = nextPlayer(this.holeStates, pin);
     if (bestIdx === -1) {
       this.onHoleFinished();
       return;
@@ -1558,7 +1555,7 @@ class GolfGameApp {
         this.prepareNextTurn();
         const holeFinished = this.holeStates.every((s) => s.holedOut);
         if (!holeFinished) {
-          this.postToCastParent({ type: 'turn', ...this.getTelemetry() });
+          this.postToCastParent({ type: 'turn', ...this.getTelemetry(true) });
           if (this.players.length > 1) {
             this.showCallout(`${this.players[this.currentShotState.playerIdx].name.toUpperCase()} IST DRAN`, 'default', 1600);
           }
@@ -1669,7 +1666,7 @@ class GolfGameApp {
     nextBtn.textContent = this.activeHoleIdx === holes.length - 1 ? 'Play Again (Hole 1)' : 'Next Hole';
 
     document.getElementById('hole-complete-card')!.hidden = false;
-    this.postToCastParent({ type: 'holeComplete', scoreLabel: label, ...this.getTelemetry() });
+    this.postToCastParent({ type: 'holeComplete', scoreLabel: label, ...this.getTelemetry(true) });
   }
 
   private refreshScorecard(): void {
@@ -2103,7 +2100,18 @@ class GolfGameApp {
     );
   }
 
-  private getTelemetry(): Record<string, unknown> {
+  private saveRound(): RoundSave {
+    return {
+      version: 1, course: getActiveCourse().id, hole: this.activeHole.number,
+      tee: this.teeCategory, wind: this.windAngleRad, speed: this.windSpeed,
+      players: this.players,
+      balls: this.holeStates.map(({ ball, strokes, holedOut }) => ({
+        x: ball.pos.x, y: ball.pos.y, z: ball.pos.z, surface: ball.surface, strokes, holed: holedOut
+      }))
+    };
+  }
+
+  private getTelemetry(checkpoint = false): Record<string, unknown> {
     const hole = this.activeHole;
     const holes = getActiveHoles();
     const state = this.currentShotState;
@@ -2150,6 +2158,7 @@ class GolfGameApp {
 
     return {
       hole: hole.number,
+      checkpoint: checkpoint && (readyForShot || holeComplete) ? this.saveRound() : undefined,
       holeCount: holes.length,
       courseName: getActiveCourse().name,
       holeName: hole.name,
@@ -2212,7 +2221,7 @@ class GolfGameApp {
       frames: Math.max(1, this.shotFrames),
       milliseconds: ms,
       ...extra,
-      ...this.getTelemetry()
+      ...this.getTelemetry(true)
     });
   }
 
@@ -2236,7 +2245,7 @@ class GolfGameApp {
       }
 
       if (command === 'resume') {
-        this.postToCastParent({ request: token, type: 'snapshot', ...this.getTelemetry() });
+        this.postToCastParent({ request: token, type: 'snapshot', ...this.getTelemetry(true) });
         return;
       }
 
@@ -2248,6 +2257,11 @@ class GolfGameApp {
             : command === 'reset' && mode === 'golfPreview'
               ? 8
               : this.activeHole.number;
+        const save = command === 'start' ? msg.checkpoint : undefined;
+        if (save !== undefined && !validSave(save, getActiveCourse().id, getActiveHoles().length)) {
+          this.postToCastParent({ request: token, type: 'invalidSave' });
+          return;
+        }
         if (typeof msg.players === 'number') {
           this.playerCount = Math.max(1, Math.min(PLAYER_COLORS.length, Math.round(msg.players)));
         }
@@ -2273,7 +2287,14 @@ class GolfGameApp {
         }
         const holeIdx = Math.max(0, Math.min(getActiveHoles().length - 1, holeNum - 1));
         if (command === 'start') {
-          this.startNewRound(holeIdx);
+          if (save) {
+            this.playerCount = save.players.length;
+            this.customHandicaps = save.players.map(p => p.handicap);
+            this.customColors = save.players.map(p => p.color);
+            this.customPlayerNames = save.players.map(p => p.name);
+            this.teeCategory = save.tee;
+          }
+          this.startNewRound(save ? save.hole - 1 : holeIdx, save);
         } else {
           this.loadHole(holeIdx);
         }
@@ -2282,7 +2303,7 @@ class GolfGameApp {
         this.postToCastParent({
           request: token,
           type: command === 'reset' ? 'reset' : 'state',
-          ...this.getTelemetry()
+          ...this.getTelemetry(true)
         });
         return;
       }
@@ -2293,7 +2314,7 @@ class GolfGameApp {
         this.loadHole(nextIdx);
         this.pinBaseYawRad = this.aimYawRad;
         this.warmRenderCurrentScene();
-        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry() });
+        this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry(true) });
         return;
       }
 

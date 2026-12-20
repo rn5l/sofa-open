@@ -1,11 +1,11 @@
-import 'putt_power.dart';
-
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Touch-based Pull & Release / Flick golf shot pad with live TV preview
+import 'putt_power.dart';
+
+/// Two-stage pull and forward swipe golf shot pad with live TV preview
 /// and pin-target power guide matching the desktop WebGL golf controls.
 class SwipeShotPad extends StatefulWidget {
   const SwipeShotPad({
@@ -47,17 +47,14 @@ class SwipeShotPad extends StatefulWidget {
 }
 
 class _SwipeShotPadState extends State<SwipeShotPad> {
-  final Stopwatch _clock = Stopwatch()..start();
-
   bool _dragging = false;
   bool _fired = false;
   Offset _startPos = Offset.zero;
-  Offset _lastPos = Offset.zero;
-  int _lastTimeMs = 0;
+  Offset _pivot = Offset.zero;
+  double _returnProgress = 0;
 
   double _pullPower = 0;
-  double? _flickLoadedPower;
-  double _peakUpVel = 0;
+
   double _faceDeg = 0;
   int _lastHapticBucket = -1;
   bool _wasNearPin = false;
@@ -65,8 +62,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
   void _resetGestureState() {
     _dragging = false;
     _pullPower = 0;
-    _flickLoadedPower = null;
-    _peakUpVel = 0;
+    _returnProgress = 0;
     _faceDeg = 0;
     _lastHapticBucket = -1;
     _wasNearPin = false;
@@ -95,7 +91,10 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
   @override
   void didUpdateWidget(covariant SwipeShotPad oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_dragging && (!widget.enabled || widget.shotInFlight)) {
+    if (_dragging &&
+        (!widget.enabled ||
+            widget.shotInFlight ||
+            oldWidget.clubShortLabel != widget.clubShortLabel)) {
       _resetGestureState();
       _fired = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -108,10 +107,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final padWidth = constraints.maxWidth;
         final padHeight = constraints.maxHeight;
         final pullRangePx = (padHeight * 0.48).clamp(64.0, 200.0);
-        final activePower = _flickLoadedPower ?? _pullPower;
+        final activePower = _pullPower;
 
         final pinNorm = widget.targetPowerNorm;
         final pinPct = pinNorm != null ? (pinNorm * 100).round() : null;
@@ -129,11 +127,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
             _fired = false;
             _dragging = true;
             _startPos = details.localPosition;
-            _lastPos = details.localPosition;
-            _lastTimeMs = _clock.elapsedMilliseconds;
+            _pivot = _startPos;
+            _returnProgress = 0;
             _pullPower = 0;
-            _flickLoadedPower = null;
-            _peakUpVel = 0;
             _faceDeg = 0;
             _lastHapticBucket = 0;
             _wasNearPin = false;
@@ -142,34 +138,22 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
           onPanUpdate: (details) {
             if (!_dragging || _fired) return;
             final pos = details.localPosition;
-            final nowMs = _clock.elapsedMilliseconds;
-            final dt = math.max(0.008, (nowMs - _lastTimeMs) / 1000.0);
-            final dyStep = pos.dy - _lastPos.dy;
-            final dtValid = nowMs > _lastTimeMs;
-
-            if (dyStep > 2) {
-              // User pulled back down; resume fine adjustment.
-              _flickLoadedPower = null;
-              _peakUpVel = 0;
-            } else if (dtValid && dyStep < -3 && _pullPower >= 0.08) {
-              final upVel = -dyStep / dt;
-              if (upVel >= 280 && _flickLoadedPower == null) {
-                _flickLoadedPower = _pullPower;
-              }
-              if (upVel > _peakUpVel) {
-                _peakUpVel = upVel;
-              }
-            }
-
-            if (_flickLoadedPower == null) {
+            // The deepest point determines power. Only the return path shapes the shot.
+            if (pos.dy >= _pivot.dy) {
+              _pivot = pos;
               final pull = ((pos.dy - _startPos.dy) / pullRangePx).clamp(
                 0.0,
                 1.0,
               );
               _pullPower = widget.isPutt ? puttPower(pull) : pull;
             }
-
-            final currentPower = _flickLoadedPower ?? _pullPower;
+            final forward = _pivot.dy - pos.dy;
+            final requiredTravel = ((_pivot.dy - _startPos.dy) * 0.75).clamp(
+              18.0,
+              90.0,
+            );
+            _returnProgress = (forward / requiredTravel).clamp(0.0, 1.0);
+            final currentPower = _pullPower;
             final bucket = (currentPower * 4).floor();
             if (bucket != _lastHapticBucket && bucket > 0) {
               _lastHapticBucket = bucket;
@@ -183,43 +167,22 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
               _wasNearPin = nearPin;
             }
 
-            if (widget.straightAssist) {
-              _faceDeg = 0;
-            } else {
-              final latSpan = widget.isShortGame
-                  ? math.max(80.0, padWidth * 0.36)
-                  : math.max(44.0, padWidth * 0.18);
-              final maxFaceDeg = widget.isShortGame ? 14.0 : 18.0;
-              _faceDeg =
-                  ((pos.dx - _startPos.dx) / latSpan).clamp(-1.0, 1.0) *
-                  maxFaceDeg;
-            }
-
+            final drift = pos.dx - _pivot.dx;
+            final slope =
+                (drift.abs() - 3).clamp(0.0, double.infinity) *
+                drift.sign /
+                math.max(35.0, forward);
+            _faceDeg = widget.straightAssist || forward < 6
+                ? 0
+                : (slope * (widget.isShortGame ? 10 : 30)).clamp(-18.0, 18.0);
             widget.onPreview(currentPower, _faceDeg);
-
-            if (!_fired &&
-                currentPower >= 0.08 &&
-                _peakUpVel >= 420 &&
-                pos.dy <= _startPos.dy + 16) {
-              _lastPos = pos;
-              _lastTimeMs = nowMs;
+            if (currentPower >= 0.08 && _returnProgress >= 1) {
               _commitShot(currentPower);
               return;
             }
-
-            _lastPos = pos;
-            _lastTimeMs = nowMs;
             setState(() {});
           },
-          onPanEnd: (_) {
-            if (!_dragging || _fired) return;
-            final shotPower = _flickLoadedPower ?? _pullPower;
-            if (shotPower >= 0.08) {
-              _commitShot(shotPower);
-            } else {
-              _cancelGesture();
-            }
-          },
+          onPanEnd: (_) => _cancelGesture(),
           onPanCancel: _cancelGesture,
           child: Stack(
             fit: StackFit.expand,
@@ -228,6 +191,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                 painter: _SwipePadPainter(
                   dragging: _dragging,
                   power: activePower,
+                  progress: _returnProgress,
                   faceDeg: _faceDeg,
                   maxFaceDeg: widget.isShortGame ? 14.0 : 18.0,
                   targetPowerNorm: pinNorm,
@@ -272,7 +236,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                         child: Text(
                           !widget.clubSynced
                               ? '${widget.clubShortLabel} · …'
-                              : '${widget.clubShortLabel} · kein Ziel · max ${widget.effectiveMaxM.round()} m',
+                              : widget.distanceToPinM > widget.effectiveMaxM
+                              ? 'Fahne außer Reichweite'
+                              : 'Keine Zielprognose',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -321,7 +287,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                         ),
                         if (!widget.isShortGame)
                           Text(
-                            faceLabel,
+                            _returnProgress == 0
+                                ? '↑ Nach vorne wischen'
+                                : faceLabel,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 13,
@@ -335,7 +303,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                               ? 'Ball fliegt auf dem TV …'
                               : !widget.enabled
                               ? 'Bereit machen …'
-                              : 'Nach unten ziehen & loslassen\noder nach oben schnippen',
+                              : 'Nach unten ziehen,\ndann nach oben wischen',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 14,
@@ -362,6 +330,7 @@ class _SwipePadPainter extends CustomPainter {
   const _SwipePadPainter({
     required this.dragging,
     required this.power,
+    required this.progress,
     required this.faceDeg,
     required this.maxFaceDeg,
     required this.targetPowerNorm,
@@ -371,6 +340,7 @@ class _SwipePadPainter extends CustomPainter {
 
   final bool dragging;
   final double power;
+  final double progress;
   final double faceDeg;
   final double maxFaceDeg;
   final double? targetPowerNorm;
@@ -474,7 +444,10 @@ class _SwipePadPainter extends CustomPainter {
         : (faceDeg / maxFaceDeg) *
               math.min(54.0, (laneRight - laneLeft) * 0.25);
     final puckPos = dragging
-        ? Offset(laneCenterX + puckDx, restY + power * pullSpan)
+        ? Offset(
+            laneCenterX + puckDx,
+            restY + power * pullSpan * (1 - progress),
+          )
         : Offset(laneCenterX, restY);
 
     if (dragging && power > 0.02) {
@@ -551,6 +524,7 @@ class _SwipePadPainter extends CustomPainter {
   bool shouldRepaint(_SwipePadPainter old) =>
       old.dragging != dragging ||
       old.power != power ||
+      old.progress != progress ||
       old.faceDeg != faceDeg ||
       old.maxFaceDeg != maxFaceDeg ||
       old.targetPowerNorm != targetPowerNorm ||

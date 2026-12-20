@@ -125,6 +125,10 @@ function createGolfPreview(castContext, namespace) {
     } else if (activeRequest && data.request === activeRequest.token) {
       const key = activeRequest.mode;
       reply(activeRequest.senderId, { ...data, [key]: activeRequest.revision }, activeRequest.namespace);
+      if (awaitingInitialScene && data.type === 'invalidSave') {
+        close();
+        return;
+      }
       if (awaitingInitialScene && (data.type === 'state' || data.type === 'reset')) revealFrame();
       if (data.type !== 'started') activeRequest = undefined;
     } else if ((data.type === 'snapshot' || data.type === 'turn' || data.type === 'holeComplete' || data.type === 'state') && lastSenderId) {
@@ -138,7 +142,8 @@ function createGolfPreview(castContext, namespace) {
     if (!isGame && !isPreview) return false;
 
     const mode = isGame ? 'golfGame' : 'golfPreview';
-    const command = isGame ? message.golfGame : message.golfPreview;
+    const restoring = isGame && message.golfGame === 'restore';
+    const command = restoring ? 'start' : isGame ? message.golfGame : message.golfPreview;
     const allowed = isGame
       ? ['start', 'resume', 'state', 'shot', 'selectHole', 'nextHole', 'reset', 'close', 'camera', 'greenGrid', 'scorecard']
       : ['shot', 'reset', 'close'];
@@ -189,6 +194,9 @@ function createGolfPreview(castContext, namespace) {
       return true;
     }
 
+    if (command === 'start') {
+      reply(senderId, { [mode]: revision, type: 'loading' }, messageNamespace);
+    }
     const allowRecreate = command === 'start' || (isPreview && command === 'reset');
     ensureFrame(
       {
@@ -222,6 +230,7 @@ function createGolfPreview(castContext, namespace) {
       command,
       request: token,
       turnId: message.turnId,
+      checkpoint: restoring ? (message.checkpoint ?? null) : undefined,
       hole: message.hole,
       players: message.players,
       playerNames: message.playerNames,

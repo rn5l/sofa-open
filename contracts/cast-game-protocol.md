@@ -23,6 +23,7 @@ Anfrage enthält `"golfGame": "<command>"` und `"revision": <non-negative safe i
 
 Erlaubte Befehle:
 - `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `quality`, `aa`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
+- `restore` lädt einen auf dem Handy pausierten Spielstand. Der Host übergibt ihn als `start` mit `checkpoint` an das Spiel. Ältere Hosts ignorieren diesen separaten Befehl.
 - `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`). Der Host leitet `activeRequest.senderId` laufender Anfragen (inkl. Timeout) auf die neue `senderId` um und quittiert `snapshot` mit der `revision` des `resume`-Aufrufs.
 - `state` — Live-Update während des Zielens/Ausholens (Fire-and-forget; wird verworfen, solange ein `shot` aktiv ist).
 - `shot` — Löst einen Schlag aus (`turnId`, `aimOffsetDeg`, `shot`).
@@ -54,6 +55,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
 | `hole` | `number` | Ziel-Loch (1–9) bei `start`, `selectHole`, `reset` |
 | `players` | `number` | Spielerzahl `1..8` |
+| `checkpoint` | `object` | Pflicht bei `restore`, Format unten |
 | `playerNames` | `string[]` | Bis zu 8 Namen (je max. 18 Zeichen) bei `start` |
 | `playerColors` | `string[]` | Optional bei `start`, je Spieler `#RRGGBB` in Namensreihenfolge |
 | `playerHandicaps` | `number[]` | Optional bei `start`, ganzzahlig 0–54 je Spieler für Schlagweite und Netto-Stableford |
@@ -84,7 +86,18 @@ Unabhängig von `golfGame`/`golfPreview`:
 
 ## 4. Antwort-Typen & Telemetrie
 
+### Pausieren und TV-Wechsel
+
+Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, Lochwechsel sowie `turn`, `complete` und `holeComplete` einen `checkpoint`. Live-Vorschauen übertragen ihn nicht. Das Handy speichert beim Pausieren erst lokal und trennt danach die Sitzung. Während des Ballflugs bleibt die Pause gesperrt.
+
+- Version 1 enthält `{version: 1, course, hole, tee, wind, speed, players, balls}`. `course` ist die Kurs-ID, `hole` beginnt bei 1, Windwinkel in Radiant und Geschwindigkeit in m/s.
+- `players[]` enthält Name, Farbe, Handicap und Scorekarte als `{name, color, handicap, scores}`. `balls[]` enthält in derselben Reihenfolge `{x, y, z, surface, strokes, holed}`.
+- Der Receiver prüft Kurs, Werte und Längen vor dem Laden. Bei gleicher Distanz spielt zuerst, wer am Loch weniger Schläge hat. Bei erneutem Gleichstand gilt die Reihenfolge der Spieler. Das Ziel wird auf die Fahne zurückgesetzt. Der Receiver vergibt seine eigene `turnId`. Der Controller wartet auf die bestätigte Antwort.
+- Beim Start wartet der Controller bis zu 60 Sekunden auf die Szene. Danach fordert er einmal per `resume` einen Snapshot an (15 Sekunden). Er wiederholt keinen Startbefehl.
+
 ### Antwort-Typen (`type`)
+- `loading` bestätigt den Empfang von `start` oder `restore` mit gleicher Revision. Die Schlagsperre bleibt bestehen.
+- `invalidSave` meldet einen inkompatiblen Spielstand. Die lokale Kopie bleibt erhalten.
 - `idle` — Kein Spiel-Iframe aktiv (Antwort auf `resume`).
 - `closed` — Spiel-Iframe geschlossen (Antwort auf `close`).
 - `started` — Schlag entgegengenommen und gestartet (Zwischenantwort auf `shot`).

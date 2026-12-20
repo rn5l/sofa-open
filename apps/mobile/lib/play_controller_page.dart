@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -70,6 +71,17 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     with WidgetsBindingObserver {
   int _selectedHole = 1;
   int _players = 1;
+  int _tab = 0;
+  int _rosterRevision = 0;
+  static const _saveKey = 'paused-round-v1';
+  Map<String, dynamic>? _paused;
+  bool _saving = false;
+  bool _restoring = false;
+  static const _courses = [
+    (id: 'dortmund', name: 'GolfRange Dortmund', holes: 9, par: 33),
+  ];
+  var _course = _courses.first;
+
   int _clubIdx = 0;
   double _aimOffsetDeg = 0;
   bool _leftHanded = false;
@@ -151,6 +163,21 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _leftHanded = _defaultLeftHanded =
         widget.prefs?.getBool('play-left') ?? false;
 
+    final raw = widget.prefs?.getString(_saveKey);
+    if (raw != null) {
+      try {
+        final saved = jsonDecode(raw);
+        if (saved is Map<String, dynamic> &&
+            saved['version'] == 1 &&
+            saved['course'] == _course.id &&
+            saved['players'] is List &&
+            saved['hole'] is int) {
+          _paused = saved;
+        }
+      } on FormatException {
+        // A corrupt local save must not block a new game.
+      }
+    }
     final savedMode = widget.prefs?.getString('play-input-mode');
     if (savedMode == 'sensor') _inputMode = _InputMode.sensor;
     _straightAssist = widget.prefs?.getBool('play-straight-assist') ?? false;
@@ -196,7 +223,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
   }
 
-  void _startRound() {
+  void _saveSetup() {
     widget.prefs?.setInt('play-player-count', _players);
     widget.prefs?.setStringList('play-player-colors', _colors);
     widget.prefs?.setStringList(
@@ -205,6 +232,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
     widget.prefs?.setStringList('play-player-names', _playerNames);
     widget.prefs?.setString('play-tee', _tee);
+  }
+
+  void _startRound() {
+    _saveSetup();
     if (!mounted) return;
     unawaited(
       widget.cast.startGame(
@@ -235,6 +266,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (!mounted) return;
     setState(() {
       final cast = widget.cast;
+      if (_restoring && !cast.syncing) {
+        _restoring = false;
+        // Only consume the slot after the TV confirms the same saved round.
+        if (cast.gameActive &&
+            cast.checkpoint != null &&
+            jsonEncode(cast.checkpoint) == jsonEncode(_paused)) {
+          _paused = null;
+          unawaited(widget.prefs?.remove(_saveKey));
+        }
+      }
       if (!cast.gameActive || !cast.connected || cast.holeComplete) {
         if (_motionSub != null) _stopSensors();
         _clearSyncCache();
@@ -299,6 +340,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
+        !widget.cast.starting &&
         widget.cast.connected &&
         widget.cast.gameActive) {
       unawaited(widget.cast.resumeGame());
@@ -907,6 +949,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   Widget _modeSwitch({bool enabled = true}) => SegmentedButton<_InputMode>(
     showSelectedIcon: false,
+    style: const ButtonStyle(
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 3)),
+    ),
     segments: const [
       ButtonSegment(
         value: _InputMode.swipe,
@@ -939,15 +984,177 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
   }
 
+  void _removePlayer(int index) {
+    if (_players <= 1) return;
+    setState(() {
+      // Keep the removed profile in the first inactive slot for quick undo.
+      for (final list in <List<dynamic>>[_playerNames, _colors, _handicaps]) {
+        final removed = list[index];
+        for (int i = index; i < _players - 1; i++) {
+          list[i] = list[i + 1];
+        }
+        list[_players - 1] = removed;
+      }
+      _players--;
+      _rosterRevision++;
+    });
+    _saveSetup();
+  }
+
+  Future<void> _tvOptions(CastGameBridge tv) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.pause_circle_outline),
+              title: const Text('Pausieren und TV trennen'),
+              subtitle: Text(
+                tv.canPause
+                    ? 'Auf diesem Handy speichern und später an einem TV fortsetzen.'
+                    : 'Kein pausierbarer Spielstand verfügbar.',
+              ),
+              enabled: tv.canPause,
+              onTap: () => Navigator.pop(ctx, 'pause'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.sync),
+              title: const Text('TV abgleichen'),
+              onTap: () => Navigator.pop(ctx, 'sync'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !tv.connected || tv.syncing || tv.shotInFlight) return;
+    if (action == 'pause') await _pauseRound();
+    if (action == 'sync') await tv.resumeGame();
+  }
+
+  Future<void> _pauseRound() async {
+    final tv = widget.cast;
+    final save = tv.checkpoint;
+    if (!tv.canPause || save == null || _saving) return;
+    if (_paused != null) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Spielstand ersetzen?'),
+          content: const Text(
+            'Die bisher pausierte Runde wird durch diese Runde ersetzt.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Zurück'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Ersetzen'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          replace != true ||
+          !tv.canPause ||
+          tv.checkpoint != save) {
+        return;
+      }
+    }
+    setState(() => _saving = true);
+    try {
+      final written = await widget.prefs?.setString(_saveKey, jsonEncode(save));
+      if (!mounted) return;
+      if (written != true) throw StateError('save');
+      setState(() {
+        _paused = save;
+        _tab = 0;
+      });
+      if (tv.canPause && tv.checkpoint == save) await tv.chooseDevice(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Speichern fehlgeschlagen. Die Runde bleibt geöffnet.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _coursePicker() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(
+            title: Text(
+              'Golfplatz wählen',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+            ),
+          ),
+          for (final course in _courses)
+            ListTile(
+              leading: const Icon(Icons.golf_course),
+              title: Text(course.name),
+              subtitle: Text('${course.holes} Löcher · Par ${course.par}'),
+              trailing: course == _course
+                  ? const Icon(Icons.check, color: lime)
+                  : null,
+              onTap: () {
+                if (course != _course) {
+                  setState(() {
+                    _course = course;
+                    _selectedHole = 1;
+                  });
+                }
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  void _selectTab(int tab) {
+    FocusScope.of(context).unfocus();
+    _saveSetup();
+    setState(() => _tab = tab);
+  }
+
   Widget _lobby() {
     final cast = widget.cast;
     final waiting = cast.busy || cast.syncing || cast.pendingDevice != null;
     return Scaffold(
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        height: 66,
+        onDestinationSelected: _selectTab,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.golf_course), label: 'Runde'),
+          NavigationDestination(
+            icon: Icon(Icons.group_outlined),
+            label: 'Spieler',
+          ),
+          NavigationDestination(icon: Icon(Icons.tune), label: 'Mehr'),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 540),
             child: ListView(
+              key: ValueKey(_tab),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
               children: [
                 Row(
@@ -991,247 +1198,354 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   ],
                 ),
                 const SizedBox(height: 12),
-                const CourseBanner(),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Spieler',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                if (_tab == 1) ...[
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Spieler',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
+                      Text(
+                        '$_players',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Spieler hinzufügen',
+                        onPressed: _players < playerPalette.length
+                            ? () => setState(() => _players++)
+                            : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                  for (int i = 0; i < _players; i++)
+                    Padding(
+                      key: ValueKey('player-$_rosterRevision-$i'),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: _playerNames[i],
+                              maxLength: 18,
+                              textInputAction: TextInputAction.done,
+                              decoration: InputDecoration(
+                                counterText: '',
+                                filled: true,
+                                fillColor: tile,
+                                prefixIcon: PopupMenuButton<String>(
+                                  tooltip: 'Farbe für Spieler ${i + 1}',
+                                  icon: Icon(
+                                    Icons.circle,
+                                    color: _parseHexColor(_colors[i]),
+                                  ),
+                                  onSelected: (color) =>
+                                      setState(() => _colors[i] = color),
+                                  itemBuilder: (_) => [
+                                    for (final (index, color)
+                                        in playerPalette.indexed)
+                                      PopupMenuItem(
+                                        value: color,
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.circle,
+                                              color: _parseHexColor(color),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              const [
+                                                'Blau',
+                                                'Rosa',
+                                                'Gelb',
+                                                'Türkis',
+                                                'Orange',
+                                                'Violett',
+                                                'Rot',
+                                                'Grün',
+                                              ][index],
+                                            ),
+                                            if (_colors[i] == color)
+                                              const Icon(Icons.check),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                hintText: 'Spieler ${i + 1}',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                              onChanged: (v) => _playerNames[i] = v,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 72,
+                            child: DropdownButtonFormField<int>(
+                              initialValue: _handicaps[i],
+                              decoration: const InputDecoration(
+                                labelText: 'HCP',
+                              ),
+                              menuMaxHeight: 310,
+                              items: [
+                                for (int h = 0; h <= 54; h++)
+                                  DropdownMenuItem(value: h, child: Text('$h')),
+                              ],
+                              onChanged: (h) {
+                                if (h != null) _handicaps[i] = h;
+                              },
+                            ),
+                          ),
+                          if (_players > 1)
+                            IconButton(
+                              tooltip: 'Spieler ${i + 1} entfernen',
+                              onPressed: () => _removePlayer(i),
+                              icon: const Icon(
+                                Icons.remove_circle_outline,
+                                color: muted,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    IconButton(
-                      tooltip: 'Spieler entfernen',
-                      onPressed: _players > 1
-                          ? () => setState(() => _players--)
-                          : null,
-                      icon: const Icon(Icons.remove),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Tippe auf den Farbpunkt für die Trikotfarbe. Das Handicap beeinflusst Schlagweite und Netto-Stableford-Punkte.',
+                    style: small,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: () => _selectTab(0),
+                    child: const Text('Zur Runde'),
+                  ),
+                ],
+                if (_tab == 0) ...[
+                  if (_paused case final saved?) ...[
+                    Card(
+                      color: tile,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.play_circle_outline,
+                          color: lime,
+                        ),
+                        title: const Text('Runde fortsetzen'),
+                        subtitle: Text(
+                          '${_course.name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler',
+                        ),
+                        trailing: Icon(
+                          cast.connected ? Icons.chevron_right : Icons.cast,
+                        ),
+                        onTap: waiting
+                            ? null
+                            : () {
+                                if (!cast.connected) {
+                                  cast.chooseDevice(context);
+                                } else {
+                                  _restoring = true;
+                                  cast.startGame(
+                                    hole: saved['hole'] as int,
+                                    savedRound: saved,
+                                    theme: _selectedTheme,
+                                  );
+                                }
+                              },
+                      ),
                     ),
-                    Text(
-                      '$_players',
-                      style: const TextStyle(
-                        fontSize: 18,
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Neue Runde',
+                      style: TextStyle(
+                        fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Spieler hinzufügen',
-                      onPressed: _players < playerPalette.length
-                          ? () => setState(() => _players++)
-                          : null,
-                      icon: const Icon(Icons.add),
-                    ),
+                    const SizedBox(height: 10),
                   ],
-                ),
-                for (int i = 0; i < _players; i++)
-                  Padding(
-                    key: ValueKey('player-$i'),
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            initialValue: _playerNames[i],
-                            maxLength: 18,
-                            textInputAction: TextInputAction.done,
-                            decoration: InputDecoration(
-                              counterText: '',
-                              filled: true,
-                              fillColor: tile,
-                              prefixIcon: PopupMenuButton<String>(
-                                tooltip: 'Farbe für Spieler ${i + 1}',
-                                icon: Icon(
-                                  Icons.circle,
-                                  color: _parseHexColor(_colors[i]),
-                                ),
-                                onSelected: (color) =>
-                                    setState(() => _colors[i] = color),
-                                itemBuilder: (_) => [
-                                  for (final (index, color)
-                                      in playerPalette.indexed)
-                                    PopupMenuItem(
-                                      value: color,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.circle,
-                                            color: _parseHexColor(color),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            const [
-                                              'Blau',
-                                              'Rosa',
-                                              'Gelb',
-                                              'Türkis',
-                                              'Orange',
-                                              'Violett',
-                                              'Rot',
-                                              'Grün',
-                                            ][index],
-                                          ),
-                                          if (_colors[i] == color)
-                                            const Icon(Icons.check),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              hintText: 'Spieler ${i + 1}',
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
-                              ),
+                  Stack(
+                    children: [
+                      GestureDetector(
+                        onTap: _coursePicker,
+                        child: const CourseBanner(),
+                      ),
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: IconButton.filled(
+                          tooltip: 'Golfplatz wählen',
+                          onPressed: _coursePicker,
+                          style: IconButton.styleFrom(
+                            backgroundColor: ink,
+                            foregroundColor: paper,
+                          ),
+                          icon: const Icon(Icons.expand_more),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Material(
+                    color: tile,
+                    borderRadius: BorderRadius.circular(18),
+                    child: ListTile(
+                      leading: const Icon(Icons.group_outlined, color: lime),
+                      title: Text(
+                        '$_players Spieler',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        _activePlayerNames.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _selectTab(1),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _tee,
+                          decoration: const InputDecoration(
+                            labelText: 'Abschlag',
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'men', child: Text('Gelb')),
+                            DropdownMenuItem(
+                              value: 'women',
+                              child: Text('Rot'),
                             ),
-                            onChanged: (v) => _playerNames[i] = v,
-                          ),
+                          ],
+                          onChanged: (v) => setState(() => _tee = v!),
                         ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          width: 90,
-                          child: DropdownButtonFormField<int>(
-                            initialValue: _handicaps[i],
-                            decoration: const InputDecoration(labelText: 'HCP'),
-                            menuMaxHeight: 310,
-                            items: [
-                              for (int h = 0; h <= 54; h++)
-                                DropdownMenuItem(value: h, child: Text('$h')),
-                            ],
-                            onChanged: (h) {
-                              if (h != null) _handicaps[i] = h;
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _tee,
-                        decoration: const InputDecoration(
-                          labelText: 'Abschlag',
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'men', child: Text('Gelb')),
-                          DropdownMenuItem(value: 'women', child: Text('Rot')),
-                        ],
-                        onChanged: (v) => setState(() => _tee = v!),
                       ),
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: _selectedHole,
-                        decoration: const InputDecoration(
-                          labelText: 'Startloch',
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _selectedHole,
+                          decoration: const InputDecoration(
+                            labelText: 'Startloch',
+                          ),
+                          items: [
+                            for (int i = 1; i <= _course.holes; i++)
+                              DropdownMenuItem(
+                                value: i,
+                                child: Text('Loch $i'),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _selectedHole = v!),
                         ),
-                        items: [
-                          for (int i = 1; i <= 9; i++)
-                            DropdownMenuItem(value: i, child: Text('Loch $i')),
-                        ],
-                        onChanged: (v) => setState(() => _selectedHole = v!),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _modeSwitch(),
+                  if (_inputMode == _InputMode.sensor)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Linkshändig'),
+                      value: _leftHanded,
+                      onChanged: _setLeft,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _modeSwitch(),
-                if (_inputMode == _InputMode.sensor)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Linkshändig'),
-                    value: _leftHanded,
-                    onChanged: _setLeft,
-                  ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: lime,
-                    foregroundColor: ink,
-                    minimumSize: const Size.fromHeight(55),
-                  ),
-                  onPressed: waiting
-                      ? null
-                      : cast.connected
-                      ? _startRound
-                      : () => cast.chooseDevice(context),
-                  icon: Icon(cast.connected ? Icons.flag : Icons.cast),
-                  label: Text(
-                    waiting
-                        ? 'Verbindung wird vorbereitet …'
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: lime,
+                      foregroundColor: ink,
+                      minimumSize: const Size.fromHeight(55),
+                    ),
+                    onPressed: waiting
+                        ? null
                         : cast.connected
-                        ? 'Runde starten'
-                        : 'Mit Fernseher verbinden',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                        ? _startRound
+                        : () => cast.chooseDevice(context),
+                    icon: Icon(cast.connected ? Icons.flag : Icons.cast),
+                    label: Text(
+                      waiting
+                          ? 'Bitte warten …'
+                          : cast.connected
+                          ? 'Runde starten'
+                          : 'Mit Fernseher verbinden',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Farbpunkt antippen, um die Farbe zu ändern. Das Handicap (HCP) bestimmt Schlagweite und Netto-Stableford-Punkte.',
-                  style: TextStyle(fontSize: 12),
-                ),
-                if (cast.status.contains('fehl') ||
-                    cast.status.contains('nicht') ||
-                    cast.status.contains('Fehler'))
-                  TextButton(
-                    onPressed: cast.connected
-                        ? cast.resumeGame
-                        : () => cast.chooseDevice(context),
-                    child: Text(cast.status),
+                  const SizedBox(height: 8),
+                  if (waiting) ...[
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 10),
+                    Text(cast.status, textAlign: TextAlign.center),
+                  ],
+                  if (!waiting &&
+                      (cast.status.contains('fehl') ||
+                          cast.status.contains('nicht') ||
+                          cast.status.contains('Fehler')))
+                    TextButton(
+                      onPressed: cast.connected
+                          ? cast.resumeGame
+                          : () => cast.chooseDevice(context),
+                      child: Text(cast.status),
+                    ),
+                ],
+                if (_tab == 2) ...[
+                  const SizedBox(height: 12),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: const Icon(
+                      Icons.sensors_rounded,
+                      color: lime,
+                      size: 30,
+                    ),
+                    title: const Text(
+                      'Schwunglabor',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: const Text(
+                      'Kalibrieren, testen und auswerten',
+                      style: TextStyle(color: muted),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_rounded),
+                    onTap: _lab,
                   ),
-                const SizedBox(height: 12),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: const Icon(
-                    Icons.sensors_rounded,
-                    color: lime,
-                    size: 30,
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: const Icon(
+                      Icons.tune_rounded,
+                      color: lime,
+                      size: 28,
+                    ),
+                    title: const Text(
+                      'Einstellungen',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      'Grafik: ${cast.tvQualityLabel} · ${cast.appLabel}',
+                      style: const TextStyle(color: muted),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_rounded),
+                    onTap: _openSettings,
                   ),
-                  title: const Text(
-                    'Schwunglabor',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text(
-                    'Kalibrieren, testen und auswerten',
-                    style: TextStyle(color: muted),
-                  ),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
-                  onTap: _lab,
-                ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: const Icon(
-                    Icons.tune_rounded,
-                    color: lime,
-                    size: 28,
-                  ),
-                  title: const Text(
-                    'Einstellungen',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    'Grafik: ${cast.tvQualityLabel} · ${cast.appLabel}',
-                    style: const TextStyle(color: muted),
-                  ),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
-                  onTap: _openSettings,
-                ),
-                if (cast.connected)
-                  CheckboxListTile(
-                    value: _benchOverlay,
-                    title: const Text('TV-Leistung anzeigen'),
-                    onChanged: (v) => setState(() => _benchOverlay = v!),
-                  ),
+                  if (cast.connected)
+                    CheckboxListTile(
+                      value: _benchOverlay,
+                      title: const Text('TV-Leistung anzeigen'),
+                      onChanged: (v) => setState(() => _benchOverlay = v!),
+                    ),
+                ],
               ],
             ),
           ),
@@ -1553,47 +1867,36 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
-  Widget _spinPicker(bool enabled) => Row(
-    children: [
-      const Padding(
-        padding: EdgeInsets.only(right: 10),
-        child: Text('Spin', style: small),
-      ),
-      Expanded(
-        child: SegmentedButton<_SpinMode>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            minimumSize: WidgetStatePropertyAll(Size(0, 36)),
-          ),
-          segments: [
-            const ButtonSegment(
-              value: _SpinMode.roll,
-              label: Text('Roll'),
-              tooltip: 'Weniger Rückspin · mehr Ausrollen',
-            ),
-            const ButtonSegment(
-              value: _SpinMode.normal,
-              label: Text('Normal'),
-              tooltip: 'Normaler Rückspin',
-            ),
-            ButtonSegment(
-              value: _SpinMode.bite,
-              label: const Text('Bite'),
-              tooltip: _supportsBite
-                  ? 'Mehr Rückspin · schneller Stopp'
-                  : 'Für diesen Schläger nicht verfügbar',
-              enabled: _supportsBite,
-            ),
-          ],
-          selected: {_spinMode},
-          onSelectionChanged: enabled
-              ? (values) => _setSpinMode(values.first)
-              : null,
-        ),
+  Widget _spinPicker(bool enabled) => PopupMenuButton<_SpinMode>(
+    enabled: enabled,
+    tooltip: 'Spin wählen',
+    initialValue: _spinMode,
+    onSelected: _setSpinMode,
+    itemBuilder: (_) => [
+      const PopupMenuItem(value: _SpinMode.roll, child: Text('Roll')),
+      const PopupMenuItem(value: _SpinMode.normal, child: Text('Normal')),
+      PopupMenuItem(
+        value: _SpinMode.bite,
+        enabled: _supportsBite,
+        child: const Text('Bite'),
       ),
     ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.rotate_right, size: 18, color: lime),
+          const SizedBox(width: 4),
+          Text(switch (_spinMode) {
+            _SpinMode.roll => 'Roll',
+            _SpinMode.normal => 'Normal',
+            _SpinMode.bite => 'Bite',
+          }, style: small),
+          const Icon(Icons.arrow_drop_down, size: 16),
+        ],
+      ),
+    ),
   );
 
   Widget _aim(bool enabled) {
@@ -1821,7 +2124,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         cast.canShoot &&
         _motionSub != null &&
         ((swinging && !_practiceSwing) || (ready && _address.ready));
-    final enabled = cast.canShoot && !swinging;
+    final enabled = cast.canShoot && !swinging && !_saving;
     final lie =
         const {
           'tee': 'Abschlag',
@@ -1832,180 +2135,204 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           'bunker': 'Bunker',
         }[cast.lie] ??
         cast.lie;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Loch ${cast.hole}  ·  Par ${cast.par}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'TV abgleichen',
-            onPressed: cast.syncing ? null : cast.resumeGame,
-            icon: const Icon(Icons.cast_connected, color: lime),
+    return AbsorbPointer(
+      absorbing: _saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            'Loch ${cast.hole}  ·  Par ${cast.par}',
+            style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-          PopupMenuButton<String>(
-            enabled: !swinging && !cast.shotInFlight,
-            onSelected: (v) {
-              if (v == 'end') _endRound();
-              if (v == 'scores') _scorecard();
-              if (v == 'lab') unawaited(_lab());
-              if (v == 'left') _setLeft(!_leftHanded);
-              if (v == 'assist') {
-                setState(() => _straightAssist = !_straightAssist);
-                widget.prefs?.setBool('play-straight-assist', _straightAssist);
-              }
-            },
-            itemBuilder: (_) => [
-              CheckedPopupMenuItem(
-                value: 'assist',
-                checked: _straightAssist,
-                child: const Text('Gerade-Hilfe'),
-              ),
-              CheckedPopupMenuItem(
-                value: 'left',
-                checked: _leftHanded,
-                child: const Text('Linkshändig'),
-              ),
-              if (widget.openLab != null)
-                const PopupMenuItem(value: 'lab', child: Text('Schwunglabor')),
-              const PopupMenuItem(
-                value: 'scores',
-                child: Text('Scorekarte auf dem Handy'),
-              ),
-              const PopupMenuItem(value: 'end', child: Text('Runde beenden')),
-            ],
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (cast.holeComplete)
-                _buildHoleCompleteCard()
-              else ...[
-                Row(
-                  children: [
-                    if (cast.playerCount > 1)
-                      Icon(
-                        Icons.circle,
-                        color: _parseHexColor(cast.playerColor),
-                        size: 11,
-                      ),
-                    Expanded(
-                      child: Text(
-                        ' ${cast.playerName}  ·  Schlag ${cast.strokes + (cast.shotInFlight ? 0 : 1)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small,
-                      ),
-                    ),
-                    Text(
-                      cast.playerRelPar,
-                      style: const TextStyle(
-                        color: lime,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+          actions: [
+            IconButton(
+              tooltip: 'TV und Spielstand',
+              onPressed: cast.syncing || swinging || cast.shotInFlight
+                  ? null
+                  : () => _tvOptions(cast),
+              icon: const Icon(Icons.cast_connected, color: lime),
+            ),
+            PopupMenuButton<String>(
+              enabled: !swinging && !cast.shotInFlight,
+              onSelected: (v) {
+                if (v == 'pause') unawaited(_pauseRound());
+                if (v == 'end') _endRound();
+                if (v == 'scores') _scorecard();
+                if (v == 'lab') unawaited(_lab());
+                if (v == 'left') _setLeft(!_leftHanded);
+                if (v == 'assist') {
+                  setState(() => _straightAssist = !_straightAssist);
+                  widget.prefs?.setBool(
+                    'play-straight-assist',
+                    _straightAssist,
+                  );
+                }
+              },
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                  value: 'assist',
+                  checked: _straightAssist,
+                  child: const Text('Gerade-Hilfe'),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
+                CheckedPopupMenuItem(
+                  value: 'left',
+                  checked: _leftHanded,
+                  child: const Text('Linkshändig'),
+                ),
+                if (widget.openLab != null)
+                  const PopupMenuItem(
+                    value: 'lab',
+                    child: Text('Schwunglabor'),
+                  ),
+                const PopupMenuItem(
+                  value: 'scores',
+                  child: Text('Scorekarte auf dem Handy'),
+                ),
+                PopupMenuItem(
+                  value: 'pause',
+                  enabled: cast.canPause && !_saving,
+                  child: const Text('Pausieren und TV trennen'),
+                ),
+                const PopupMenuItem(value: 'end', child: Text('Runde beenden')),
+              ],
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (cast.holeComplete)
+                  _buildHoleCompleteCard()
+                else ...[
+                  Row(
+                    children: [
+                      if (cast.playerCount > 1)
+                        Icon(
+                          Icons.circle,
+                          color: _parseHexColor(cast.playerColor),
+                          size: 11,
+                        ),
+                      Expanded(
                         child: Text(
-                          _distance(cast.distanceM),
-                          style: const TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -1,
+                          ' ${cast.playerName}  ·  Schlag ${cast.strokes + (cast.shotInFlight ? 0 : 1)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      ),
+                      Text(
+                        cast.playerRelPar,
+                        style: const TextStyle(
+                          color: lime,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _distance(cast.distanceM),
+                            style: const TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -1,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Text(lie, style: small),
-                    const SizedBox(width: 12),
-                    if (_isPutt)
-                      Text(
-                        '${cast.elevationDelta >= 0 ? "+" : ""}${(cast.elevationDelta * 100).round()} cm',
-                      )
-                    else ...[
-                      Transform.rotate(
-                        angle: cast.windRelativeDeg * math.pi / 180,
-                        child: const Icon(Icons.north, color: lime, size: 19),
-                      ),
-                      Text('${cast.windSpeed.toStringAsFixed(1)} m/s'),
+                      Text(lie, style: small),
+                      const SizedBox(width: 12),
+                      if (_isPutt)
+                        Text(
+                          '${cast.elevationDelta >= 0 ? "+" : ""}${(cast.elevationDelta * 100).round()} cm',
+                        )
+                      else ...[
+                        Transform.rotate(
+                          angle: cast.windRelativeDeg * math.pi / 180,
+                          child: const Icon(Icons.north, color: lime, size: 19),
+                        ),
+                        Text('${cast.windSpeed.toStringAsFixed(1)} m/s'),
+                      ],
                     ],
-                  ],
-                ),
-                const SizedBox(height: 6),
-                _clubPicker(enabled),
-                if (!_isShortGame) ...[
-                  const SizedBox(height: 4),
-                  _spinPicker(enabled),
-                ],
-                _aim(enabled),
-                _modeSwitch(enabled: enabled),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (_, box) {
-                      final min = _inputMode == _InputMode.sensor
-                          ? 240.0
-                          : 140.0;
-                      final pad = _pad(swinging, canArm);
-                      if (box.maxHeight >= min) return pad;
-                      return SingleChildScrollView(
-                        physics: _inputMode == _InputMode.swipe
-                            ? const NeverScrollableScrollPhysics()
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(child: _modeSwitch(enabled: enabled)),
+                      if (!_isShortGame) ...[
+                        const SizedBox(width: 6),
+                        _spinPicker(enabled),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (_, box) {
+                        final min = _inputMode == _InputMode.sensor
+                            ? 240.0
+                            : 140.0;
+                        final pad = _pad(swinging, canArm);
+                        if (box.maxHeight >= min) return pad;
+                        return SingleChildScrollView(
+                          physics: _inputMode == _InputMode.swipe
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          child: SizedBox(height: min, child: pad),
+                        );
+                      },
+                    ),
+                  ),
+                  if (cast.syncing) const LinearProgressIndicator(),
+                  if (!cast.readyForShot && !cast.syncing && !cast.shotInFlight)
+                    TextButton(
+                      onPressed: cast.resumeGame,
+                      child: const Text('Spielstand abgleichen'),
+                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      IconButton(
+                        tooltip: 'Kamera',
+                        onPressed: enabled ? () => cast.cycleCamera() : null,
+                        icon: const Icon(Icons.videocam_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Grün lesen',
+                        isSelected: cast.greenGrid,
+                        onPressed: enabled
+                            ? () => cast.toggleGreenGrid()
                             : null,
-                        child: SizedBox(height: min, child: pad),
-                      );
-                    },
-                  ),
-                ),
-                if (cast.syncing) const LinearProgressIndicator(),
-                if (!cast.readyForShot && !cast.syncing && !cast.shotInFlight)
-                  TextButton(
-                    onPressed: cast.resumeGame,
-                    child: const Text('Spielstand abgleichen'),
-                  ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    IconButton(
-                      tooltip: 'Kamera',
-                      onPressed: enabled ? () => cast.cycleCamera() : null,
-                      icon: const Icon(Icons.videocam_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Grün lesen',
-                      isSelected: cast.greenGrid,
-                      onPressed: enabled ? () => cast.toggleGreenGrid() : null,
-                      icon: const Icon(Icons.grid_on),
-                    ),
-                    Flexible(
-                      child: TextButton.icon(
-                        onPressed: cast.shotInFlight || swinging
-                            ? null
-                            : cast.scorecardOpen
-                            ? () => cast.toggleScorecard(false)
-                            : _scorecard,
-                        icon: const Icon(Icons.scoreboard_outlined),
-                        label: Text(
-                          cast.scorecardOpen ? 'Schließen' : 'Scorekarte',
+                        icon: const Icon(Icons.grid_on),
+                      ),
+                      Flexible(
+                        child: TextButton.icon(
+                          onPressed: cast.shotInFlight || swinging
+                              ? null
+                              : cast.scorecardOpen
+                              ? () => cast.toggleScorecard(false)
+                              : _scorecard,
+                          icon: const Icon(Icons.scoreboard_outlined),
+                          label: Text(
+                            cast.scorecardOpen ? 'Schließen' : 'Scorekarte',
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                  _clubPicker(enabled),
+                  const SizedBox(height: 6),
+                  _aim(enabled),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

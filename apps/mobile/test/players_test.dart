@@ -6,17 +6,110 @@ import 'package:sofa_open/play_controller_page.dart';
 
 class _Bridge extends CastGameBridge {
   Map<String, dynamic>? payload;
+  bool disconnected = false;
+  @override
+  Future<void> chooseDevice(BuildContext context) async {
+    disconnected = true;
+    connected = false;
+    gameActive = false;
+    notifyListeners();
+  }
 
   @override
   Future<void> sendCommand(
     String command, [
     Map<String, dynamic> extra = const {},
   ]) async {
-    if (command == 'start') payload = extra;
+    if (command == 'start' || command == 'restore') payload = extra;
   }
 }
 
 void main() {
+  testWidgets('Pause saves before disconnect and survives app restart', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final tv = _Bridge()..connected = true;
+    final save = {
+      'version': 1,
+      'course': 'dortmund',
+      'players': [
+        {'name': 'Mia'},
+      ],
+      'hole': 4,
+    };
+    tv.acceptGameMessage({
+      'golfGame': 1,
+      'type': 'snapshot',
+      'turnId': 9,
+      'readyForShot': true,
+      'hole': 4,
+      'checkpoint': save,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayControllerPage(cast: tv, prefs: prefs),
+      ),
+    );
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pausieren und TV trennen'));
+    await tester.pumpAndSettle();
+    expect(tv.disconnected, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    tv.dispose();
+    final next = _Bridge()..connected = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayControllerPage(cast: next, prefs: prefs),
+      ),
+    );
+    await tester.tap(find.text('Runde fortsetzen'));
+    await tester.pump();
+    expect(next.payload?['checkpoint'], save);
+    expect(prefs.containsKey('paused-round-v1'), isTrue);
+    next.acceptGameMessage({
+      'golfGame': 1,
+      'type': 'state',
+      'turnId': 2,
+      'readyForShot': true,
+      'hole': 4,
+      'checkpoint': save,
+    });
+    await tester.pump();
+    expect(prefs.containsKey('paused-round-v1'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    next.dispose();
+  });
+
+  testWidgets('Remove middle player including color and handicap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'play-player-count': 3,
+      'play-player-names': ['A', 'B', 'C'],
+      'play-player-handicaps': ['10', '20', '30'],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final tv = _Bridge();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayControllerPage(cast: tv, prefs: prefs),
+      ),
+    );
+    await tester.tap(find.text('Spieler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Spieler 2 entfernen'));
+    await tester.pumpAndSettle();
+    expect(find.text('C'), findsOneWidget);
+    expect(prefs.getStringList('play-player-handicaps')![1], '30');
+    expect(prefs.getStringList('play-player-colors')![1], playerPalette[2]);
+    await tester.tap(find.byTooltip('Spieler 1 entfernen'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Spieler 1 entfernen'), findsNothing);
+  });
+
   testWidgets(
     'Lädt alte Namen, erweitert die Gruppe und speichert acht Profile',
     (tester) async {
@@ -33,8 +126,12 @@ void main() {
           home: PlayControllerPage(cast: tv, prefs: prefs),
         ),
       );
+      await tester.tap(find.text('Spieler'));
+      await tester.pumpAndSettle();
       expect(find.text('Mia'), findsOneWidget);
       await tester.tap(find.byTooltip('Spieler hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Runde'));
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.text('Runde starten'),

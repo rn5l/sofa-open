@@ -35,6 +35,8 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   assert.equal(replies.at(-1).type, 'idle');
   assert.equal(frame, undefined);
   send('start', {players: 8, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
+  assert.equal(replies.at(-1).type, 'loading');
+  assert.equal(replies.at(-1).golfGame, revision);
   const original = frame;
   assert.match(frame.src, /tv=1&theme=sunlit/);
   reply('ready');
@@ -73,6 +75,16 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('close', {}, 'b');
   send('resume', {}, 'b');
   assert.equal(replies.at(-1).type, 'idle');
+  const checkpoint = {version: 1, course: 'dortmund', hole: 4};
+  send('restore', {checkpoint}, 'c');
+  assert.notEqual(frame, original);
+  assert.equal(replies.at(-1).type, 'loading');
+  reply('ready');
+  assert.equal(commands.at(-1).command, 'start');
+  assert.equal(commands.at(-1).checkpoint, checkpoint);
+  reply('state', commands.at(-1).request, {turnId: 2, checkpoint});
+  assert.equal(replies.at(-1).id, 'c');
+  assert.equal(replies.at(-1).checkpoint, checkpoint);
 });
 
 test('Timeout after reconnect notifies the new sender and config change recreates frame', () => {
@@ -273,4 +285,31 @@ test('Net Stableford uses stroke indices and completed holes only', () => {
   assert.equal(points(54), 45);
   assert.equal(points(3, [null, 10, 4]), 3);
   assert.equal(points(2, [null, 10, 4]), 2);
+});
+
+test('Round validation rejects mismatched courses, incomplete rosters and invalid ball data', () => {
+  const { buildSync } = require('esbuild');
+  const result = buildSync({
+    entryPoints: [require.resolve('../src/roundSave.ts')],
+    bundle: true, platform: 'node', write: false
+  });
+  const mod = {exports: {}};
+  vm.runInNewContext(result.outputFiles[0].text, {module: mod});
+  const tee = {ball: {pos: {x: 0, z: 0}}, strokes: 0, holedOut: false};
+  const pin = {x: 0, z: 275};
+  const penalized = {...tee, strokes: 2};
+  assert.equal(mod.exports.nextPlayer([tee, tee], pin).bestIdx, 0);
+  assert.equal(mod.exports.nextPlayer([penalized, tee], pin).bestIdx, 1);
+  assert.equal(mod.exports.nextPlayer([penalized, {...tee, holedOut: true}], pin).bestIdx, 0);
+  const valid = save => mod.exports.validSave(save, 'dortmund', 9);
+  const ball = {x: 2, y: 1, z: 15, surface: 'green', strokes: 3, holed: true};
+  const player = {name: 'Mia', handicap: 24, color: '#34d399', scores: [4, 3, ...Array(7).fill(null)]};
+  const save = {version: 1, course: 'dortmund', hole: 2, tee: 'women', wind: 0.1, speed: 2,
+    players: [player], balls: [ball]};
+  assert.equal(valid(save), true);
+  for (const change of [{course: 'other'}, {version: 2}, {hole: 10}, {balls: []},
+      {balls: [{...ball, x: Infinity}]}, {balls: [{...ball, strokes: 4}]},
+      {players: [{...player, color: 'x'}]}]) {
+    assert.equal(valid({...save, ...change}), false);
+  }
 });
