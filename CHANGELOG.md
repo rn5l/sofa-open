@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [SofaOpen als Cast-Standard](plans/review/2026-12-20-sofaopen-default.md)
+
+- `[mobile]` `[tools]` Flutter, Android-/iOS-Builds und Cast-Vorschau verwenden standardmäßig `235C7E4E`. Gespeicherte Auswahlen und explizite Overrides bleiben erhalten.
+- **Checks** Flutter-Analyse sauber, 28 Tests bestanden, Golf-Tests, Web- und Receiver-Build sowie Python-Syntaxprüfung erfolgreich. TV-Test mit Neuinstallation offen.
+
 ## 2026-12-20 — [Zielsteuerung, Fluglinie und TV-Performance-Review](plans/review/2026-12-20-tv-performance-review.md)
 
 - `[web]` Weiße Ziellinie auf 5,4 px mit weichen Alpha-Kanten verbreitert; Pfeiltasten und A/D reagieren sofort sowie beim Halten auch im TV-Browsermodus. Tastenzustand wird bei Fokusverlust zurückgesetzt.

@@ -8,7 +8,7 @@ from queue import Empty, Queue
 import pychromecast
 from pychromecast.controllers import BaseController
 
-APP_ID = os.environ.get("CAST_APP_ID", "8BF2C0C8")
+APP_ID = os.environ.get("CAST_APP_ID", "235C7E4E")
 NAMESPACE = os.environ.get("CAST_NAMESPACE", "urn:x-cast:us.ludewig.sofaopen.game")
 
 
@@ -80,7 +80,7 @@ def main():
     parser.add_argument(
         "--app-id",
         default=APP_ID,
-        help="Google Cast receiver App ID (default: CAST_APP_ID env or 8BF2C0C8)",
+        help="Google Cast receiver App ID (default: CAST_APP_ID env or 235C7E4E)",
     )
     parser.add_argument(
         "--namespace",
