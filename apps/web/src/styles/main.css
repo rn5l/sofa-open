@@ -981,6 +981,7 @@ body.tv-mode .scorecard-table td:first-child {
 }
 .wind-speed { font-size: 1em; white-space: nowrap; }
 .wind-label { color: var(--hud-muted); font-size: .82em; font-weight: 700; }
+#tv-pin-power { color: #ffcf69; font-weight: 800; white-space: nowrap; }
 .tv-mode .tv-spin-mode:not([hidden]) {
   display: inline; color: #daf68d; padding-left: .55em;
   border-left: 1px solid #ffffff38; font-weight: 800;

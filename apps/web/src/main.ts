@@ -1172,7 +1172,10 @@ class GolfGameApp {
     const strength = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0, 1) : 0;
     const faceDeg = Number.isFinite(face) ? THREE.MathUtils.clamp(face, -25, 25) : 0;
     const direction = faceDeg / 25;
-    const sideSpin = Number.isFinite(spin) ? THREE.MathUtils.clamp(spin, -1, 1) : 0;
+    const club = CLUB_BAG[this.clubIdx];
+    const shortGame = Boolean(club.isPutter || club.isChip);
+    this.swingSpinText.hidden = shortGame;
+    const sideSpin = !shortGame && Number.isFinite(spin) ? THREE.MathUtils.clamp(spin, -1, 1) : 0;
     const endY = 222 - 200 * strength;
     const endX = 64 + (direction * 20 + sideSpin * 30) * strength;
     const controlX = 64 + direction * 20 * strength;
@@ -1261,7 +1264,8 @@ class GolfGameApp {
         );
 
         const shapeEl = document.getElementById('hud-last-shape')!;
-        if (Math.abs(shot.faceAngleDeg) < 2) shapeEl.textContent = 'Straight';
+        if (club.isPutter || club.isChip) shapeEl.textContent = club.isPutter ? 'Putt' : 'Chip';
+        else if (Math.abs(shot.faceAngleDeg) < 2) shapeEl.textContent = 'Gerade';
         else if (shot.faceAngleDeg < 0) shapeEl.textContent = 'Draw / Hook';
         else shapeEl.textContent = 'Fade / Slice';
       }
@@ -1746,11 +1750,11 @@ class GolfGameApp {
 
     const tvSpin = document.getElementById('tv-spin-mode');
     if (tvSpin) {
-      tvSpin.hidden = Boolean(club.isPutter);
+      tvSpin.hidden = Boolean(club.isPutter || club.isChip);
       tvSpin.textContent = this.spinMode === 'roll' ? 'Roll' : this.spinMode === 'bite' ? 'Bite' : 'Normal';
     }
     const spinPill = document.getElementById('hud-spin-pill');
-    if (spinPill) spinPill.hidden = Boolean(club.isPutter);
+    if (spinPill) spinPill.hidden = Boolean(club.isPutter || club.isChip);
     const biteBtn = document.querySelector<HTMLButtonElement>('[data-spin="bite"]');
     if (biteBtn) biteBtn.hidden = club.loftDeg < 20;
 
@@ -1762,6 +1766,16 @@ class GolfGameApp {
     const markers = this.getPinMarkers(distToPin, effectiveMax);
     const orangePower = club.isPutter ? markers.totalPower : markers.carryPower;
     const rollPower = club.isPutter ? null : markers.totalPower;
+    if (this.tvMode && !this.shotInProgress) {
+      const stop = club.isPutter || orangePower === null;
+      const target = stop ? markers.totalPower : orangePower;
+      const label = document.getElementById('tv-pin-power')!;
+      label.hidden = target === null;
+      label.textContent = target === null ? '' : `${stop ? 'Stopp' : 'Flug'} ≈ ${Math.round(target * 100)} %`;
+      const line = document.getElementById('tv-swing-target')!;
+      if (target === null) line.removeAttribute('d');
+      else line.setAttribute('d', `M30 ${222 - 200 * target} H98`);
+    }
 
     const clickPinEl = document.getElementById('click-meter-pin');
     const dragPinEl = document.getElementById('drag-pin-line');

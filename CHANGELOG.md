@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-20 — [Automatische Probeschwünge und Zielhilfe](plans/review/2026-12-20-probeschwung.md)
+
+- `[mobile]` Stabile Ansprechposition aktiviert wiederholbare Proben. „Schlag aktivieren“ gibt einen Schlag frei. Feinere Puttkurve für Sensor und Swipe.
+- `[mobile]` `[web]` Zielmarken für Flug oder Stopp auf Handy und TV. Keine Spin- und Slice-Anzeige bei Putt und Chip.
+- Web-Build, Golf-Tests, Flutter-Analyse und 32 Flutter-Tests bestanden. TV- und Sensorabnahme offen.
+
 ## 2026-12-20 — [Acht Spieler und Netto-Stableford](plans/review/2026-12-20-spieler.md)
 
 - `[mobile]` Die Lobby speichert Anzahl, Namen, Farben und HCP beim Rundenstart. Bestehende Namen bleiben erhalten.

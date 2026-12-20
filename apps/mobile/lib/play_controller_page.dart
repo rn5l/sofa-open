@@ -10,6 +10,7 @@ import 'address_pose.dart';
 import 'course_banner.dart';
 import 'cast_game_bridge.dart';
 import 'motion.dart';
+import 'putt_power.dart';
 import 'swipe_shot_pad.dart';
 
 class _ClubItem {
@@ -118,7 +119,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   bool get _supportsBite =>
       !_isPutt && _club.id != 'driver' && _club.id != '3w';
   bool get _isShortGame => _club.id == 'pt' || _club.id == 'chip';
+  bool get _waitingForPractice =>
+      _practiceSwing && _detector.phase == Phase.armed;
+  double _power(double input) => _isPutt ? puttPower(input) : input;
   bool get _isSwinging =>
+      !_waitingForPractice &&
       _motionSub != null &&
       _detector.phase.index >= Phase.armed.index &&
       _detector.phase != Phase.contact;
@@ -236,7 +241,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _lastTurn = -1;
         return;
       }
-      if (!cast.canShoot && _isSwinging) {
+      if (!cast.canShoot && (_isSwinging || _practiceSwing)) {
         _detector.cancel();
         _practiceSwing = false;
         _practiceResult = null;
@@ -424,7 +429,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           : 'Bereit für den Schlag';
     }
     if (_motionSub == null) return 'Sensoren starten für Schwung';
-    if (_practiceResult != null) return 'Probeschwung ausgewertet';
+    if (_practiceResult != null) {
+      return 'Probe · ${(_power(_practiceResult!.power) * 100).round()} % · ${_address.ready ? 'erneut ausholen' : 'zurück in Position'}';
+    }
     switch (_detector.phase) {
       case Phase.rest:
         return 'Telefon ruhig halten';
@@ -433,14 +440,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       case Phase.ready:
       case Phase.contact:
         return _address.ready
-            ? 'Bereit · Schwung starten'
+            ? 'Bereit · Schlag aktivieren'
             : 'Zur Ansprechposition zurück';
       case Phase.armed:
         return _practiceSwing
             ? 'Probeschwung · bereit'
-            : 'Bereit zum Ausholen!';
+            : 'Schlag aktiv · jetzt ausholen';
       case Phase.backswing:
-        return 'Ausholen (${(_detector.powerCeiling * 100).round()} %)';
+        return '${_practiceSwing ? 'Probe' : 'Schlag'} · ${(_power(_detector.powerCeiling) * 100).round()} %';
       case Phase.downswing:
         return 'Abschwung!';
     }
@@ -451,10 +458,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     double? swipeFaceDeg,
     bool force = false,
   }) {
-    final liveBackswing = _inputMode == _InputMode.swipe
+    final rawPower = _inputMode == _InputMode.swipe
         ? swipePower
         : (_practiceResult?.power ??
               (_isSwinging ? _detector.powerCeiling : null));
+    final liveBackswing = rawPower == null || _inputMode == _InputMode.swipe
+        ? rawPower
+        : _power(rawPower);
     final liveFace = _inputMode == _InputMode.swipe
         ? swipeFaceDeg
         : (_practiceResult?.deviationDeg ??
@@ -507,7 +517,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       spinMode: _spinMode.name,
       liveBackswing: liveBackswing,
       liveFaceDeg: liveFace,
-      liveSideSpin: liveSpin,
+      liveSideSpin: _isShortGame ? null : liveSpin,
       practiceSwing: practice,
       hint: hint,
       theme: _selectedTheme,
@@ -522,7 +532,17 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       (sample) {
         final prevPhase = _detector.phase;
         final wasReady = _address.ready;
-        _address.update(sample.us, sample.gyro, sample.acceleration, prevPhase);
+        // Waiting for a rehearsal must leave the address check and controls active.
+        _address.update(
+          sample.us,
+          sample.gyro,
+          sample.acceleration,
+          _waitingForPractice ? Phase.ready : prevPhase,
+        );
+        if (_waitingForPractice && !_address.ready) {
+          _detector.cancel();
+          _practiceSwing = false;
+        }
         final hit = _detector.sample(
           sample.us,
           sample.gyro,
@@ -532,6 +552,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           _savePlayerCalibration();
           HapticFeedback.mediumImpact();
         }
+        if (_detector.phase == Phase.backswing) _practiceResult = null;
         if (hit != null) {
           HapticFeedback.heavyImpact();
           if (_practiceSwing) {
@@ -542,9 +563,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               widget.cast.sendShot(
                 clubId: _club.id,
                 aimOffsetDeg: _aimOffsetDeg,
-                power: hit.power,
+                power: _power(hit.power),
                 deviationDeg: hit.deviationDeg,
-                sideSpin: hit.sideSpin,
+                sideSpin: _isShortGame ? 0 : hit.sideSpin,
                 spinMode: _spinMode.name,
               ),
             );
@@ -552,6 +573,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         }
         if (_detector.phase == Phase.ready && _practiceSwing) {
           _practiceSwing = false;
+        }
+        if (widget.cast.canShoot &&
+            _address.ready &&
+            (_detector.phase == Phase.ready ||
+                _detector.phase == Phase.contact)) {
+          _arm(practice: true);
         }
         final phaseChanged =
             prevPhase != _detector.phase || wasReady != _address.ready;
@@ -576,21 +603,24 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _syncLiveState(force: true);
   }
 
-  void _armOrCancel({bool practice = false}) {
-    final swinging = _isSwinging;
+  void _arm({required bool practice}) {
+    _practiceSwing = practice;
+    _detector.arm(
+      putt: _isPutt,
+      left: _leftHanded,
+      fullAngleDeg: _referenceDeg,
+    );
+  }
+
+  void _armOrCancel() {
+    if (!widget.cast.canShoot || (_practiceSwing && _isSwinging)) return;
+    final cancel = _isSwinging;
     setState(() {
-      if (swinging) {
-        _detector.cancel();
-        _practiceSwing = false;
-        _practiceResult = null;
-      } else {
-        _practiceSwing = practice;
-        _practiceResult = null;
-        _detector.arm(
-          putt: _isPutt,
-          left: _leftHanded,
-          fullAngleDeg: _referenceDeg,
-        );
+      _detector.cancel();
+      _practiceSwing = false;
+      _practiceResult = null;
+      if (!cancel && _address.ready) {
+        _arm(practice: false);
         HapticFeedback.selectionClick();
       }
     });
@@ -601,6 +631,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (_isSwinging) return;
     HapticFeedback.selectionClick();
     setState(() {
+      if (_waitingForPractice) {
+        _detector.cancel();
+        _practiceSwing = false;
+      }
       _clubIdx =
           (_clubIdx + delta + _dortmundClubs.length) % _dortmundClubs.length;
       _spinMode = _effectiveSpinMode(_spinMode);
@@ -610,7 +644,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   _SpinMode _effectiveSpinMode(_SpinMode mode) =>
-      _isPutt || (mode == _SpinMode.bite && !_supportsBite)
+      _isShortGame || (mode == _SpinMode.bite && !_supportsBite)
       ? _SpinMode.normal
       : mode;
 
@@ -664,7 +698,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (tv.tvClubId != _club.id || tv.spinMode != _spinMode.name) {
       return (power: null, label: null, synced: false);
     }
-    if (_isPutt || _club.id == 'chip') {
+    if (_isPutt) {
       return (
         power: tv.totalPower,
         label: tv.totalPower != null ? 'Stopp' : null,
@@ -1623,6 +1657,44 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
+  Widget _sensorGuide() {
+    final guide = _computeTargetGuide();
+    final target = guide.power;
+    final power = _power(
+      _practiceResult?.power ?? (_isSwinging ? _detector.powerCeiling : 0),
+    );
+    return Column(
+      children: [
+        Text(
+          target == null
+              ? (guide.synced
+                    ? 'Fahne außer Reichweite'
+                    : 'Ziel wird berechnet …')
+              : '${guide.label} zur Fahne · ca. ${(target * 100).round()} %',
+          style: small,
+        ),
+        SizedBox(
+          height: 16,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              LinearProgressIndicator(value: power, color: lime, minHeight: 6),
+              if (target != null)
+                Align(
+                  alignment: Alignment(2 * target - 1, 0),
+                  child: Container(
+                    width: 3,
+                    height: 16,
+                    color: const Color(0xffffbd47),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _pad(bool swinging, bool canArm) {
     final cast = widget.cast;
     final active = _motionSub != null;
@@ -1659,7 +1731,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 ),
               ),
               child: Text(
-                swinging ? 'Abbrechen' : 'Schwung starten',
+                swinging
+                    ? (_practiceSwing ? 'Probeschwung' : 'Abbrechen')
+                    : 'Schlag aktivieren',
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
@@ -1669,13 +1743,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             ),
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: canArm && !swinging
-                ? () => _armOrCancel(practice: true)
-                : null,
-            icon: const Icon(Icons.sports_golf),
-            label: const Text('Probeschwung'),
-          ),
+          _sensorGuide(),
           TextButton(
             onPressed: cast.canShoot && !swinging
                 ? (active ? _recalibrate : _startSensors)
@@ -1703,6 +1771,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         enabled: cast.canShoot,
         shotInFlight: cast.shotInFlight,
         isShortGame: _isShortGame,
+        isPutt: _isPutt,
         straightAssist: _isShortGame || _straightAssist,
         targetPowerNorm: guide.power,
         targetLabel: guide.label,
@@ -1710,18 +1779,19 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         clubShortLabel: _club.shortLabel,
         effectiveMaxM: _displayedClubMaxM(),
         distanceToPinM: cast.distanceM,
-        lastShotSummary: _lastSwipeSummary,
+        lastShotSummary: _isShortGame ? null : _lastSwipeSummary,
         onPreview: (power, face) =>
             _syncLiveState(swipePower: power, swipeFaceDeg: face),
         onShoot: (power, dev, spin) {
           if (!cast.canShoot) return;
           setState(
-            () => _lastSwipeSummary =
-                '${(power * 100).round()} % · ${dev.abs() < 1.5
-                    ? "Gerade"
-                    : dev < 0
-                    ? "Draw"
-                    : "Fade"}',
+            () => _lastSwipeSummary = _isShortGame
+                ? '${(power * 100).round()} %'
+                : '${(power * 100).round()} % · ${dev.abs() < 1.5
+                      ? "Gerade"
+                      : dev < 0
+                      ? "Draw"
+                      : "Fade"}',
           );
           unawaited(
             cast.sendShot(
@@ -1742,16 +1812,15 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Widget build(BuildContext context) {
     final cast = widget.cast;
     if (!cast.connected || !cast.gameActive) return _lobby();
-    final swinging =
-        _motionSub != null &&
-        _detector.phase.index >= Phase.armed.index &&
-        _detector.phase != Phase.contact;
+    final swinging = _isSwinging;
     final ready =
-        _detector.phase == Phase.ready || _detector.phase == Phase.contact;
+        _waitingForPractice ||
+        _detector.phase == Phase.ready ||
+        _detector.phase == Phase.contact;
     final canArm =
         cast.canShoot &&
         _motionSub != null &&
-        (swinging || (ready && _address.ready));
+        ((swinging && !_practiceSwing) || (ready && _address.ready));
     final enabled = cast.canShoot && !swinging;
     final lie =
         const {
@@ -1876,7 +1945,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 ),
                 const SizedBox(height: 6),
                 _clubPicker(enabled),
-                if (!_isPutt) ...[
+                if (!_isShortGame) ...[
                   const SizedBox(height: 4),
                   _spinPicker(enabled),
                 ],

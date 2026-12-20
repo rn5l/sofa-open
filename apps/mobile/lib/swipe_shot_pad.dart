@@ -1,3 +1,5 @@
+import 'putt_power.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ class SwipeShotPad extends StatefulWidget {
     super.key,
     required this.enabled,
     required this.isShortGame,
+    this.isPutt = false,
     required this.straightAssist,
     required this.targetPowerNorm,
     this.targetLabel,
@@ -25,6 +28,7 @@ class SwipeShotPad extends StatefulWidget {
 
   final bool enabled;
   final bool isShortGame;
+  final bool isPutt;
   final bool straightAssist;
   final double? targetPowerNorm;
   final String? targetLabel;
@@ -158,10 +162,11 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
             }
 
             if (_flickLoadedPower == null) {
-              _pullPower = ((pos.dy - _startPos.dy) / pullRangePx).clamp(
+              final pull = ((pos.dy - _startPos.dy) / pullRangePx).clamp(
                 0.0,
                 1.0,
               );
+              _pullPower = widget.isPutt ? puttPower(pull) : pull;
             }
 
             final currentPower = _flickLoadedPower ?? _pullPower;
@@ -314,15 +319,16 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                             color: Color(0xff112e25),
                           ),
                         ),
-                        Text(
-                          faceLabel,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff2c5d49),
+                        if (!widget.isShortGame)
+                          Text(
+                            faceLabel,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xff2c5d49),
+                            ),
                           ),
-                        ),
                       ] else
                         Text(
                           widget.shotInFlight

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swing/swing.dart';
 import 'package:sofa_open/cast_game_bridge.dart';
 import 'package:sofa_open/motion.dart';
+import 'package:sofa_open/putt_power.dart';
 import 'package:sofa_open/play_controller_page.dart';
 import 'package:sofa_open/swipe_shot_pad.dart';
 
@@ -24,6 +25,29 @@ class _MockCastBridge extends CastGameBridge {
 }
 
 void main() {
+  test('Putt sensitivity is reduced without limiting full power', () {
+    expect(puttPower(0), 0);
+    expect(puttPower(0.5), closeTo(0.4125, 0.0001));
+    expect(puttPower(1), 1);
+  });
+
+  testWidgets('Chip shows carry target without spin in both modes', (tester) async {
+    final cast = _MockCastBridge()..connected = true;
+    cast.acceptGameMessage({
+      'golfGame': 1, 'type': 'snapshot', 'turnId': 1, 'readyForShot': true,
+      'clubId': 'chip', 'carryPower': 0.73, 'totalPower': 0.48,
+    });
+    await tester.pumpWidget(MaterialApp(home: PlayControllerPage(
+      cast: cast, source: () => const Stream<Motion>.empty(),
+    )));
+    expect(find.text('Flug · 73 %'), findsOneWidget);
+    expect(find.text('Spin'), findsNothing);
+    await tester.tap(find.text('Schwung'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Flug zur Fahne · ca. 73 %'), findsOneWidget);
+    expect(find.text('Spin'), findsNothing);
+  });
+
   test('Live state cannot unlock or duplicate a shot', () async {
     final tv = _MockCastBridge();
     Future<void> hit() =>
@@ -407,7 +431,8 @@ void main() {
       await tester.tap(find.text('Schwung'));
       await tester.pump();
       expect(find.text('Neu kalibrieren'), findsOneWidget);
-      expect(find.text('Schwung starten'), findsOneWidget);
+      expect(find.text('Schlag aktivieren'), findsOneWidget);
+      expect(find.text('Stopp zur Fahne · ca. 65 %'), findsOneWidget);
 
       await tester.tap(find.text('Swipe'));
       await tester.pump();
@@ -550,7 +575,7 @@ void main() {
       );
 
       // Arm swing -> club/handedness switching blocked during swing
-      await tester.tap(find.text('Schwung starten'));
+      await tester.tap(find.text('Schlag aktivieren'));
       await tester.pump(const Duration(milliseconds: 120));
       expect(find.text('Abbrechen'), findsOneWidget);
 
@@ -581,7 +606,7 @@ void main() {
       // A practice swing is measured and sent to the TV without firing a shot.
       feed(25, 0);
       await tester.pump(const Duration(milliseconds: 120));
-      await tester.tap(find.text('Probeschwung'));
+      expect(find.text('Probeschwung · bereit'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 120));
       feed(70, 1);
       feed(45, -2);
@@ -594,10 +619,19 @@ void main() {
       expect(practice['liveFaceDeg'], isA<double>());
       expect(practice['liveSideSpin'], isA<double>());
 
+      final results = cast.sentPayloads.where((p) => p['practiceSwing'] == 'result');
+      final firstCount = results.length;
+      feed(25, 0);
+      feed(70, 1);
+      feed(45, -2);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(results.length, greaterThan(firstCount));
+      expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
+
       // Re-settle address pose, re-arm and execute full calibrated swing -> sends shot with exact bag ID ('driver')
       feed(25, 0);
       await tester.pump(const Duration(milliseconds: 120));
-      await tester.tap(find.text('Schwung starten'));
+      await tester.tap(find.text('Schlag aktivieren'));
       await tester.pump(const Duration(milliseconds: 120));
       feed(70, 1);
       feed(45, -2);
@@ -646,7 +680,7 @@ void main() {
       feed(30, -1);
       feed(30, 0);
       await tester.pump(const Duration(milliseconds: 120));
-      await tester.tap(find.text('Schwung starten'));
+      await tester.tap(find.text('Schlag aktivieren'));
       await tester.pump(const Duration(milliseconds: 120));
       feed(20, -1);
       await tester.pump(const Duration(milliseconds: 120));
@@ -736,7 +770,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Schwung starten'),
+              find.widgetWithText(FilledButton, 'Schlag aktivieren'),
             )
             .onPressed,
         isNotNull,
@@ -746,7 +780,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Schwung starten'),
+              find.widgetWithText(FilledButton, 'Schlag aktivieren'),
             )
             .onPressed,
         isNull,
@@ -767,7 +801,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Schwung starten'),
+              find.widgetWithText(FilledButton, 'Schlag aktivieren'),
             )
             .onPressed,
         isNotNull,
@@ -782,7 +816,7 @@ void main() {
       )));
       feed(25, 0, firstPose);
       await tester.pump(const Duration(milliseconds: 120));
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Schwung starten')).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Schlag aktivieren')).onPressed, isNotNull);
       expect(starts, 2);
       await tester.tap(find.text('Neu kalibrieren'));
       await tester.pump();
@@ -791,7 +825,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Schwung starten'),
+              find.widgetWithText(FilledButton, 'Schlag aktivieren'),
             )
             .onPressed,
         isNull,
