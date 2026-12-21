@@ -28,11 +28,15 @@ for (const speed of [1, 3.2, 4, 6, 9]) {
   assert.equal(b.holedOut, speed === 1);
 }
 
-for (const [id, par, yellow, red] of [
-  ['castrop-a', 36, 3020, 2617], ['castrop-b', 34, 2550, 2253], ['castrop-c', 37, 3248, 2754]
+const castrop = setActiveCourse('castrop');
+assert.equal(castrop.holes.length, 27);
+assert.equal(castrop.environment?.referenceOverlays?.length, 2);
+for (const [offset, par, yellow, red] of [
+  [0, 36, 3020, 2617], [9, 34, 2550, 2253], [18, 37, 3248, 2754]
 ] as const) {
-  const { holes } = setActiveCourse(id);
-  assert.deepEqual(holes.map(h => h.strokeIndex).sort((a,b) => a-b), [1,3,5,7,9,11,13,15,17]);
+  const holes = castrop.holes.slice(offset, offset+9);
+  assert.deepEqual(holes.map(h => h.strokeIndex).sort((a,b) => a-b),
+    Array.from({length: 9}, (_,i) => 2*i + (offset === 9 ? 2 : 1)));
   assert.equal(holes.reduce((sum,h) => sum+h.par,0), par);
   assert.equal(holes.reduce((sum,h) => sum+h.distanceMen,0), yellow);
   assert.equal(holes.reduce((sum,h) => sum+h.distanceWomen,0), red);

@@ -56,6 +56,8 @@ export function validSave(value: unknown, course: string, holes: number): value 
       !Number.isFinite(s.speed) || s.speed < 0 || s.speed > 50 ||
       !Array.isArray(s.players) || !integer(s.players.length, 1, 8) ||
       !Array.isArray(s.balls) || s.balls.length !== s.players.length) return false;
+  if (course === 'castrop' && (!isRoundLength(s.roundLength) ||
+      (s.roundLength === 18 && ![1, 10, 19].includes(s.roundStart ?? 0)))) return false;
   const size = s.roundLength ?? holes;
   const slot = s.roundHole ?? s.hole;
   if (s.roundLength !== undefined || s.roundStart !== undefined || s.roundHole !== undefined) {

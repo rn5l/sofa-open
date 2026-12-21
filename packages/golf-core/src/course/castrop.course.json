@@ -1,0 +1,4636 @@
+{
+  "id": "castrop",
+  "name": "Golfclub Castrop-Rauxel",
+  "location": "Castrop-Rauxel, NRW",
+  "par": 107,
+  "holes": [
+    {
+      "number": 1,
+      "name": "A1 · Barbachtal",
+      "par": 3,
+      "strokeIndex": 15,
+      "distanceMen": 167,
+      "distanceWomen": 140,
+      "description": "Gelb 167 m · Rot 140 m · Blau 167 m · Orange 140 m",
+      "teeMen": {
+        "x": -142.87297,
+        "z": -311.54499
+      },
+      "teeWomen": {
+        "x": -130.4444,
+        "z": -335.51437
+      },
+      "fairwayPath": [
+        {
+          "x": -142.87297,
+          "z": -311.54499,
+          "halfWidth": 6
+        },
+        {
+          "x": -66,
+          "z": -459.8,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -66,
+        "z": -459.8,
+        "rx": 13,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": 0.009,
+        "slopeZ": 0,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -45.808,
+          "z": -454.03086,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.8491
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 2,
+      "name": "A2 · Barbachtal",
+      "par": 4,
+      "strokeIndex": 3,
+      "distanceMen": 360,
+      "distanceWomen": 315,
+      "description": "Gelb 360 m · Rot 315 m · Blau 315 m · Orange 287 m",
+      "teeMen": {
+        "x": -41.76021,
+        "z": -516.19734
+      },
+      "teeWomen": {
+        "x": -1.05397,
+        "z": -497.01394
+      },
+      "fairwayPath": [
+        {
+          "x": -41.76021,
+          "z": -516.19734,
+          "halfWidth": 6
+        },
+        {
+          "x": 138.6,
+          "z": -431.2,
+          "halfWidth": 17
+        },
+        {
+          "x": 140.8,
+          "z": -270.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 140.8,
+        "z": -270.6,
+        "rx": 14,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.004862720752813257,
+        "slopeZ": 0.010097651817694758,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 44,
+          "z": -402.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1
+        },
+        {
+          "x": 125.95076,
+          "z": -285.44924,
+          "rx": 8,
+          "rz": 4,
+          "rotation": -0.7853981633974483
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 3,
+      "name": "A3 · Barbachtal",
+      "par": 5,
+      "strokeIndex": 9,
+      "distanceMen": 513,
+      "distanceWomen": 474,
+      "description": "Gelb 513 m · Rot 474 m · Blau 474 m · Orange 424 m",
+      "teeMen": {
+        "x": 175.68861,
+        "z": -219.48507
+      },
+      "teeWomen": {
+        "x": 213.74734,
+        "z": -210.96843
+      },
+      "fairwayPath": [
+        {
+          "x": 175.68861,
+          "z": -219.48507,
+          "halfWidth": 6
+        },
+        {
+          "x": 429,
+          "z": -162.8,
+          "halfWidth": 18
+        },
+        {
+          "x": 585.2,
+          "z": -189.2,
+          "halfWidth": 18
+        },
+        {
+          "x": 655.6,
+          "z": -125.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 655.6,
+        "z": -125.4,
+        "rx": 15,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": -0.0037453215289242813,
+        "slopeZ": 0.010911569121908181,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 556.6,
+          "z": -154,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        },
+        {
+          "x": 580.8,
+          "z": -151.8,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3
+        },
+        {
+          "x": 666.6,
+          "z": -147.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 4,
+      "name": "A4 · Barbachtal",
+      "par": 4,
+      "strokeIndex": 5,
+      "distanceMen": 348,
+      "distanceWomen": 307,
+      "description": "Gelb 348 m · Rot 307 m · Blau 280 m · Orange 246 m",
+      "teeMen": {
+        "x": 801.96587,
+        "z": 22.4184
+      },
+      "teeWomen": {
+        "x": 788.58604,
+        "z": -16.33699
+      },
+      "fairwayPath": [
+        {
+          "x": 801.96587,
+          "z": 22.4184,
+          "halfWidth": 6
+        },
+        {
+          "x": 708.4,
+          "z": -248.6,
+          "halfWidth": 19
+        },
+        {
+          "x": 686.4,
+          "z": -305.8,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 686.4,
+        "z": -305.8,
+        "rx": 13,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": -0.008909932469404008,
+        "slopeZ": 0.0016934400967184066,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 707.27156,
+          "z": -308.11906,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.46014
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 5,
+      "name": "A5 · Barbachtal",
+      "par": 4,
+      "strokeIndex": 7,
+      "distanceMen": 317,
+      "distanceWomen": 278,
+      "description": "Gelb 317 m · Rot 278 m · Blau 278 m · Orange 246 m",
+      "teeMen": {
+        "x": 548.93612,
+        "z": -296.78311
+      },
+      "teeWomen": {
+        "x": 511.04108,
+        "z": -306.00082
+      },
+      "fairwayPath": [
+        {
+          "x": 548.93612,
+          "z": -296.78311,
+          "halfWidth": 6
+        },
+        {
+          "x": 376.2,
+          "z": -338.8,
+          "halfWidth": 20
+        },
+        {
+          "x": 237.6,
+          "z": -352,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 237.6,
+        "z": -352,
+        "rx": 14,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.005882792587772507,
+        "slopeZ": -0.009081629943695138,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 259.6,
+          "z": -376.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 6,
+      "name": "A6 · Barbachtal",
+      "par": 4,
+      "strokeIndex": 11,
+      "distanceMen": 350,
+      "distanceWomen": 269,
+      "description": "Gelb 350 m · Rot 269 m · Blau 308 m · Orange 269 m",
+      "teeMen": {
+        "x": 174.42292,
+        "z": -450.26936
+      },
+      "teeWomen": {
+        "x": 252.83896,
+        "z": -429.97345
+      },
+      "fairwayPath": [
+        {
+          "x": 174.42292,
+          "z": -450.26936,
+          "halfWidth": 6
+        },
+        {
+          "x": 358.6,
+          "z": -402.6,
+          "halfWidth": 16
+        },
+        {
+          "x": 506,
+          "z": -341,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 506,
+        "z": -341,
+        "rx": 15,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.002552959669169036,
+        "slopeZ": -0.011507091295957662,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 319,
+          "z": -415.8,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 5
+        },
+        {
+          "x": 360.8,
+          "z": -402.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 6
+        },
+        {
+          "x": 510.4,
+          "z": -367.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 7,
+      "name": "A7 · Barbachtal",
+      "par": 5,
+      "strokeIndex": 1,
+      "distanceMen": 506,
+      "distanceWomen": 443,
+      "description": "Gelb 506 m · Rot 443 m · Blau 443 m · Orange 395 m",
+      "teeMen": {
+        "x": 463.97219,
+        "z": -434.15469
+      },
+      "teeWomen": {
+        "x": 403.0465,
+        "z": -450.18776
+      },
+      "fairwayPath": [
+        {
+          "x": 463.97219,
+          "z": -434.15469,
+          "halfWidth": 6
+        },
+        {
+          "x": 224.4,
+          "z": -497.2,
+          "halfWidth": 17
+        },
+        {
+          "x": 68.2,
+          "z": -554.4,
+          "halfWidth": 17
+        },
+        {
+          "x": -17.6,
+          "z": -587.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -17.6,
+        "z": -587.4,
+        "rx": 13,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": 0.008641532579853294,
+        "slopeZ": -0.00335298597838711,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 303.6,
+          "z": -479.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 6
+        },
+        {
+          "x": 261.8,
+          "z": -492.8,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        },
+        {
+          "x": 220,
+          "z": -506,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 8
+        },
+        {
+          "x": 48.4,
+          "z": -530.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 9
+        },
+        {
+          "x": -37.97299,
+          "z": -582.30675,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4.46741
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 8,
+      "name": "A8 · Barbachtal",
+      "par": 3,
+      "strokeIndex": 17,
+      "distanceMen": 141,
+      "distanceWomen": 113,
+      "description": "Gelb 141 m · Rot 113 m · Blau 141 m · Orange 113 m",
+      "teeMen": {
+        "x": 106.88788,
+        "z": -607.76112
+      },
+      "teeWomen": {
+        "x": 79.98249,
+        "z": -615.51352
+      },
+      "fairwayPath": [
+        {
+          "x": 106.88788,
+          "z": -607.76112,
+          "halfWidth": 6
+        },
+        {
+          "x": -28.6,
+          "z": -646.8,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -28.6,
+        "z": -646.8,
+        "rx": 14,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": 0.006785120289089741,
+        "slopeZ": 0.00788383918462547,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 4.4,
+          "z": -653.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 9,
+      "name": "A9 · Barbachtal",
+      "par": 4,
+      "strokeIndex": 13,
+      "distanceMen": 318,
+      "distanceWomen": 278,
+      "description": "Gelb 318 m · Rot 278 m · Blau 318 m · Orange 278 m",
+      "teeMen": {
+        "x": -87.18606,
+        "z": -580.31866
+      },
+      "teeWomen": {
+        "x": -98.11215,
+        "z": -541.83983
+      },
+      "fairwayPath": [
+        {
+          "x": -87.18606,
+          "z": -580.31866,
+          "halfWidth": 6
+        },
+        {
+          "x": -136.4,
+          "z": -407,
+          "halfWidth": 19
+        },
+        {
+          "x": -193.6,
+          "z": -281.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -193.6,
+        "z": -281.6,
+        "rx": 15,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.0013095003042775217,
+        "slopeZ": 0.011872298959480582,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -172.6,
+          "z": -281.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.5708
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 10,
+      "name": "B1 · Frohlinde",
+      "par": 4,
+      "strokeIndex": 2,
+      "distanceMen": 389,
+      "distanceWomen": 344,
+      "description": "Gelb 389 m · Rot 344 m · Blau 344 m · Orange 304 m",
+      "teeMen": {
+        "x": -211.3693,
+        "z": -221.62693
+      },
+      "teeWomen": {
+        "x": -175.77192,
+        "z": -194.09828
+      },
+      "fairwayPath": [
+        {
+          "x": -211.3693,
+          "z": -221.62693,
+          "halfWidth": 6
+        },
+        {
+          "x": -52.8,
+          "z": -99,
+          "halfWidth": 16
+        },
+        {
+          "x": 88,
+          "z": 26.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 88,
+        "z": 26.4,
+        "rx": 13,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": 0.009,
+        "slopeZ": 0,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -101.2,
+          "z": -107.8,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 0
+        },
+        {
+          "x": -37.4,
+          "z": -44,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1
+        },
+        {
+          "x": 44,
+          "z": -19.8,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        },
+        {
+          "x": 66,
+          "z": 22,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 11,
+      "name": "B2 · Frohlinde",
+      "par": 3,
+      "strokeIndex": 10,
+      "distanceMen": 173,
+      "distanceWomen": 154,
+      "description": "Gelb 173 m · Rot 154 m · Blau 154 m · Orange 127 m",
+      "teeMen": {
+        "x": 240.09509,
+        "z": 105.55838
+      },
+      "teeWomen": {
+        "x": 258.90892,
+        "z": 102.90515
+      },
+      "fairwayPath": [
+        {
+          "x": 240.09509,
+          "z": 105.55838,
+          "halfWidth": 6
+        },
+        {
+          "x": 411.4,
+          "z": 81.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 411.4,
+        "z": 81.4,
+        "rx": 14,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.004862720752813257,
+        "slopeZ": 0.010097651817694758,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 413.6,
+          "z": 59.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1
+        },
+        {
+          "x": 411.4,
+          "z": 103.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 12,
+      "name": "B3 · Frohlinde",
+      "par": 5,
+      "strokeIndex": 18,
+      "distanceMen": 449,
+      "distanceWomen": 400,
+      "description": "Gelb 449 m · Rot 400 m · Blau 423 m · Orange 357 m",
+      "teeMen": {
+        "x": 288.90442,
+        "z": 35.69853
+      },
+      "teeWomen": {
+        "x": 335.3899,
+        "z": 20.20337
+      },
+      "fairwayPath": [
+        {
+          "x": 288.90442,
+          "z": 35.69853,
+          "halfWidth": 6
+        },
+        {
+          "x": 468.6,
+          "z": -24.2,
+          "halfWidth": 18
+        },
+        {
+          "x": 609.4,
+          "z": -11,
+          "halfWidth": 18
+        },
+        {
+          "x": 717.2,
+          "z": 37.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 717.2,
+        "z": 37.4,
+        "rx": 15,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": -0.0037453215289242813,
+        "slopeZ": 0.010911569121908181,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 545.6,
+          "z": 0,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        },
+        {
+          "x": 602.8,
+          "z": 6.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3
+        },
+        {
+          "x": 695.2,
+          "z": 35.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4
+        }
+      ],
+      "water": [
+        {
+          "x": 475.2,
+          "z": 26.4,
+          "rx": 11,
+          "rz": 24,
+          "rotation": -0.45
+        }
+      ],
+      "trees": []
+    },
+    {
+      "number": 13,
+      "name": "B4 · Frohlinde",
+      "par": 3,
+      "strokeIndex": 16,
+      "distanceMen": 123,
+      "distanceWomen": 115,
+      "description": "Gelb 123 m · Rot 115 m · Blau 123 m · Orange 115 m",
+      "teeMen": {
+        "x": 900.94769,
+        "z": 128.33028
+      },
+      "teeWomen": {
+        "x": 895.72182,
+        "z": 122.27302
+      },
+      "fairwayPath": [
+        {
+          "x": 900.94769,
+          "z": 128.33028,
+          "halfWidth": 6
+        },
+        {
+          "x": 820.6,
+          "z": 35.2,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 820.6,
+        "z": 35.2,
+        "rx": 13,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": -0.008909932469404008,
+        "slopeZ": 0.0016934400967184066,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 842.6,
+          "z": 44,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 14,
+      "name": "B5 · Frohlinde",
+      "par": 3,
+      "strokeIndex": 14,
+      "distanceMen": 127,
+      "distanceWomen": 113,
+      "description": "Gelb 127 m · Rot 113 m · Blau 113 m · Orange 113 m",
+      "teeMen": {
+        "x": 736.08327,
+        "z": -26.85986
+      },
+      "teeWomen": {
+        "x": 722.84575,
+        "z": -31.41704
+      },
+      "fairwayPath": [
+        {
+          "x": 736.08327,
+          "z": -26.85986,
+          "halfWidth": 6
+        },
+        {
+          "x": 616,
+          "z": -68.2,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 616,
+        "z": -68.2,
+        "rx": 14,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.005882792587772507,
+        "slopeZ": -0.009081629943695138,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 637,
+          "z": -68.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.5708
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 15,
+      "name": "B6 · Frohlinde",
+      "par": 5,
+      "strokeIndex": 6,
+      "distanceMen": 456,
+      "distanceWomen": 401,
+      "description": "Gelb 456 m · Rot 401 m · Blau 456 m · Orange 401 m",
+      "teeMen": {
+        "x": 591.399,
+        "z": -99.22061
+      },
+      "teeWomen": {
+        "x": 536.57616,
+        "z": -94.80958
+      },
+      "fairwayPath": [
+        {
+          "x": 591.399,
+          "z": -99.22061,
+          "halfWidth": 6
+        },
+        {
+          "x": 424.6,
+          "z": -85.8,
+          "halfWidth": 16
+        },
+        {
+          "x": 283.8,
+          "z": -158.4,
+          "halfWidth": 16
+        },
+        {
+          "x": 158.4,
+          "z": -193.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 158.4,
+        "z": -193.6,
+        "rx": 15,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.002552959669169036,
+        "slopeZ": -0.011507091295957662,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 376.2,
+          "z": -125.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 5
+        },
+        {
+          "x": 179.4,
+          "z": -193.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.5708
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 16,
+      "name": "B7 · Frohlinde",
+      "par": 3,
+      "strokeIndex": 8,
+      "distanceMen": 169,
+      "distanceWomen": 149,
+      "description": "Gelb 169 m · Rot 149 m · Blau 120 m · Orange 108 m",
+      "teeMen": {
+        "x": -1.14864,
+        "z": -239.74239
+      },
+      "teeWomen": {
+        "x": 4.19439,
+        "z": -259.01548
+      },
+      "fairwayPath": [
+        {
+          "x": -1.14864,
+          "z": -239.74239,
+          "halfWidth": 6
+        },
+        {
+          "x": 44,
+          "z": -402.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 44,
+        "z": -402.6,
+        "rx": 13,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": 0.008641532579853294,
+        "slopeZ": -0.00335298597838711,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 23.12844,
+          "z": -400.28094,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4.60173
+        },
+        {
+          "x": 66,
+          "z": -400.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 17,
+      "name": "B8 · Frohlinde",
+      "par": 4,
+      "strokeIndex": 4,
+      "distanceMen": 378,
+      "distanceWomen": 334,
+      "description": "Gelb 378 m · Rot 334 m · Blau 378 m · Orange 334 m",
+      "teeMen": {
+        "x": -54.44211,
+        "z": -395.27369
+      },
+      "teeWomen": {
+        "x": -37.68911,
+        "z": -354.58785
+      },
+      "fairwayPath": [
+        {
+          "x": -54.44211,
+          "z": -395.27369,
+          "halfWidth": 6
+        },
+        {
+          "x": 13.2,
+          "z": -231,
+          "halfWidth": 18
+        },
+        {
+          "x": 116.6,
+          "z": -59.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": 116.6,
+        "z": -59.4,
+        "rx": 14,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": 0.006785120289089741,
+        "slopeZ": 0.00788383918462547,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": 77,
+          "z": -125.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        },
+        {
+          "x": 99,
+          "z": -46.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 8
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 18,
+      "name": "B9 · Frohlinde",
+      "par": 4,
+      "strokeIndex": 12,
+      "distanceMen": 286,
+      "distanceWomen": 243,
+      "description": "Gelb 286 m · Rot 243 m · Blau 243 m · Orange 198 m",
+      "teeMen": {
+        "x": 42.58853,
+        "z": -32.02413
+      },
+      "teeWomen": {
+        "x": 19.54808,
+        "z": -68.33029
+      },
+      "fairwayPath": [
+        {
+          "x": 42.58853,
+          "z": -32.02413,
+          "halfWidth": 6
+        },
+        {
+          "x": -41.8,
+          "z": -165,
+          "halfWidth": 19
+        },
+        {
+          "x": -143,
+          "z": -244.2,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -143,
+        "z": -244.2,
+        "rx": 15,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.0013095003042775217,
+        "slopeZ": 0.011872298959480582,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -46.2,
+          "z": -136.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 8
+        },
+        {
+          "x": -118.8,
+          "z": -244.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 9
+        },
+        {
+          "x": -83.6,
+          "z": -237.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 10
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 19,
+      "name": "C1 · Wollental",
+      "par": 4,
+      "strokeIndex": 13,
+      "distanceMen": 348,
+      "distanceWomen": 289,
+      "description": "Gelb 348 m · Rot 289 m · Blau 348 m · Orange 289 m",
+      "teeMen": {
+        "x": -532.15464,
+        "z": -38.95508
+      },
+      "teeWomen": {
+        "x": -569.66136,
+        "z": 6.5888
+      },
+      "fairwayPath": [
+        {
+          "x": -532.15464,
+          "z": -38.95508,
+          "halfWidth": 6
+        },
+        {
+          "x": -651.2,
+          "z": 105.6,
+          "halfWidth": 16
+        },
+        {
+          "x": -789.8,
+          "z": 187,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -789.8,
+        "z": 187,
+        "rx": 13,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": 0.009,
+        "slopeZ": 0,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -682,
+          "z": 105.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 0
+        },
+        {
+          "x": -769.87765,
+          "z": 193.64078,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1.89255
+        },
+        {
+          "x": -739.2,
+          "z": 180.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 20,
+      "name": "C2 · Wollental",
+      "par": 4,
+      "strokeIndex": 11,
+      "distanceMen": 322,
+      "distanceWomen": 261,
+      "description": "Gelb 322 m · Rot 261 m · Blau 322 m · Orange 261 m",
+      "teeMen": {
+        "x": -837.63186,
+        "z": 268.37403
+      },
+      "teeWomen": {
+        "x": -776.77784,
+        "z": 272.59164
+      },
+      "fairwayPath": [
+        {
+          "x": -837.63186,
+          "z": 268.37403,
+          "halfWidth": 6
+        },
+        {
+          "x": -646.8,
+          "z": 281.6,
+          "halfWidth": 17
+        },
+        {
+          "x": -517,
+          "z": 266.2,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -517,
+        "z": 266.2,
+        "rx": 14,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.004862720752813257,
+        "slopeZ": 0.010097651817694758,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -576.4,
+          "z": 308,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 1
+        },
+        {
+          "x": -506,
+          "z": 286,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 21,
+      "name": "C3 · Wollental",
+      "par": 4,
+      "strokeIndex": 9,
+      "distanceMen": 364,
+      "distanceWomen": 318,
+      "description": "Gelb 364 m · Rot 318 m · Blau 341 m · Orange 318 m",
+      "teeMen": {
+        "x": -434.528,
+        "z": 270.47605
+      },
+      "teeWomen": {
+        "x": -472.6493,
+        "z": 296.22031
+      },
+      "fairwayPath": [
+        {
+          "x": -434.528,
+          "z": 270.47605,
+          "halfWidth": 6
+        },
+        {
+          "x": -620.4,
+          "z": 396,
+          "halfWidth": 18
+        },
+        {
+          "x": -638,
+          "z": 534.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -638,
+        "z": 534.6,
+        "rx": 15,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": -0.0037453215289242813,
+        "slopeZ": 0.010911569121908181,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -616,
+          "z": 398.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2
+        },
+        {
+          "x": -633.6,
+          "z": 398.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3
+        },
+        {
+          "x": -638,
+          "z": 513.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 0
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 22,
+      "name": "C4 · Wollental",
+      "par": 3,
+      "strokeIndex": 17,
+      "distanceMen": 150,
+      "distanceWomen": 128,
+      "description": "Gelb 150 m · Rot 128 m · Blau 150 m · Orange 128 m",
+      "teeMen": {
+        "x": -740.13222,
+        "z": 504.75574
+      },
+      "teeWomen": {
+        "x": -726.12083,
+        "z": 521.7169
+      },
+      "fairwayPath": [
+        {
+          "x": -740.13222,
+          "z": 504.75574,
+          "halfWidth": 6
+        },
+        {
+          "x": -644.6,
+          "z": 620.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -644.6,
+        "z": 620.4,
+        "rx": 13,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": -0.008909932469404008,
+        "slopeZ": 0.0016934400967184066,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -656.2487,
+          "z": 637.87306,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3.7296
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 23,
+      "name": "C5 · Wollental",
+      "par": 5,
+      "strokeIndex": 15,
+      "distanceMen": 468,
+      "distanceWomen": 384,
+      "description": "Gelb 468 m · Rot 384 m · Blau 468 m · Orange 384 m",
+      "teeMen": {
+        "x": -594.63816,
+        "z": 632.51356
+      },
+      "teeWomen": {
+        "x": -511.61493,
+        "z": 619.74076
+      },
+      "fairwayPath": [
+        {
+          "x": -594.63816,
+          "z": 632.51356,
+          "halfWidth": 6
+        },
+        {
+          "x": -330,
+          "z": 591.8,
+          "halfWidth": 20
+        },
+        {
+          "x": -129.8,
+          "z": 587.4,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -129.8,
+        "z": 587.4,
+        "rx": 14,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.005882792587772507,
+        "slopeZ": -0.009081629943695138,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -294.8,
+          "z": 609.4,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4
+        },
+        {
+          "x": -144.64924,
+          "z": 602.24924,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 3.92699
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 24,
+      "name": "C6 · Wollental",
+      "par": 4,
+      "strokeIndex": 1,
+      "distanceMen": 398,
+      "distanceWomen": 327,
+      "description": "Gelb 398 m · Rot 327 m · Blau 373 m · Orange 303 m",
+      "teeMen": {
+        "x": -47.42283,
+        "z": 553.89983
+      },
+      "teeWomen": {
+        "x": -105.89187,
+        "z": 513.62116
+      },
+      "fairwayPath": [
+        {
+          "x": -47.42283,
+          "z": 553.89983,
+          "halfWidth": 6
+        },
+        {
+          "x": -193.6,
+          "z": 453.2,
+          "halfWidth": 16
+        },
+        {
+          "x": -239.8,
+          "z": 237.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -239.8,
+        "z": 237.6,
+        "rx": 15,
+        "rz": 13,
+        "elevation": 0.4,
+        "slopeX": 0.002552959669169036,
+        "slopeZ": -0.011507091295957662,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -259.6,
+          "z": 248.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 5
+        }
+      ],
+      "water": [
+        {
+          "x": -206.8,
+          "z": 286,
+          "rx": 11,
+          "rz": 24,
+          "rotation": -0.45
+        }
+      ],
+      "trees": []
+    },
+    {
+      "number": 25,
+      "name": "C7 · Wollental",
+      "par": 5,
+      "strokeIndex": 5,
+      "distanceMen": 486,
+      "distanceWomen": 438,
+      "description": "Gelb 486 m · Rot 438 m · Blau 459 m · Orange 402 m",
+      "teeMen": {
+        "x": -461.81198,
+        "z": 536.73163
+      },
+      "teeWomen": {
+        "x": -416.7019,
+        "z": 520.32796
+      },
+      "fairwayPath": [
+        {
+          "x": -461.81198,
+          "z": 536.73163,
+          "halfWidth": 6
+        },
+        {
+          "x": -292.6,
+          "z": 475.2,
+          "halfWidth": 17
+        },
+        {
+          "x": -292.6,
+          "z": 316.8,
+          "halfWidth": 17
+        },
+        {
+          "x": -242,
+          "z": 178.2,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -242,
+        "z": 178.2,
+        "rx": 13,
+        "rz": 14,
+        "elevation": 0.4,
+        "slopeX": 0.008641532579853294,
+        "slopeZ": -0.00335298597838711,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -323.4,
+          "z": 464.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 6
+        },
+        {
+          "x": -288.2,
+          "z": 457.6,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        },
+        {
+          "x": -248.6,
+          "z": 200.2,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 8
+        }
+      ],
+      "water": [
+        {
+          "x": -228.8,
+          "z": 385,
+          "rx": 11,
+          "rz": 24,
+          "rotation": -0.45
+        }
+      ],
+      "trees": []
+    },
+    {
+      "number": 26,
+      "name": "C8 · Wollental",
+      "par": 4,
+      "strokeIndex": 7,
+      "distanceMen": 376,
+      "distanceWomen": 312,
+      "description": "Gelb 376 m · Rot 312 m · Blau 351 m · Orange 298 m",
+      "teeMen": {
+        "x": -572.11642,
+        "z": 528.24251
+      },
+      "teeWomen": {
+        "x": -518.49318,
+        "z": 493.30616
+      },
+      "fairwayPath": [
+        {
+          "x": -572.11642,
+          "z": 528.24251,
+          "halfWidth": 6
+        },
+        {
+          "x": -389.4,
+          "z": 409.2,
+          "halfWidth": 18
+        },
+        {
+          "x": -338.8,
+          "z": 259.6,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -338.8,
+        "z": 259.6,
+        "rx": 14,
+        "rz": 15,
+        "elevation": 0.4,
+        "slopeX": 0.006785120289089741,
+        "slopeZ": 0.00788383918462547,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -369.6,
+          "z": 385,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 7
+        },
+        {
+          "x": -325.35613,
+          "z": 275.73265,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 2.44685
+        }
+      ],
+      "water": [],
+      "trees": []
+    },
+    {
+      "number": 27,
+      "name": "C9 · Wollental",
+      "par": 4,
+      "strokeIndex": 3,
+      "distanceMen": 336,
+      "distanceWomen": 297,
+      "description": "Gelb 336 m · Rot 297 m · Blau 336 m · Orange 297 m",
+      "teeMen": {
+        "x": -404.6274,
+        "z": 256.29088
+      },
+      "teeWomen": {
+        "x": -391.11881,
+        "z": 219.70512
+      },
+      "fairwayPath": [
+        {
+          "x": -404.6274,
+          "z": 256.29088,
+          "halfWidth": 6
+        },
+        {
+          "x": -349.8,
+          "z": 107.8,
+          "halfWidth": 19
+        },
+        {
+          "x": -303.6,
+          "z": -63.8,
+          "halfWidth": 11
+        }
+      ],
+      "green": {
+        "x": -303.6,
+        "z": -63.8,
+        "rx": 15,
+        "rz": 12,
+        "elevation": 0.4,
+        "slopeX": -0.0013095003042775217,
+        "slopeZ": 0.011872298959480582,
+        "pinOffset": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "bunkers": [
+        {
+          "x": -324.09993,
+          "z": -59.24446,
+          "rx": 8,
+          "rz": 4,
+          "rotation": 4.49372
+        }
+      ],
+      "water": [
+        {
+          "x": -305.8,
+          "z": 70.4,
+          "rx": 11,
+          "rz": 24,
+          "rotation": -0.45
+        }
+      ],
+      "trees": []
+    }
+  ],
+  "trees": [
+    {
+      "x": -917.1242,
+      "z": 115.6009
+    },
+    {
+      "x": -930.62843,
+      "z": 141.00074
+    },
+    {
+      "x": -917.47307,
+      "z": 190.40203
+    },
+    {
+      "x": -921.51646,
+      "z": 232.46203
+    },
+    {
+      "x": -929.27844,
+      "z": 260.31295
+    },
+    {
+      "x": -914.88153,
+      "z": 314.45832
+    },
+    {
+      "x": -926.32324,
+      "z": 347.73923
+    },
+    {
+      "x": -925.45833,
+      "z": 382.5563
+    },
+    {
+      "x": -877.1242,
+      "z": 64.36404
+    },
+    {
+      "x": -890.62843,
+      "z": 105.52738
+    },
+    {
+      "x": -877.47307,
+      "z": 155.6009
+    },
+    {
+      "x": -881.51646,
+      "z": 181.00074
+    },
+    {
+      "x": -889.27844,
+      "z": 230.40203
+    },
+    {
+      "x": -874.88153,
+      "z": 272.46203
+    },
+    {
+      "x": -886.32324,
+      "z": 300.31295
+    },
+    {
+      "x": -885.45833,
+      "z": 354.45832
+    },
+    {
+      "x": -875.17031,
+      "z": 387.73923
+    },
+    {
+      "x": -889.75817,
+      "z": 422.5563
+    },
+    {
+      "x": -880.58779,
+      "z": 476.18877
+    },
+    {
+      "x": -878.23208,
+      "z": 503.18767
+    },
+    {
+      "x": -890.54468,
+      "z": 546.89705
+    },
+    {
+      "x": -876.4769,
+      "z": 594.9503
+    },
+    {
+      "x": -850.62843,
+      "z": 75.98931
+    },
+    {
+      "x": -837.47307,
+      "z": 104.36404
+    },
+    {
+      "x": -841.51646,
+      "z": 145.52738
+    },
+    {
+      "x": -849.27844,
+      "z": 195.6009
+    },
+    {
+      "x": -834.88153,
+      "z": 221.00074
+    },
+    {
+      "x": -845.45833,
+      "z": 312.46203
+    },
+    {
+      "x": -835.17031,
+      "z": 340.31295
+    },
+    {
+      "x": -849.75817,
+      "z": 394.45832
+    },
+    {
+      "x": -840.58779,
+      "z": 427.73923
+    },
+    {
+      "x": -838.23208,
+      "z": 462.5563
+    },
+    {
+      "x": -850.54468,
+      "z": 516.18877
+    },
+    {
+      "x": -836.4769,
+      "z": 543.18767
+    },
+    {
+      "x": -842.92898,
+      "z": 586.89705
+    },
+    {
+      "x": -848.39049,
+      "z": 634.9503
+    },
+    {
+      "x": -810.62843,
+      "z": 29.15293
+    },
+    {
+      "x": -797.47307,
+      "z": 61.64599
+    },
+    {
+      "x": -801.51646,
+      "z": 115.98931
+    },
+    {
+      "x": -809.27844,
+      "z": 144.36404
+    },
+    {
+      "x": -806.32324,
+      "z": 235.6009
+    },
+    {
+      "x": -795.17031,
+      "z": 310.40203
+    },
+    {
+      "x": -809.75817,
+      "z": 352.46203
+    },
+    {
+      "x": -800.58779,
+      "z": 380.31295
+    },
+    {
+      "x": -798.23208,
+      "z": 434.45832
+    },
+    {
+      "x": -810.54468,
+      "z": 467.73923
+    },
+    {
+      "x": -796.4769,
+      "z": 502.5563
+    },
+    {
+      "x": -802.92898,
+      "z": 556.18877
+    },
+    {
+      "x": -808.39049,
+      "z": 583.18767
+    },
+    {
+      "x": -794.65343,
+      "z": 626.89705
+    },
+    {
+      "x": -757.47307,
+      "z": 33.48292
+    },
+    {
+      "x": -761.51646,
+      "z": 69.15293
+    },
+    {
+      "x": -769.27844,
+      "z": 101.64599
+    },
+    {
+      "x": -765.45833,
+      "z": 225.52738
+    },
+    {
+      "x": -760.58779,
+      "z": 350.40203
+    },
+    {
+      "x": -758.23208,
+      "z": 392.46203
+    },
+    {
+      "x": -770.54468,
+      "z": 420.31295
+    },
+    {
+      "x": -756.4769,
+      "z": 474.45832
+    },
+    {
+      "x": -768.39049,
+      "z": 542.5563
+    },
+    {
+      "x": -754.65343,
+      "z": 596.18877
+    },
+    {
+      "x": -767.51545,
+      "z": 623.18767
+    },
+    {
+      "x": -764.09617,
+      "z": 666.89705
+    },
+    {
+      "x": -755.79505,
+      "z": 714.9503
+    },
+    {
+      "x": -717.47307,
+      "z": -6.41232
+    },
+    {
+      "x": -721.51646,
+      "z": 20.20031
+    },
+    {
+      "x": -729.27844,
+      "z": 73.48292
+    },
+    {
+      "x": -725.45833,
+      "z": 195.98931
+    },
+    {
+      "x": -715.17031,
+      "z": 224.36404
+    },
+    {
+      "x": -720.58779,
+      "z": 315.6009
+    },
+    {
+      "x": -718.23208,
+      "z": 341.00074
+    },
+    {
+      "x": -730.54468,
+      "z": 390.40203
+    },
+    {
+      "x": -716.4769,
+      "z": 432.46203
+    },
+    {
+      "x": -722.92898,
+      "z": 460.31295
+    },
+    {
+      "x": -727.51545,
+      "z": 582.5563
+    },
+    {
+      "x": -724.09617,
+      "z": 636.18877
+    },
+    {
+      "x": -715.79505,
+      "z": 663.18767
+    },
+    {
+      "x": -730.287,
+      "z": 706.89705
+    },
+    {
+      "x": -690.62843,
+      "z": -83.97984
+    },
+    {
+      "x": -677.47307,
+      "z": -58.27238
+    },
+    {
+      "x": -681.51646,
+      "z": -10.98681
+    },
+    {
+      "x": -689.27844,
+      "z": 33.58768
+    },
+    {
+      "x": -674.88153,
+      "z": 60.20031
+    },
+    {
+      "x": -675.17031,
+      "z": 181.64599
+    },
+    {
+      "x": -689.75817,
+      "z": 235.98931
+    },
+    {
+      "x": -690.54468,
+      "z": 355.6009
+    },
+    {
+      "x": -676.4769,
+      "z": 381.00074
+    },
+    {
+      "x": -682.92898,
+      "z": 430.40203
+    },
+    {
+      "x": -688.39049,
+      "z": 472.46203
+    },
+    {
+      "x": -674.65343,
+      "z": 500.31295
+    },
+    {
+      "x": -690.287,
+      "z": 676.18877
+    },
+    {
+      "x": -679.25766,
+      "z": 703.18767
+    },
+    {
+      "x": -637.1242,
+      "z": -164.45363
+    },
+    {
+      "x": -650.62843,
+      "z": -134.33968
+    },
+    {
+      "x": -637.47307,
+      "z": -95.75874
+    },
+    {
+      "x": -641.51646,
+      "z": -43.97984
+    },
+    {
+      "x": -649.27844,
+      "z": -18.27238
+    },
+    {
+      "x": -634.88153,
+      "z": 29.01319
+    },
+    {
+      "x": -635.17031,
+      "z": 153.48292
+    },
+    {
+      "x": -649.75817,
+      "z": 189.15293
+    },
+    {
+      "x": -640.58779,
+      "z": 221.64599
+    },
+    {
+      "x": -636.4769,
+      "z": 345.52738
+    },
+    {
+      "x": -639.25766,
+      "z": 662.5563
+    },
+    {
+      "x": -639.47748,
+      "z": 716.18877
+    },
+    {
+      "x": -610.62843,
+      "z": -179.05946
+    },
+    {
+      "x": -597.47307,
+      "z": -124.45363
+    },
+    {
+      "x": -601.51646,
+      "z": -94.33968
+    },
+    {
+      "x": -609.27844,
+      "z": -55.75874
+    },
+    {
+      "x": -595.17031,
+      "z": 113.58768
+    },
+    {
+      "x": -609.75817,
+      "z": 140.20031
+    },
+    {
+      "x": -600.58779,
+      "z": 193.48292
+    },
+    {
+      "x": -598.23208,
+      "z": 229.15293
+    },
+    {
+      "x": -596.4769,
+      "z": 315.98931
+    },
+    {
+      "x": -602.92898,
+      "z": 344.36404
+    },
+    {
+      "x": -595.79505,
+      "z": 552.46203
+    },
+    {
+      "x": -610.287,
+      "z": 580.31295
+    },
+    {
+      "x": -599.47748,
+      "z": 667.73923
+    },
+    {
+      "x": -610.2136,
+      "z": 702.5563
+    },
+    {
+      "x": -557.47307,
+      "z": -169.46315
+    },
+    {
+      "x": -561.51646,
+      "z": -139.05946
+    },
+    {
+      "x": -569.27844,
+      "z": -84.45363
+    },
+    {
+      "x": -555.17031,
+      "z": 61.72762
+    },
+    {
+      "x": -569.75817,
+      "z": 109.01319
+    },
+    {
+      "x": -560.58779,
+      "z": 153.58768
+    },
+    {
+      "x": -558.23208,
+      "z": 180.20031
+    },
+    {
+      "x": -570.54468,
+      "z": 233.48292
+    },
+    {
+      "x": -567.51545,
+      "z": 425.52738
+    },
+    {
+      "x": -564.09617,
+      "z": 475.6009
+    },
+    {
+      "x": -559.25766,
+      "z": 592.46203
+    },
+    {
+      "x": -570.2136,
+      "z": 674.45832
+    },
+    {
+      "x": -555.67312,
+      "z": 707.73923
+    },
+    {
+      "x": -521.51646,
+      "z": -167.65761
+    },
+    {
+      "x": -529.27844,
+      "z": -129.46315
+    },
+    {
+      "x": -514.88153,
+      "z": -99.05946
+    },
+    {
+      "x": -515.17031,
+      "z": 24.24126
+    },
+    {
+      "x": -529.75817,
+      "z": 76.02016
+    },
+    {
+      "x": -520.58779,
+      "z": 101.72762
+    },
+    {
+      "x": -518.23208,
+      "z": 149.01319
+    },
+    {
+      "x": -530.54468,
+      "z": 193.58768
+    },
+    {
+      "x": -516.4769,
+      "z": 220.20031
+    },
+    {
+      "x": -527.51545,
+      "z": 395.98931
+    },
+    {
+      "x": -524.09617,
+      "z": 424.36404
+    },
+    {
+      "x": -519.25766,
+      "z": 541.00074
+    },
+    {
+      "x": -515.67312,
+      "z": 660.31295
+    },
+    {
+      "x": -524.3322,
+      "z": 714.45832
+    },
+    {
+      "x": -489.27844,
+      "z": -179.66229
+    },
+    {
+      "x": -474.88153,
+      "z": -127.65761
+    },
+    {
+      "x": -486.32324,
+      "z": -89.46315
+    },
+    {
+      "x": -485.45833,
+      "z": -59.05946
+    },
+    {
+      "x": -475.17031,
+      "z": -4.45363
+    },
+    {
+      "x": -489.75817,
+      "z": 25.66032
+    },
+    {
+      "x": -480.58779,
+      "z": 64.24126
+    },
+    {
+      "x": -478.23208,
+      "z": 116.02016
+    },
+    {
+      "x": -490.54468,
+      "z": 141.72762
+    },
+    {
+      "x": -476.4769,
+      "z": 189.01319
+    },
+    {
+      "x": -482.92898,
+      "z": 233.58768
+    },
+    {
+      "x": -487.51545,
+      "z": 349.15293
+    },
+    {
+      "x": -484.09617,
+      "z": 381.64599
+    },
+    {
+      "x": -490.2136,
+      "z": 581.00074
+    },
+    {
+      "x": -484.3322,
+      "z": 672.46203
+    },
+    {
+      "x": -487.32254,
+      "z": 700.31295
+    },
+    {
+      "x": -434.88153,
+      "z": -165.45507
+    },
+    {
+      "x": -446.32324,
+      "z": -139.66229
+    },
+    {
+      "x": -445.45833,
+      "z": -87.65761
+    },
+    {
+      "x": -435.17031,
+      "z": -49.46315
+    },
+    {
+      "x": -449.75817,
+      "z": -19.05946
+    },
+    {
+      "x": -440.58779,
+      "z": 35.54637
+    },
+    {
+      "x": -438.23208,
+      "z": 65.66032
+    },
+    {
+      "x": -450.54468,
+      "z": 104.24126
+    },
+    {
+      "x": -436.4769,
+      "z": 156.02016
+    },
+    {
+      "x": -442.92898,
+      "z": 181.72762
+    },
+    {
+      "x": -448.39049,
+      "z": 229.01319
+    },
+    {
+      "x": -444.09617,
+      "z": 353.48292
+    },
+    {
+      "x": -435.79505,
+      "z": 389.15293
+    },
+    {
+      "x": -447.32254,
+      "z": 670.40203
+    },
+    {
+      "x": -434.67472,
+      "z": 712.46203
+    },
+    {
+      "x": -406.32324,
+      "z": -172.40106
+    },
+    {
+      "x": -405.45833,
+      "z": -125.45507
+    },
+    {
+      "x": -395.17031,
+      "z": -99.66229
+    },
+    {
+      "x": -409.75817,
+      "z": -47.65761
+    },
+    {
+      "x": -400.58779,
+      "z": -9.46315
+    },
+    {
+      "x": -398.23208,
+      "z": 20.94054
+    },
+    {
+      "x": -410.54468,
+      "z": 75.54637
+    },
+    {
+      "x": -396.4769,
+      "z": 105.66032
+    },
+    {
+      "x": -402.92898,
+      "z": 144.24126
+    },
+    {
+      "x": -404.09617,
+      "z": 313.58768
+    },
+    {
+      "x": -399.47748,
+      "z": 461.64599
+    },
+    {
+      "x": -394.67472,
+      "z": 661.00074
+    },
+    {
+      "x": -408.55501,
+      "z": 710.40203
+    },
+    {
+      "x": -354.88153,
+      "z": -256.92113
+    },
+    {
+      "x": -366.32324,
+      "z": -203.80501
+    },
+    {
+      "x": -365.45833,
+      "z": -177.34319
+    },
+    {
+      "x": -355.17031,
+      "z": -132.40106
+    },
+    {
+      "x": -369.75817,
+      "z": -85.45507
+    },
+    {
+      "x": -360.58779,
+      "z": -59.66229
+    },
+    {
+      "x": -358.23208,
+      "z": -7.65761
+    },
+    {
+      "x": -370.54468,
+      "z": 30.53685
+    },
+    {
+      "x": -359.47748,
+      "z": 433.48292
+    },
+    {
+      "x": -364.3322,
+      "z": 555.98931
+    },
+    {
+      "x": -368.55501,
+      "z": 675.6009
+    },
+    {
+      "x": -362.68824,
+      "z": 701.00074
+    },
+    {
+      "x": -321.51646,
+      "z": -368.15227
+    },
+    {
+      "x": -329.27844,
+      "z": -339.538
+    },
+    {
+      "x": -314.88153,
+      "z": -285.1262
+    },
+    {
+      "x": -326.32324,
+      "z": -252.96403
+    },
+    {
+      "x": -325.45833,
+      "z": -216.92113
+    },
+    {
+      "x": -315.17031,
+      "z": -163.80501
+    },
+    {
+      "x": -329.75817,
+      "z": -137.34319
+    },
+    {
+      "x": -320.58779,
+      "z": -92.40106
+    },
+    {
+      "x": -314.65343,
+      "z": 155.54637
+    },
+    {
+      "x": -327.51545,
+      "z": 185.66032
+    },
+    {
+      "x": -324.09617,
+      "z": 224.24126
+    },
+    {
+      "x": -330.2136,
+      "z": 420.20031
+    },
+    {
+      "x": -327.32254,
+      "z": 541.64599
+    },
+    {
+      "x": -322.68824,
+      "z": 665.52738
+    },
+    {
+      "x": -316.63349,
+      "z": 715.6009
+    },
+    {
+      "x": -277.47307,
+      "z": -444.69615
+    },
+    {
+      "x": -281.51646,
+      "z": -419.27913
+    },
+    {
+      "x": -289.27844,
+      "z": -368.92762
+    },
+    {
+      "x": -274.88153,
+      "z": -328.15227
+    },
+    {
+      "x": -286.32324,
+      "z": -299.538
+    },
+    {
+      "x": -285.45833,
+      "z": -245.1262
+    },
+    {
+      "x": -275.17031,
+      "z": -212.96403
+    },
+    {
+      "x": -289.75817,
+      "z": -176.92113
+    },
+    {
+      "x": -280.58779,
+      "z": -123.80501
+    },
+    {
+      "x": -278.23208,
+      "z": -97.34319
+    },
+    {
+      "x": -276.4769,
+      "z": -5.45507
+    },
+    {
+      "x": -282.92898,
+      "z": 20.33771
+    },
+    {
+      "x": -274.65343,
+      "z": 110.53685
+    },
+    {
+      "x": -287.51545,
+      "z": 140.94054
+    },
+    {
+      "x": -284.09617,
+      "z": 195.54637
+    },
+    {
+      "x": -287.32254,
+      "z": 513.48292
+    },
+    {
+      "x": -274.67472,
+      "z": 549.15293
+    },
+    {
+      "x": -282.68824,
+      "z": 635.98931
+    },
+    {
+      "x": -276.63349,
+      "z": 664.36404
+    },
+    {
+      "x": -290.57654,
+      "z": 705.52738
+    },
+    {
+      "x": -241.98181,
+      "z": -611.55199
+    },
+    {
+      "x": -237.1242,
+      "z": -577.92345
+    },
+    {
+      "x": -250.62843,
+      "z": -523.88009
+    },
+    {
+      "x": -237.47307,
+      "z": -496.24073
+    },
+    {
+      "x": -241.51646,
+      "z": -453.79653
+    },
+    {
+      "x": -249.27844,
+      "z": -404.69615
+    },
+    {
+      "x": -234.88153,
+      "z": -379.27913
+    },
+    {
+      "x": -246.32324,
+      "z": -328.92762
+    },
+    {
+      "x": -245.45833,
+      "z": -288.15227
+    },
+    {
+      "x": -235.17031,
+      "z": -259.538
+    },
+    {
+      "x": -249.75817,
+      "z": -205.1262
+    },
+    {
+      "x": -240.58779,
+      "z": -172.96403
+    },
+    {
+      "x": -238.23208,
+      "z": -136.92113
+    },
+    {
+      "x": -250.54468,
+      "z": -83.80501
+    },
+    {
+      "x": -236.4769,
+      "z": -57.34319
+    },
+    {
+      "x": -242.92898,
+      "z": -12.40106
+    },
+    {
+      "x": -248.39049,
+      "z": 34.54493
+    },
+    {
+      "x": -234.65343,
+      "z": 60.33771
+    },
+    {
+      "x": -247.51545,
+      "z": 112.34239
+    },
+    {
+      "x": -250.2136,
+      "z": 356.02016
+    },
+    {
+      "x": -244.3322,
+      "z": 429.01319
+    },
+    {
+      "x": -247.32254,
+      "z": 473.58768
+    },
+    {
+      "x": -234.67472,
+      "z": 500.20031
+    },
+    {
+      "x": -248.55501,
+      "z": 553.48292
+    },
+    {
+      "x": -250.57654,
+      "z": 675.98931
+    },
+    {
+      "x": -238.03299,
+      "z": 704.36404
+    },
+    {
+      "x": -209.00659,
+      "z": -686.95542
+    },
+    {
+      "x": -201.98181,
+      "z": -659.77466
+    },
+    {
+      "x": -197.1242,
+      "z": -606.00737
+    },
+    {
+      "x": -210.62843,
+      "z": -571.55199
+    },
+    {
+      "x": -197.47307,
+      "z": -537.92345
+    },
+    {
+      "x": -201.51646,
+      "z": -483.88009
+    },
+    {
+      "x": -209.27844,
+      "z": -456.24073
+    },
+    {
+      "x": -194.88153,
+      "z": -413.79653
+    },
+    {
+      "x": -206.32324,
+      "z": -364.69615
+    },
+    {
+      "x": -205.45833,
+      "z": -339.27913
+    },
+    {
+      "x": -198.23208,
+      "z": -165.1262
+    },
+    {
+      "x": -210.54468,
+      "z": -132.96403
+    },
+    {
+      "x": -196.4769,
+      "z": -96.92113
+    },
+    {
+      "x": -202.92898,
+      "z": -43.80501
+    },
+    {
+      "x": -208.39049,
+      "z": -17.34319
+    },
+    {
+      "x": -194.65343,
+      "z": 27.59894
+    },
+    {
+      "x": -207.51545,
+      "z": 74.54493
+    },
+    {
+      "x": -204.09617,
+      "z": 100.33771
+    },
+    {
+      "x": -195.79505,
+      "z": 152.34239
+    },
+    {
+      "x": -210.287,
+      "z": 190.53685
+    },
+    {
+      "x": -199.25766,
+      "z": 220.94054
+    },
+    {
+      "x": -208.55501,
+      "z": 513.58768
+    },
+    {
+      "x": -202.68824,
+      "z": 540.20031
+    },
+    {
+      "x": -210.57654,
+      "z": 629.15293
+    },
+    {
+      "x": -198.03299,
+      "z": 661.64599
+    },
+    {
+      "x": -200.82149,
+      "z": 715.98931
+    },
+    {
+      "x": -169.00659,
+      "z": -738.66219
+    },
+    {
+      "x": -161.98181,
+      "z": -690.28741
+    },
+    {
+      "x": -157.1242,
+      "z": -646.95542
+    },
+    {
+      "x": -170.62843,
+      "z": -619.77466
+    },
+    {
+      "x": -157.47307,
+      "z": -566.00737
+    },
+    {
+      "x": -161.51646,
+      "z": -531.55199
+    },
+    {
+      "x": -169.27844,
+      "z": -497.92345
+    },
+    {
+      "x": -156.4769,
+      "z": -125.1262
+    },
+    {
+      "x": -162.92898,
+      "z": -92.96403
+    },
+    {
+      "x": -168.39049,
+      "z": -56.92113
+    },
+    {
+      "x": -154.65343,
+      "z": -3.80501
+    },
+    {
+      "x": -167.51545,
+      "z": 22.65681
+    },
+    {
+      "x": -164.09617,
+      "z": 67.59894
+    },
+    {
+      "x": -155.79505,
+      "z": 114.54493
+    },
+    {
+      "x": -170.287,
+      "z": 140.33771
+    },
+    {
+      "x": -159.25766,
+      "z": 192.34239
+    },
+    {
+      "x": -159.47748,
+      "z": 230.53685
+    },
+    {
+      "x": -170.2136,
+      "z": 260.94054
+    },
+    {
+      "x": -155.67312,
+      "z": 315.54637
+    },
+    {
+      "x": -164.3322,
+      "z": 345.66032
+    },
+    {
+      "x": -167.32254,
+      "z": 384.24126
+    },
+    {
+      "x": -154.67472,
+      "z": 436.02016
+    },
+    {
+      "x": -156.63349,
+      "z": 553.58768
+    },
+    {
+      "x": -158.03299,
+      "z": 633.48292
+    },
+    {
+      "x": -160.82149,
+      "z": 669.15293
+    },
+    {
+      "x": -169.64553,
+      "z": 701.64599
+    },
+    {
+      "x": -121.98181,
+      "z": -724.15928
+    },
+    {
+      "x": -117.1242,
+      "z": -698.66219
+    },
+    {
+      "x": -130.62843,
+      "z": -650.28741
+    },
+    {
+      "x": -117.47307,
+      "z": -606.95542
+    },
+    {
+      "x": -120.58779,
+      "z": -284.69615
+    },
+    {
+      "x": -128.39049,
+      "z": -85.1262
+    },
+    {
+      "x": -114.65343,
+      "z": -52.96403
+    },
+    {
+      "x": -127.51545,
+      "z": -16.92113
+    },
+    {
+      "x": -124.09617,
+      "z": 36.19499
+    },
+    {
+      "x": -130.287,
+      "z": 107.59894
+    },
+    {
+      "x": -119.25766,
+      "z": 154.54493
+    },
+    {
+      "x": -119.47748,
+      "z": 180.33771
+    },
+    {
+      "x": -130.2136,
+      "z": 232.34239
+    },
+    {
+      "x": -115.67312,
+      "z": 270.53685
+    },
+    {
+      "x": -124.3322,
+      "z": 300.94054
+    },
+    {
+      "x": -127.32254,
+      "z": 355.54637
+    },
+    {
+      "x": -114.67472,
+      "z": 385.66032
+    },
+    {
+      "x": -128.55501,
+      "z": 424.24126
+    },
+    {
+      "x": -130.57654,
+      "z": 549.01319
+    },
+    {
+      "x": -120.82149,
+      "z": 620.20031
+    },
+    {
+      "x": -129.64553,
+      "z": 673.48292
+    },
+    {
+      "x": -115.08685,
+      "z": 709.15293
+    },
+    {
+      "x": -77.1242,
+      "z": -735.12959
+    },
+    {
+      "x": -90.62843,
+      "z": -684.15928
+    },
+    {
+      "x": -77.47307,
+      "z": -658.66219
+    },
+    {
+      "x": -80.58779,
+      "z": -336.24073
+    },
+    {
+      "x": -78.23208,
+      "z": -293.79653
+    },
+    {
+      "x": -87.51545,
+      "z": -45.1262
+    },
+    {
+      "x": -84.09617,
+      "z": -12.96403
+    },
+    {
+      "x": -75.79505,
+      "z": 23.07887
+    },
+    {
+      "x": -79.47748,
+      "z": 147.59894
+    },
+    {
+      "x": -90.2136,
+      "z": 194.54493
+    },
+    {
+      "x": -75.67312,
+      "z": 220.33771
+    },
+    {
+      "x": -84.3322,
+      "z": 272.34239
+    },
+    {
+      "x": -87.32254,
+      "z": 310.53685
+    },
+    {
+      "x": -74.67472,
+      "z": 340.94054
+    },
+    {
+      "x": -88.55501,
+      "z": 395.54637
+    },
+    {
+      "x": -82.68824,
+      "z": 425.66032
+    },
+    {
+      "x": -76.63349,
+      "z": 464.24126
+    },
+    {
+      "x": -80.82149,
+      "z": 589.01319
+    },
+    {
+      "x": -89.64553,
+      "z": 633.58768
+    },
+    {
+      "x": -75.08685,
+      "z": 660.20031
+    },
+    {
+      "x": -85.68228,
+      "z": 713.48292
+    },
+    {
+      "x": -50.62843,
+      "z": -734.99947
+    },
+    {
+      "x": -37.47307,
+      "z": -695.12959
+    },
+    {
+      "x": -49.27844,
+      "z": -618.66219
+    },
+    {
+      "x": -35.17031,
+      "z": -446.00737
+    },
+    {
+      "x": -50.54468,
+      "z": -296.24073
+    },
+    {
+      "x": -36.4769,
+      "z": -253.79653
+    },
+    {
+      "x": -35.79505,
+      "z": -5.1262
+    },
+    {
+      "x": -50.287,
+      "z": 27.03597
+    },
+    {
+      "x": -39.25766,
+      "z": 63.07887
+    },
+    {
+      "x": -39.47748,
+      "z": 116.19499
+    },
+    {
+      "x": -42.68824,
+      "z": 380.94054
+    },
+    {
+      "x": -36.63349,
+      "z": 435.54637
+    },
+    {
+      "x": -50.57654,
+      "z": 465.66032
+    },
+    {
+      "x": -38.03299,
+      "z": 504.24126
+    },
+    {
+      "x": -35.08685,
+      "z": 629.01319
+    },
+    {
+      "x": -45.68228,
+      "z": 673.58768
+    },
+    {
+      "x": -46.10797,
+      "z": 700.20031
+    },
+    {
+      "x": 2.52693,
+      "z": -724.20272
+    },
+    {
+      "x": -1.51646,
+      "z": -694.99947
+    },
+    {
+      "x": -9.75817,
+      "z": -459.77466
+    },
+    {
+      "x": -0.5877875603730218,
+      "z": -406.00737
+    },
+    {
+      "x": 5.34657,
+      "z": -164.69615
+    },
+    {
+      "x": 0.7423446996309653,
+      "z": 34.8738
+    },
+    {
+      "x": 0.5225158019973244,
+      "z": 67.03597
+    },
+    {
+      "x": -10.2136,
+      "z": 103.07887
+    },
+    {
+      "x": 4.32688,
+      "z": 156.19499
+    },
+    {
+      "x": -10.57654,
+      "z": 420.94054
+    },
+    {
+      "x": 1.96701,
+      "z": 475.54637
+    },
+    {
+      "x": -0.8214853620394931,
+      "z": 505.66032
+    },
+    {
+      "x": -9.64553,
+      "z": 544.24126
+    },
+    {
+      "x": 4.91315,
+      "z": 596.02016
+    },
+    {
+      "x": -5.68228,
+      "z": 621.72762
+    },
+    {
+      "x": -6.10797,
+      "z": 669.01319
+    },
+    {
+      "x": 5.05528,
+      "z": 713.58768
+    },
+    {
+      "x": 38.48354,
+      "z": -738.73436
+    },
+    {
+      "x": 30.72156,
+      "z": -684.20272
+    },
+    {
+      "x": 35.90383,
+      "z": -124.69615
+    },
+    {
+      "x": 44.20495,
+      "z": -99.27913
+    },
+    {
+      "x": 29.7864,
+      "z": 74.8738
+    },
+    {
+      "x": 44.32688,
+      "z": 107.03597
+    },
+    {
+      "x": 35.6678,
+      "z": 143.07887
+    },
+    {
+      "x": 41.96701,
+      "z": 430.53685
+    },
+    {
+      "x": 39.17851,
+      "z": 460.94054
+    },
+    {
+      "x": 30.35447,
+      "z": 515.54637
+    },
+    {
+      "x": 44.91315,
+      "z": 545.66032
+    },
+    {
+      "x": 34.31772,
+      "z": 584.24126
+    },
+    {
+      "x": 33.89203,
+      "z": 636.02016
+    },
+    {
+      "x": 45.05528,
+      "z": 661.72762
+    },
+    {
+      "x": 70.72156,
+      "z": -730.1477
+    },
+    {
+      "x": 85.11847,
+      "z": -698.73436
+    },
+    {
+      "x": 79.41221,
+      "z": -498.66219
+    },
+    {
+      "x": 83.5231,
+      "z": -379.77466
+    },
+    {
+      "x": 77.07102,
+      "z": -326.00737
+    },
+    {
+      "x": 71.60951,
+      "z": -291.55199
+    },
+    {
+      "x": 85.34657,
+      "z": -257.92345
+    },
+    {
+      "x": 72.48455,
+      "z": -203.88009
+    },
+    {
+      "x": 84.32688,
+      "z": 60.462
+    },
+    {
+      "x": 75.6678,
+      "z": 114.8738
+    },
+    {
+      "x": 72.67746,
+      "z": 147.03597
+    },
+    {
+      "x": 85.32528,
+      "z": 183.07887
+    },
+    {
+      "x": 70.35447,
+      "z": 470.53685
+    },
+    {
+      "x": 84.91315,
+      "z": 500.94054
+    },
+    {
+      "x": 74.31772,
+      "z": 555.54637
+    },
+    {
+      "x": 73.89203,
+      "z": 585.66032
+    },
+    {
+      "x": 85.05528,
+      "z": 624.24126
+    },
+    {
+      "x": 70.59058,
+      "z": 676.02016
+    },
+    {
+      "x": 125.11847,
+      "z": -727.0696
+    },
+    {
+      "x": 113.67676,
+      "z": -690.1477
+    },
+    {
+      "x": 114.54167,
+      "z": -658.73436
+    },
+    {
+      "x": 121.76792,
+      "z": -484.15928
+    },
+    {
+      "x": 112.48455,
+      "z": -251.55199
+    },
+    {
+      "x": 115.90383,
+      "z": -217.92345
+    },
+    {
+      "x": 124.20495,
+      "z": -163.88009
+    },
+    {
+      "x": 109.713,
+      "z": -136.24073
+    },
+    {
+      "x": 109.7864,
+      "z": -19.27913
+    },
+    {
+      "x": 124.32688,
+      "z": 31.07238
+    },
+    {
+      "x": 115.6678,
+      "z": 71.84773
+    },
+    {
+      "x": 112.67746,
+      "z": 100.462
+    },
+    {
+      "x": 125.32528,
+      "z": 154.8738
+    },
+    {
+      "x": 111.44499,
+      "z": 187.03597
+    },
+    {
+      "x": 117.31176,
+      "z": 223.07887
+    },
+    {
+      "x": 114.31772,
+      "z": 510.53685
+    },
+    {
+      "x": 113.89203,
+      "z": 540.94054
+    },
+    {
+      "x": 153.67676,
+      "z": -739.76207
+    },
+    {
+      "x": 154.54167,
+      "z": -687.0696
+    },
+    {
+      "x": 164.82969,
+      "z": -650.1477
+    },
+    {
+      "x": 150.24183,
+      "z": -618.73436
+    },
+    {
+      "x": 159.41221,
+      "z": -564.20272
+    },
+    {
+      "x": 160.74234,
+      "z": -123.88009
+    },
+    {
+      "x": 160.52252,
+      "z": -96.24073
+    },
+    {
+      "x": 149.7864,
+      "z": -53.79653
+    },
+    {
+      "x": 164.32688,
+      "z": -4.69615
+    },
+    {
+      "x": 155.6678,
+      "z": 20.72087
+    },
+    {
+      "x": 152.67746,
+      "z": 71.07238
+    },
+    {
+      "x": 165.32528,
+      "z": 111.84773
+    },
+    {
+      "x": 151.44499,
+      "z": 140.462
+    },
+    {
+      "x": 157.31176,
+      "z": 194.8738
+    },
+    {
+      "x": 163.36651,
+      "z": 227.03597
+    },
+    {
+      "x": 194.54167,
+      "z": -725.90999
+    },
+    {
+      "x": 204.82969,
+      "z": -699.76207
+    },
+    {
+      "x": 190.24183,
+      "z": -647.0696
+    },
+    {
+      "x": 199.41221,
+      "z": -610.1477
+    },
+    {
+      "x": 201.76792,
+      "z": -578.73436
+    },
+    {
+      "x": 191.60951,
+      "z": -404.15928
+    },
+    {
+      "x": 205.34657,
+      "z": -378.66219
+    },
+    {
+      "x": 192.48455,
+      "z": -330.28741
+    },
+    {
+      "x": 195.90383,
+      "z": -286.95542
+    },
+    {
+      "x": 204.20495,
+      "z": -259.77466
+    },
+    {
+      "x": 200.52252,
+      "z": -137.92345
+    },
+    {
+      "x": 189.7864,
+      "z": -83.88009
+    },
+    {
+      "x": 204.32688,
+      "z": -56.24073
+    },
+    {
+      "x": 195.6678,
+      "z": -13.79653
+    },
+    {
+      "x": 192.67746,
+      "z": 35.30385
+    },
+    {
+      "x": 205.32528,
+      "z": 60.72087
+    },
+    {
+      "x": 191.44499,
+      "z": 111.07238
+    },
+    {
+      "x": 197.31176,
+      "z": 151.84773
+    },
+    {
+      "x": 203.36651,
+      "z": 180.462
+    },
+    {
+      "x": 189.42346,
+      "z": 234.8738
+    },
+    {
+      "x": 201.96701,
+      "z": 267.03597
+    },
+    {
+      "x": 230.24183,
+      "z": -685.90999
+    },
+    {
+      "x": 239.41221,
+      "z": -659.76207
+    },
+    {
+      "x": 241.76792,
+      "z": -607.0696
+    },
+    {
+      "x": 229.45532,
+      "z": -570.1477
+    },
+    {
+      "x": 243.5231,
+      "z": -538.73436
+    },
+    {
+      "x": 244.20495,
+      "z": -290.28741
+    },
+    {
+      "x": 229.713,
+      "z": -246.95542
+    },
+    {
+      "x": 229.7864,
+      "z": -131.55199
+    },
+    {
+      "x": 244.32688,
+      "z": -97.92345
+    },
+    {
+      "x": 235.6678,
+      "z": -43.88009
+    },
+    {
+      "x": 232.67746,
+      "z": -16.24073
+    },
+    {
+      "x": 245.32528,
+      "z": 26.20347
+    },
+    {
+      "x": 243.36651,
+      "z": 151.07238
+    },
+    {
+      "x": 229.42346,
+      "z": 191.84773
+    },
+    {
+      "x": 241.96701,
+      "z": 220.462
+    },
+    {
+      "x": 239.17851,
+      "z": 274.8738
+    },
+    {
+      "x": 281.76792,
+      "z": -645.90999
+    },
+    {
+      "x": 269.45532,
+      "z": -619.76207
+    },
+    {
+      "x": 283.5231,
+      "z": -567.0696
+    },
+    {
+      "x": 277.07102,
+      "z": -530.1477
+    },
+    {
+      "x": 269.713,
+      "z": -298.66219
+    },
+    {
+      "x": 280.74234,
+      "z": -250.28741
+    },
+    {
+      "x": 275.6678,
+      "z": -91.55199
+    },
+    {
+      "x": 272.67746,
+      "z": -57.92345
+    },
+    {
+      "x": 285.32528,
+      "z": -3.88009
+    },
+    {
+      "x": 269.42346,
+      "z": 140.72087
+    },
+    {
+      "x": 281.96701,
+      "z": 191.07238
+    },
+    {
+      "x": 279.17851,
+      "z": 231.84773
+    },
+    {
+      "x": 270.35447,
+      "z": 260.462
+    },
+    {
+      "x": 323.5231,
+      "z": -605.90999
+    },
+    {
+      "x": 317.07102,
+      "z": -579.76207
+    },
+    {
+      "x": 311.60951,
+      "z": -527.0696
+    },
+    {
+      "x": 320.74234,
+      "z": -284.15928
+    },
+    {
+      "x": 320.52252,
+      "z": -258.66219
+    },
+    {
+      "x": 312.67746,
+      "z": -86.00737
+    },
+    {
+      "x": 325.32528,
+      "z": -51.55199
+    },
+    {
+      "x": 311.44499,
+      "z": -17.92345
+    },
+    {
+      "x": 321.96701,
+      "z": 155.30385
+    },
+    {
+      "x": 319.17851,
+      "z": 180.72087
+    },
+    {
+      "x": 310.35447,
+      "z": 231.07238
+    },
+    {
+      "x": 351.60951,
+      "z": -565.90999
+    },
+    {
+      "x": 365.34657,
+      "z": -539.76207
+    },
+    {
+      "x": 360.52252,
+      "z": -295.12959
+    },
+    {
+      "x": 349.7864,
+      "z": -244.15928
+    },
+    {
+      "x": 364.32688,
+      "z": -218.66219
+    },
+    {
+      "x": 351.44499,
+      "z": -46.00737
+    },
+    {
+      "x": 359.17851,
+      "z": 146.20347
+    },
+    {
+      "x": 350.35447,
+      "z": 195.30385
+    },
+    {
+      "x": 364.91315,
+      "z": 220.72087
+    },
+    {
+      "x": 405.34657,
+      "z": -571.69448
+    },
+    {
+      "x": 392.48455,
+      "z": -525.90999
+    },
+    {
+      "x": 395.90383,
+      "z": -499.76207
+    },
+    {
+      "x": 389.7864,
+      "z": -294.99947
+    },
+    {
+      "x": 404.32688,
+      "z": -255.12959
+    },
+    {
+      "x": 395.6678,
+      "z": -204.15928
+    },
+    {
+      "x": 397.31176,
+      "z": -59.77466
+    },
+    {
+      "x": 390.35447,
+      "z": 143.75927
+    },
+    {
+      "x": 404.91315,
+      "z": 186.20347
+    },
+    {
+      "x": 394.31772,
+      "z": 235.30385
+    },
+    {
+      "x": 432.48455,
+      "z": -577.83076
+    },
+    {
+      "x": 435.90383,
+      "z": -531.69448
+    },
+    {
+      "x": 444.20495,
+      "z": -485.90999
+    },
+    {
+      "x": 444.32688,
+      "z": -284.20272
+    },
+    {
+      "x": 435.6678,
+      "z": -254.99947
+    },
+    {
+      "x": 432.67746,
+      "z": -215.12959
+    },
+    {
+      "x": 441.96701,
+      "z": 33.99263
+    },
+    {
+      "x": 444.91315,
+      "z": 156.11991
+    },
+    {
+      "x": 434.31772,
+      "z": 183.75927
+    },
+    {
+      "x": 433.89203,
+      "z": 226.20347
+    },
+    {
+      "x": 475.90383,
+      "z": -563.86123
+    },
+    {
+      "x": 484.20495,
+      "z": -537.83076
+    },
+    {
+      "x": 469.713,
+      "z": -491.69448
+    },
+    {
+      "x": 472.67746,
+      "z": -244.20272
+    },
+    {
+      "x": 485.32528,
+      "z": -214.99947
+    },
+    {
+      "x": 477.31176,
+      "z": -124.15928
+    },
+    {
+      "x": 470.35447,
+      "z": 73.99263
+    },
+    {
+      "x": 484.91315,
+      "z": 108.44801
+    },
+    {
+      "x": 474.31772,
+      "z": 142.07655
+    },
+    {
+      "x": 473.89203,
+      "z": 196.11991
+    },
+    {
+      "x": 485.05528,
+      "z": 223.75927
+    },
+    {
+      "x": 524.20495,
+      "z": -576.35857
+    },
+    {
+      "x": 509.713,
+      "z": -523.86123
+    },
+    {
+      "x": 520.74234,
+      "z": -497.83076
+    },
+    {
+      "x": 520.52252,
+      "z": -451.69448
+    },
+    {
+      "x": 509.7864,
+      "z": -405.90999
+    },
+    {
+      "x": 524.32688,
+      "z": -379.76207
+    },
+    {
+      "x": 525.32528,
+      "z": -258.73436
+    },
+    {
+      "x": 523.36651,
+      "z": -135.12959
+    },
+    {
+      "x": 521.96701,
+      "z": -58.66219
+    },
+    {
+      "x": 510.35447,
+      "z": 33.04458
+    },
+    {
+      "x": 524.91315,
+      "z": 60.22534
+    },
+    {
+      "x": 514.31772,
+      "z": 113.99263
+    },
+    {
+      "x": 513.89203,
+      "z": 148.44801
+    },
+    {
+      "x": 525.05528,
+      "z": 182.07655
+    },
+    {
+      "x": 549.713,
+      "z": -573.6582
+    },
+    {
+      "x": 560.74234,
+      "z": -536.35857
+    },
+    {
+      "x": 560.52252,
+      "z": -483.86123
+    },
+    {
+      "x": 549.7864,
+      "z": -457.83076
+    },
+    {
+      "x": 564.32688,
+      "z": -411.69448
+    },
+    {
+      "x": 555.6678,
+      "z": -365.90999
+    },
+    {
+      "x": 552.67746,
+      "z": -339.76207
+    },
+    {
+      "x": 551.44499,
+      "z": -250.1477
+    },
+    {
+      "x": 557.31176,
+      "z": -218.73436
+    },
+    {
+      "x": 549.42346,
+      "z": -134.99947
+    },
+    {
+      "x": 564.91315,
+      "z": 29.71259
+    },
+    {
+      "x": 554.31772,
+      "z": 73.04458
+    },
+    {
+      "x": 553.89203,
+      "z": 100.22534
+    },
+    {
+      "x": 565.05528,
+      "z": 153.99263
+    },
+    {
+      "x": 600.52252,
+      "z": -533.6582
+    },
+    {
+      "x": 589.7864,
+      "z": -496.35857
+    },
+    {
+      "x": 604.32688,
+      "z": -443.86123
+    },
+    {
+      "x": 595.6678,
+      "z": -417.83076
+    },
+    {
+      "x": 592.67746,
+      "z": -371.69448
+    },
+    {
+      "x": 605.32528,
+      "z": -325.90999
+    },
+    {
+      "x": 591.44499,
+      "z": -299.76207
+    },
+    {
+      "x": 597.31176,
+      "z": -247.0696
+    },
+    {
+      "x": 594.31772,
+      "z": 21.33781
+    },
+    {
+      "x": 593.89203,
+      "z": 69.71259
+    },
+    {
+      "x": 605.05528,
+      "z": 113.04458
+    },
+    {
+      "x": 590.59058,
+      "z": 140.22534
+    },
+    {
+      "x": 635.6678,
+      "z": -456.35857
+    },
+    {
+      "x": 632.67746,
+      "z": -403.86123
+    },
+    {
+      "x": 645.32528,
+      "z": -377.83076
+    },
+    {
+      "x": 631.44499,
+      "z": -331.69448
+    },
+    {
+      "x": 637.31176,
+      "z": -285.90999
+    },
+    {
+      "x": 643.36651,
+      "z": -259.76207
+    },
+    {
+      "x": 629.42346,
+      "z": -207.0696
+    },
+    {
+      "x": 645.05528,
+      "z": 61.33781
+    },
+    {
+      "x": 630.59058,
+      "z": 109.71259
+    },
+    {
+      "x": 638.72145,
+      "z": 153.04458
+    },
+    {
+      "x": 642.34057,
+      "z": 180.22534
+    },
+    {
+      "x": 672.67746,
+      "z": -453.6582
+    },
+    {
+      "x": 685.32528,
+      "z": -416.35857
+    },
+    {
+      "x": 671.44499,
+      "z": -363.86123
+    },
+    {
+      "x": 677.31176,
+      "z": -337.83076
+    },
+    {
+      "x": 669.42346,
+      "z": -245.90999
+    },
+    {
+      "x": 681.96701,
+      "z": -219.76207
+    },
+    {
+      "x": 679.17851,
+      "z": -167.0696
+    },
+    {
+      "x": 684.91315,
+      "z": -98.73436
+    },
+    {
+      "x": 670.59058,
+      "z": 75.84072
+    },
+    {
+      "x": 678.72145,
+      "z": 101.33781
+    },
+    {
+      "x": 682.34057,
+      "z": 149.71259
+    },
+    {
+      "x": 669.38224,
+      "z": 193.04458
+    },
+    {
+      "x": 725.32528,
+      "z": -444.76282
+    },
+    {
+      "x": 711.44499,
+      "z": -413.6582
+    },
+    {
+      "x": 717.31176,
+      "z": -376.35857
+    },
+    {
+      "x": 723.36651,
+      "z": -323.86123
+    },
+    {
+      "x": 714.31772,
+      "z": -90.1477
+    },
+    {
+      "x": 722.34057,
+      "z": 115.84072
+    },
+    {
+      "x": 709.38224,
+      "z": 141.33781
+    },
+    {
+      "x": 723.04792,
+      "z": 189.71259
+    },
+    {
+      "x": 751.44499,
+      "z": -459.32853
+    },
+    {
+      "x": 757.31176,
+      "z": -404.76282
+    },
+    {
+      "x": 763.36651,
+      "z": -373.6582
+    },
+    {
+      "x": 749.42346,
+      "z": -336.35857
+    },
+    {
+      "x": 761.96701,
+      "z": -283.86123
+    },
+    {
+      "x": 759.17851,
+      "z": -257.83076
+    },
+    {
+      "x": 758.72145,
+      "z": 35.79728
+    },
+    {
+      "x": 762.34057,
+      "z": 65.00053
+    },
+    {
+      "x": 749.38224,
+      "z": 104.87041
+    },
+    {
+      "x": 763.04792,
+      "z": 155.84072
+    },
+    {
+      "x": 757.77793,
+      "z": 181.33781
+    },
+    {
+      "x": 803.36651,
+      "z": -419.32853
+    },
+    {
+      "x": 789.42346,
+      "z": -364.76282
+    },
+    {
+      "x": 801.96701,
+      "z": -333.6582
+    },
+    {
+      "x": 799.17851,
+      "z": -296.35857
+    },
+    {
+      "x": 790.35447,
+      "z": -243.86123
+    },
+    {
+      "x": 804.91315,
+      "z": -217.83076
+    },
+    {
+      "x": 794.31772,
+      "z": -171.69448
+    },
+    {
+      "x": 793.89203,
+      "z": -125.90999
+    },
+    {
+      "x": 805.05528,
+      "z": -99.76207
+    },
+    {
+      "x": 789.38224,
+      "z": 75.79728
+    },
+    {
+      "x": 803.04792,
+      "z": 105.00053
+    },
+    {
+      "x": 797.77793,
+      "z": 144.87041
+    },
+    {
+      "x": 791.14176,
+      "z": 195.84072
+    },
+    {
+      "x": 805.26358,
+      "z": 221.33781
+    },
+    {
+      "x": 839.17851,
+      "z": -324.76282
+    },
+    {
+      "x": 830.35447,
+      "z": -293.6582
+    },
+    {
+      "x": 844.91315,
+      "z": -256.35857
+    },
+    {
+      "x": 834.31772,
+      "z": -203.86123
+    },
+    {
+      "x": 833.89203,
+      "z": -177.83076
+    },
+    {
+      "x": 845.05528,
+      "z": -131.69448
+    },
+    {
+      "x": 830.59058,
+      "z": -85.90999
+    },
+    {
+      "x": 838.72145,
+      "z": -59.76207
+    },
+    {
+      "x": 842.34057,
+      "z": -7.0696
+    },
+    {
+      "x": 837.77793,
+      "z": 115.79728
+    },
+    {
+      "x": 831.14176,
+      "z": 145.00053
+    },
+    {
+      "x": 845.26358,
+      "z": 184.87041
+    },
+    {
+      "x": 833.06299,
+      "z": 235.84072
+    },
+    {
+      "x": 835.21525,
+      "z": 261.33781
+    },
+    {
+      "x": 874.31772,
+      "z": -253.6582
+    },
+    {
+      "x": 873.89203,
+      "z": -216.35857
+    },
+    {
+      "x": 878.72145,
+      "z": -91.69448
+    },
+    {
+      "x": 882.34057,
+      "z": -45.90999
+    },
+    {
+      "x": 869.38224,
+      "z": -19.76207
+    },
+    {
+      "x": 883.04792,
+      "z": 32.9304
+    },
+    {
+      "x": 873.06299,
+      "z": 185.00053
+    },
+    {
+      "x": 875.21525,
+      "z": 224.87041
+    },
+    {
+      "x": 884.54499,
+      "z": 275.84072
+    },
+    {
+      "x": 922.34057,
+      "z": -97.83076
+    },
+    {
+      "x": 909.38224,
+      "z": -51.69448
+    },
+    {
+      "x": 923.04792,
+      "z": -5.90999
+    },
+    {
+      "x": 917.77793,
+      "z": 20.23793
+    },
+    {
+      "x": 911.14176,
+      "z": 72.9304
+    },
+    {
+      "x": 915.21525,
+      "z": 195.79728
+    },
+    {
+      "x": 924.54499,
+      "z": 225.00053
+    },
+    {
+      "x": 909.94801,
+      "z": 264.87041
+    },
+    {
+      "x": 957.77793,
+      "z": -11.69448
+    },
+    {
+      "x": 951.14176,
+      "z": 34.09001
+    },
+    {
+      "x": 965.26358,
+      "z": 60.23793
+    },
+    {
+      "x": 953.06299,
+      "z": 112.9304
+    },
+    {
+      "x": 955.21525,
+      "z": 149.8523
+    },
+    {
+      "x": 964.54499,
+      "z": 181.26564
+    },
+    {
+      "x": 949.94801,
+      "z": 235.79728
+    },
+    {
+      "x": 960.08883,
+      "z": 265.00053
+    }
+  ],
+  "environment": {
+    "backdrop": "parkland-hills",
+    "bounds": {
+      "minX": -922.63186,
+      "maxX": 985.94769,
+      "minZ": -731.8,
+      "maxZ": 717.51356
+    },
+    "baseElevation": 3,
+    "undulationAmp": 0.85,
+    "referenceOverlays": [
+      {
+        "id": "satellite",
+        "label": "Satellitenbild",
+        "src": "/castrop/course_satellite.png",
+        "originX": 0,
+        "originZ": 0,
+        "scaleX": 0.7971014492753623,
+        "scaleZ": 0.7971014492753623,
+        "rotationRad": 0,
+        "imgCenterX": 1173,
+        "imgCenterY": 864
+      },
+      {
+        "id": "sketch",
+        "label": "Platzskizze",
+        "src": "/castrop/course_sketch.png",
+        "originX": -345.21,
+        "originZ": -879.63,
+        "scaleX": 1.13258,
+        "scaleZ": 1.13258,
+        "rotationRad": 0.444824,
+        "imgCenterX": 0,
+        "imgCenterY": 0
+      }
+    ]
+  },
+  "elevationNodes": [
+    {
+      "x": -264,
+      "z": -611.6,
+      "radius": 1020,
+      "deltaY": 28
+    },
+    {
+      "x": -182.6,
+      "z": -127.6,
+      "radius": 360,
+      "deltaY": 7
+    },
+    {
+      "x": -840.4,
+      "z": 369.6,
+      "radius": 660,
+      "deltaY": 23
+    },
+    {
+      "x": -558.8,
+      "z": 523.6,
+      "radius": 275,
+      "deltaY": 6
+    },
+    {
+      "x": -325.6,
+      "z": 0,
+      "radius": 240,
+      "deltaY": 4
+    },
+    {
+      "x": 253,
+      "z": -292.6,
+      "radius": 360,
+      "deltaY": 4
+    }
+  ]
+}

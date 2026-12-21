@@ -82,11 +82,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   bool _restoring = false;
   static const _courses = [
     (id: 'dortmund', name: 'Golfrange Dortmund', holes: 9, par: 33),
-    (id: 'castrop-a', name: 'Castrop-Rauxel · A Barbachtal', holes: 9, par: 36),
-    (id: 'castrop-b', name: 'Castrop-Rauxel · B Frohlinde', holes: 9, par: 34),
-    (id: 'castrop-c', name: 'Castrop-Rauxel · C Wollental', holes: 9, par: 37),
+    (id: 'castrop', name: 'Golfclub Castrop-Rauxel', holes: 27, par: 107),
   ];
   var _course = _courses.first;
+  bool get _castrop18 => _course.id == 'castrop' && _roundLength == 18;
+  static const _pairs = ['A–B', 'B–C', 'C–A'];
 
   int _clubIdx = 0;
   double _aimOffsetDeg = 0;
@@ -909,6 +909,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                           unawaited(
                             widget.cast.startGame(
                               hole: cast.roundStart,
+                              course: cast.courseHoleCount == 27
+                                  ? 'castrop'
+                                  : 'dortmund',
                               roundLength: cast.holeCount,
                               music: _music,
                               players: _players,
@@ -1133,6 +1136,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 if (course != _course) {
                   setState(() {
                     _course = course;
+                    if (course.id == 'castrop') _roundLength = 18;
                     _selectedHole = 1;
                   });
                 }
@@ -1399,6 +1403,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         child: CourseBanner(
                           name: _course.name,
                           par: _course.par,
+                          holes: _course.holes,
                           evening: _selectedTheme == 'golden-hour',
                         ),
                       ),
@@ -1458,15 +1463,25 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       const SizedBox(width: 20),
                       Expanded(
                         child: DropdownButtonFormField<int>(
+                          key: ValueKey((_course.id, _roundLength)),
+                          isExpanded: true,
                           initialValue: _selectedHole,
                           decoration: const InputDecoration(
                             labelText: 'Startloch',
                           ),
                           items: [
-                            for (int i = 1; i <= _course.holes; i++)
+                            for (
+                              int i = 1;
+                              i <= _course.holes;
+                              i += _castrop18 ? 9 : 1
+                            )
                               DropdownMenuItem(
                                 value: i,
-                                child: Text('Loch $i'),
+                                child: Text(
+                                  _castrop18
+                                      ? '$i · ${_pairs[(i - 1) ~/ 9]}'
+                                      : 'Loch $i',
+                                ),
                               ),
                           ],
                           onChanged: (v) => setState(() => _selectedHole = v!),
@@ -1494,7 +1509,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     onSelectionChanged: waiting
                         ? null
                         : (values) {
-                            setState(() => _roundLength = values.single);
+                            setState(() {
+                              _roundLength = values.single;
+                              if (_castrop18) {
+                                _selectedHole =
+                                    1 + 9 * ((_selectedHole - 1) ~/ 9);
+                              }
+                            });
                             widget.prefs?.setInt(
                               'play-round-length',
                               _roundLength,

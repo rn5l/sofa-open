@@ -25,6 +25,23 @@ class _MockCastBridge extends CastGameBridge {
 }
 
 void main() {
+  testWidgets('Castrop C–A continues from hole 27 to hole 1', (tester) async {
+    final tv = _MockCastBridge()..connected = true;
+    addTearDown(tv.dispose);
+    await tv.startGame(course: 'castrop', hole: 19, roundLength: 18);
+    expect(tv.sentPayloads.single['course'], 'castrop');
+    expect(tv.sentPayloads.single['hole'], 19);
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 2, 'readyForShot': true,
+      'courseHoleCount': 27, 'roundStart': 19, 'holeCount': 18,
+      'hole': 1, 'roundHole': 10,
+    });
+    expect(tv.courseHoleAt(8), 27);
+    expect(tv.courseHoleAt(9), 1);
+    expect(tv.courseHoleAt(17), 9);
+  });
+
+
   testWidgets('Slow start remains locked and accepts delayed response', (tester) async {
     final tv = _MockCastBridge()..connected = true;
     addTearDown(tv.dispose);

@@ -557,7 +557,7 @@ class CastGameBridge extends ChangeNotifier {
     }
     courseHoleCount = ((data['courseHoleCount'] as num?)?.toInt() ?? 9).clamp(
       1,
-      18,
+      27,
     );
     roundStart = ((data['roundStart'] as num?)?.toInt() ?? 1).clamp(
       1,

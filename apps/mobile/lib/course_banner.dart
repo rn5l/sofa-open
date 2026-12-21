@@ -8,10 +8,12 @@ class CourseBanner extends StatelessWidget {
     super.key,
     required this.name,
     required this.par,
+    required this.holes,
     this.evening = false,
   });
   final String name;
   final int par;
+  final int holes;
   final bool evening;
 
   @override
@@ -50,7 +52,7 @@ class CourseBanner extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  '9 LÖCHER    /    PAR $par',
+                  '$holes LÖCHER    /    PAR $par',
                   style: const TextStyle(
                     color: Colors.white,
                     letterSpacing: 1.35,

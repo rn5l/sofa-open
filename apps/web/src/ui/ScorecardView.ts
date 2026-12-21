@@ -9,6 +9,8 @@ export interface PlayerRoundState {
 
 // The nine-hole course already uses the odd indices of an 18-hole card.
 export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): number {
+  // The A+C card assigns even indices to C, also when playing C first.
+  const ca = holes.length === 18 && holes[0].number === 19 && holes[9].number === 1;
   const full = Math.floor(player.handicap / 18);
   const remainder = player.handicap % 18;
   return player.scores.reduce<number>((points, strokes, i) => {
@@ -16,7 +18,7 @@ export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): n
     if (strokes == null || !hole) return points;
     // Pair each odd stroke index with the following even one on the second lap.
     const repeat = i >= 9 && holes[i - 9].number === hole.number;
-    const allowance = full + Number(hole.strokeIndex + Number(repeat) <= remainder);
+    const allowance = full + Number(hole.strokeIndex + Number(repeat || (ca && i < 9)) <= remainder);
     return points + Math.max(0, 2 + hole.par + allowance - strokes);
   }, 0);
 }

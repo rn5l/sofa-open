@@ -1,4 +1,4 @@
-import { castropCourses } from './castrop';
+import castropJson from './castrop.course.json';
 import dortmundJson from './dortmund.course.json';
 import pebbleBeachJson from './pebble-beach.course.json';
 import type {
@@ -89,7 +89,7 @@ function normalizeCourse(raw: CourseDefinition): CourseDefinition {
 
 const COURSE_REGISTRY: Record<string, CourseDefinition> = {
   dortmund: normalizeCourse(dortmundJson as unknown as CourseDefinition),
-  ...Object.fromEntries(castropCourses.map(c => [c.id, normalizeCourse(c)])),
+  castrop: normalizeCourse(castropJson as unknown as CourseDefinition),
   'pebble-beach': normalizeCourse(pebbleBeachJson as unknown as CourseDefinition)
 };
 
@@ -117,7 +117,7 @@ export function getAvailableCourses(): Array<{ id: string; name: string; locatio
 }
 
 export function playableCourse(id: unknown): CourseDefinition | undefined {
-  if (typeof id !== 'string' || (id !== 'dortmund' && !castropCourses.some(c => c.id === id))) return;
+  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop')) return;
   return COURSE_REGISTRY[id];
 }
 

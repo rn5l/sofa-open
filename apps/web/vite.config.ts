@@ -23,6 +23,7 @@ function devSavePlugin(): Plugin {
           try {
             const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
             const ALLOWED_COURSES: Record<string, string> = {
+              castrop: 'castrop.course.json',
               dortmund: 'dortmund.course.json',
               'pebble-beach': 'pebble-beach.course.json'
             };

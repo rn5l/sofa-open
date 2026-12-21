@@ -785,6 +785,10 @@ class GolfGameApp {
     document.getElementById('btn-view-card')?.addEventListener('click', openScorecard);
 
     document.getElementById('btn-next-hole')?.addEventListener('click', () => {
+      if (this.customRound && this.activeHoleIdx + 1 === this.roundHoles.length) {
+        this.startNewRound(this.roundHoles[0].number - 1, undefined, this.roundHoles.length);
+        return;
+      }
       const next = (this.activeHoleIdx + 1) % this.roundHoles.length;
       this.loadHole(next);
     });
@@ -984,6 +988,14 @@ class GolfGameApp {
     const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
     if (holeSel) {
       holeSel.innerHTML = '';
+      if (course.id === 'castrop') {
+        holeSel.add(new Option('A1 · A–B (18 Löcher)', '1'));
+        holeSel.add(new Option('B1 · B–C (18 Löcher)', '10'));
+        holeSel.add(new Option('C1 · C–A (18 Löcher)', '19'));
+        holeSel.value = String(getActiveCourse().id === course.id ? this.roundHoles[0].number : 1);
+        if (holeSel.selectedIndex < 0) holeSel.selectedIndex = 0;
+        return;
+      }
       for (const h of course.holes) {
         holeSel.add(new Option(`Loch ${h.number} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
       }
@@ -1001,6 +1013,10 @@ class GolfGameApp {
 
   private startNewRound(startHoleIdx: number, save?: RoundSave, length?: number): void {
     window.clearTimeout(this.pendingResetTimer);
+    if (getActiveCourse().id === 'castrop') {
+      length ??= 18;
+      if (length === 18) startHoleIdx = Math.floor(startHoleIdx / 9) * 9;
+    }
     this.customRound = length !== undefined;
     this.roundHoles = length
       ? roundSequence(getActiveHoles(), startHoleIdx + 1, length)
@@ -1677,7 +1693,7 @@ class GolfGameApp {
         : this.players.map((p, idx) => `${p.name}: ${p.scores[this.activeHoleIdx] ?? this.holeStates[idx].strokes}`).join(' · ');
 
     const nextBtn = document.getElementById('btn-next-hole')!;
-    nextBtn.textContent = this.activeHoleIdx === holes.length - 1 ? 'Play Again (Hole 1)' : 'Next Hole';
+    nextBtn.textContent = this.activeHoleIdx === holes.length - 1 ? 'Erneut spielen' : 'Nächstes Loch';
 
     document.getElementById('hole-complete-card')!.hidden = false;
     this.postToCastParent({ type: 'holeComplete', scoreLabel: label, ...this.getTelemetry(true) });

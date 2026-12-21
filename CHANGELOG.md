@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel als 27-Loch-Platz](plans/review/2026-12-21-castrop27.md)
+
+- [golf-core] [web] Gemeinsame Kursdatei mit Satellitenbild und Skizze im Editor. 18 Löcher ab A1, B1 oder C1 mit passender Stableford-Wertung.
+- [mobile] [protocol] Kurs-ID `castrop`, zyklische Platznummern bis 27. Spielstände der drei vorläufigen IDs sind inkompatibel.
+- npm run build, npm run test:golf (108 Flugtests und 6 Webtests), flutter analyze und flutter test (37) bestanden. TV-Test offen.
+
 ## 2026-12-21 — [Castrop-Rauxel mit drei Neunern](plans/review/2026-12-21-castrop.md)
 
 - [golf-core] 27 Bahnen nach Platzplan und Satellitenbild mit angenähertem Relief, Gelb/Rot und Vorgaben für zwei Durchgänge.
