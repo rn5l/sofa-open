@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Waldflächen, Dortmunder Platzrand und schärfere Konturen](plans/review/2026-12-21-waldflaechen.md)
+
+- [web] Wald als Kulisse oder Aus zeichnen. Vereinfachte entfernte Kronen, aktive Grün- und Bunkerkanten nach der Texturfilterung glätten.
+- [golf-core] [tools] Fünf Waldstreifen um die Dortmunder Rennbahn, weniger zufällige Randbäume. Castrops 23 Waldflächen behalten Deep Rough.
+- Generatorvergleich, Golf-Tests, Receiver- und Web-Build sowie Browserprüfung erfolgreich. Wald auf B3 im TV-Profil mit 76 % weniger Dreiecken. Reale TV-Bildrate offen.
+
 ## 2026-12-21 — [Wege und Sommerwald](plans/review/2026-12-21-sommerwald.md)
 
 - [web] Offene Wege zeichnen, Punkte und Breite bearbeiten, löschen und rückgängig machen. Castrops Waldflächen erhalten instanzierte Baumkronen und Unterwuchs.

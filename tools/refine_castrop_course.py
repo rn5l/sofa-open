@@ -442,7 +442,7 @@ def woodland(image, course):
     dense[1615:] = 0
     dense[:355, 1300:] = 0
     north = points("1385,24 1560,26 1710,65 1844,34 1998,33 2017,183 2002,354 1938,356 1841,313 1712,258 1590,171 1517,151")
-    course["sharedZones"].append(dict(id="wald-nord", surface="deep_rough", contour=poly_world(north)))
+    course["sharedZones"].append(dict(id="wald-nord", surface="deep_rough", woodland=True, contour=poly_world(north)))
     for c in components(cv.erode(dense, np.ones((13, 13), "uint8"))):
         if cv.contourArea(c) < 1550:
             continue
@@ -450,7 +450,7 @@ def woodland(image, course):
         if len(outline) < 5:
             continue
         x, y, _, _ = cv.boundingRect(c)
-        zone = dict(id=f'wald-{x}-{y}', surface='deep_rough', contour=poly_world(outline.tolist()))
+        zone = dict(id=f'wald-{x}-{y}', surface='deep_rough', woodland=True, contour=poly_world(outline.tolist()))
         # Reject any smoothed boundary that encloses a protected clearing.
         inside = cv.fillPoly(np.zeros_like(mask), [smooth(zone)], 1)
         if not cv.countNonZero(inside & (1-mask)):

@@ -79,7 +79,9 @@ export interface CoastlineSpec {
 
 export interface SharedSurfaceZone {
   id: string;
-  surface: 'fairway' | 'green' | 'bunker' | 'water' | 'driving_range' | 'deep_rough' | 'ob';
+  /** Optional tree cover for a deep-rough hazard. Standalone forest is decorative. */
+  woodland?: boolean;
+  surface: 'forest' | 'fairway' | 'green' | 'bunker' | 'water' | 'driving_range' | 'deep_rough' | 'ob';
   contour: Vec2[];
   depth?: number;
   elevation?: number;

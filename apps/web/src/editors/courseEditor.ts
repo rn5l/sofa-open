@@ -145,13 +145,17 @@ function updateBoundsFromContour(zone: BunkerZone | WaterZone | GreenSpec): void
 }
 
 class CourseEditorApp {
-  private pathDraft?: Vec2[];
+  private drawingForest = false;
+  private draftPoints?: Vec2[];
 
   private updateDraft(points?: Vec2[]): void {
-    this.pathDraft = points;
+    this.draftPoints = points;
     document.getElementById('path-tools')!.hidden = !points;
     document.getElementById('draw-path')!.hidden = !!points;
-    document.querySelector<HTMLButtonElement>('#path-finish')!.disabled = !points || points.length < 2;
+    document.getElementById('draw-forest')!.hidden = !!points;
+    document.getElementById('draft-help')!.textContent = this.drawingForest
+      ? 'Waldrand anklicken · mindestens 3 Punkte' : 'Weg anklicken · mindestens 2 Punkte';
+    document.querySelector<HTMLButtonElement>('#path-finish')!.disabled = !points || points.length < (this.drawingForest ? 3 : 2);
     document.querySelector<HTMLButtonElement>('#path-back')!.disabled = !points?.length;
     this.drawMap();
   }
@@ -310,7 +314,7 @@ class CourseEditorApp {
   }
 
   private loadActiveCourseIntoEditor(courseId: string): void {
-    if (this.pathDraft) this.updateDraft();
+    if (this.draftPoints) this.updateDraft();
     setActiveCourse(courseId);
     // The DEM lives in a separate file. Keep its original reference across
     // edits instead of serializing it into every undo step and saved course.
@@ -397,7 +401,7 @@ class CourseEditorApp {
   }
 
   private selectHole(idx: number): void {
-    if (this.pathDraft) this.updateDraft();
+    if (this.draftPoints) this.updateDraft();
     this.holeIdx = Math.max(0, Math.min(this.course.holes.length - 1, idx));
     this.holeSelect.value = String(this.holeIdx);
     const h = this.hole;
@@ -471,7 +475,7 @@ class CourseEditorApp {
   }
 
   private restoreEdit(direction: 'undo' | 'redo'): void {
-    if (this.pathDraft) this.updateDraft();
+    if (this.draftPoints) this.updateDraft();
     const from = direction === 'undo' ? this.undoStack : this.redoStack;
     const to = direction === 'undo' ? this.redoStack : this.undoStack;
     const previous = from.pop();
@@ -641,12 +645,28 @@ class CourseEditorApp {
       this.sync3DAndUI('Added bush');
     });
 
-    document.getElementById('draw-path')!.onclick = () => this.updateDraft([]);
+    for (const id of ['draw-path', 'draw-forest']) {
+      document.getElementById(id)!.onclick = () => {
+        this.drawingForest = id === 'draw-forest';
+        this.updateDraft([]);
+      };
+    }
     document.getElementById('path-cancel')!.onclick = () => this.updateDraft();
-    document.getElementById('path-back')!.onclick = () => this.updateDraft(this.pathDraft?.slice(0, -1));
+    document.getElementById('path-back')!.onclick = () => this.updateDraft(this.draftPoints?.slice(0, -1));
     document.getElementById('path-finish')!.onclick = () => {
-      const points = this.pathDraft;
-      if (!points || points.length < 2) return;
+      const points = this.draftPoints;
+      if (!points || points.length < (this.drawingForest ? 3 : 2)) return;
+      if (this.drawingForest) {
+        if (points.length < 3) return;
+        const zones = this.course.sharedZones ??= [];
+        let number = zones.length + 1;
+        while (zones.some(zone => zone.id === 'Wald ' + number)) number++;
+        const index = zones.push({ id: 'Wald ' + number, surface: 'forest', contour: points }) - 1;
+        this.selection = { kind: 'sharedZone', index };
+        this.updateDraft();
+        this.sync3DAndUI('Wald angelegt');
+        return;
+      }
       const paths = this.course.environment!.paths ??= [];
       this.selection = { kind: 'path', index: paths.push({ width: 3, points }) - 1 };
       this.updateDraft();
@@ -742,11 +762,11 @@ class CourseEditorApp {
         return;
       }
 
-      if (this.pathDraft) {
+      if (this.draftPoints) {
         const point = this.screenToWorld(sx, sy);
-        const last = this.pathDraft[this.pathDraft.length - 1];
+        const last = this.draftPoints[this.draftPoints.length - 1];
         if (!last || Math.hypot(last.x - point.x, last.z - point.z) >= .25) {
-          this.updateDraft([...this.pathDraft, point]);
+          this.updateDraft([...this.draftPoints, point]);
         }
         return;
       }
@@ -1281,13 +1301,14 @@ class CourseEditorApp {
         else ctx.lineTo(sp.sx, sp.sy);
       });
       ctx.closePath();
-      if (sz.surface === 'water') ctx.fillStyle = '#2563eb';
+      if (sz.surface === 'forest' || sz.woodland) ctx.fillStyle = 'rgba(12, 73, 45, .72)';
+      else if (sz.surface === 'water') ctx.fillStyle = '#2563eb';
       else if (sz.surface === 'green') ctx.fillStyle = 'rgba(126, 211, 93, 0.72)';
       else if (sz.surface === 'bunker') ctx.fillStyle = '#e6d39c';
       else if (sz.surface === 'deep_rough' || sz.surface === 'ob') ctx.fillStyle = 'rgba(17, 56, 32, 0.58)';
       else ctx.fillStyle = 'rgba(130, 195, 92, 0.16)';
       const boundary = sz.surface === 'deep_rough' || sz.surface === 'ob';
-      if (!this.outlineOnly || !boundary) drawSurface(sz.surface === 'water' ? '#93c5fd' : '#bef264');
+      if (!this.outlineOnly || !boundary) drawSurface(sz.surface === 'forest' ? '#34d399' : sz.surface === 'water' ? '#93c5fd' : '#bef264');
       if (boundary) {
         ctx.save();
         ctx.setLineDash([5, 4]);
@@ -1496,14 +1517,20 @@ class CourseEditorApp {
     };
 
     const sel = this.selection;
-    const line = this.pathDraft ?? (sel?.kind === 'path' ? env?.paths?.[sel.index]?.points : undefined);
+    const line = this.draftPoints ?? (sel?.kind === 'path' ? env?.paths?.[sel.index]?.points : undefined);
     if (line) {
       ctx.beginPath();
       ctx.strokeStyle = '#22d3ee';
       ctx.lineWidth = 2;
-      for (const p of line) {
+      const closed = this.draftPoints && this.drawingForest && line.length >= 3;
+      for (const p of closed ? sampleOrganicContour(line, 4) : line) {
         const { sx, sy } = this.worldToScreen(p.x, p.z);
         ctx.lineTo(sx, sy);
+      }
+      if (closed) {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(25, 100, 45, .45)';
+        ctx.fill();
       }
       ctx.stroke();
       line.forEach((p, i) => drawDot(p.x, p.z, '#fef3c7', 5, sel?.kind === 'path' && sel.pointIndex === i));
@@ -1553,7 +1580,7 @@ class CourseEditorApp {
     (this.course.sharedZones ?? []).forEach((sz, szi) => {
       if (sz.contour.length < 3) return;
       const isSel = sel?.kind === 'sharedZone' && sel.index === szi;
-      if (sz.surface === 'deep_rough' || sz.surface === 'ob' || isSel) {
+      if (sz.surface === 'deep_rough' || sz.surface === 'ob' || sz.surface === 'forest' || isSel) {
         const c = getPolyCenter(sz.contour);
         drawDot(c.x, c.z, '#f97316', 5, isSel && sel.pointIndex === undefined);
       }
@@ -1740,7 +1767,7 @@ class CourseEditorApp {
     this.structureSelect.value = sel?.kind === 'structure' ? String(sel.index) : '';
     this.roughSelect.replaceChildren(new Option('Select…', ''));
     (this.course.sharedZones ?? []).forEach((zone, i) => {
-      if (zone.surface !== 'deep_rough' && zone.surface !== 'ob') return;
+      if (zone.surface !== 'deep_rough' && zone.surface !== 'ob' && zone.surface !== 'forest') return;
       this.roughSelect.add(new Option(zone.id, String(i)));
     });
     if (sel?.kind === 'sharedZone') this.roughSelect.value = String(sel.index);
@@ -1920,16 +1947,22 @@ class CourseEditorApp {
       this.inspectorEl.appendChild(remove);
     } else if (sel.kind === 'sharedZone' && this.course.sharedZones?.[sel.index]) {
       const sz = this.course.sharedZones[sel.index];
-      title.textContent = `${sz.surface === 'deep_rough' ? 'Deep Rough (OB)' : sz.surface} (${sz.contour.length} pts)`;
+      title.textContent = `${sz.surface === 'forest' ? 'Wald (Kulisse)' : sz.woodland ? 'Wald (Aus)' : sz.surface === 'deep_rough' ? 'Deep Rough (OB)' : sz.surface} (${sz.contour.length} pts)`;
       const surfRow = document.createElement('label');
       surfRow.className = 'field';
       surfRow.innerHTML = '<span>Surface</span>';
       const surfSel = document.createElement('select');
       surfSel.innerHTML =
-        '<option value="deep_rough">Deep Rough (OB)</option><option value="ob">OB</option><option value="water">Water</option><option value="green">Green</option><option value="fairway">Fairway</option><option value="driving_range">Driving Range</option><option value="bunker">Bunker</option>';
-      surfSel.value = sz.surface;
+        '<option value="forest">Wald (Kulisse)</option><option value="woodland">Wald (Aus)</option><option value="deep_rough">Deep Rough (OB)</option><option value="ob">OB</option><option value="water">Water</option><option value="green">Green</option><option value="fairway">Fairway</option><option value="driving_range">Driving Range</option><option value="bunker">Bunker</option>';
+      surfSel.value = sz.woodland ? 'woodland' : sz.surface;
       surfSel.addEventListener('change', () => {
-        sz.surface = surfSel.value as typeof sz.surface;
+        if (surfSel.value === 'woodland') {
+          sz.surface = 'deep_rough';
+          sz.woodland = true;
+        } else {
+          delete sz.woodland;
+          sz.surface = surfSel.value as typeof sz.surface;
+        }
         this.sync3DAndUI('Updated zone surface');
       });
       surfRow.appendChild(surfSel);

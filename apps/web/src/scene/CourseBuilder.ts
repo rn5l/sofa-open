@@ -232,6 +232,14 @@ function buildHoleFairwayPolygons(hole: HoleDefinition): SdfPolygon[] {
   return [buildFairwayPolygon(hole.fairwayPath)];
 }
 
+// Keep the pixel budget roughly fixed and use square world-space texels
+// on long holes. Limit the aspect ratio for device texture limits.
+function holeResolution(bounds: SplatBounds, side: number) {
+  const scale = THREE.MathUtils.clamp(Math.sqrt(
+    (bounds.maxX - bounds.minX) / (bounds.maxZ - bounds.minZ)), .5, 2);
+  return { width: Math.round(side * scale), height: Math.round(side / scale) };
+}
+
 function getCourseWorldBounds(): SplatBounds {
   return getActiveCourse().environment?.bounds ?? {
     minX: -440,
@@ -1362,7 +1370,7 @@ export class CourseBuilder {
     // --- Channel G: Neighboring Greens (255) & Fringes (145) + Shared Practice Greens ---
     cctx.clearRect(0, 0, width, height);
     cctx.save();
-    cctx.filter = `blur(${Math.max(1.2, 0.5 * pxPerMeter).toFixed(1)}px)`;
+    cctx.filter = `blur(${Math.max(.35, .18 * pxPerMeter).toFixed(1)}px)`;
 
     for (const h of holes) {
       if (h.number === excludeHoleNumber) continue;
@@ -1384,7 +1392,7 @@ export class CourseBuilder {
     // --- Channel B: Neighboring Holes' & Shared Sculpted Bunkers ---
     cctx.clearRect(0, 0, width, height);
     cctx.save();
-    cctx.filter = `blur(${Math.max(1.2, 0.45 * pxPerMeter).toFixed(1)}px)`;
+    cctx.filter = `blur(${Math.max(.35, .15 * pxPerMeter).toFixed(1)}px)`;
     cctx.fillStyle = '#ffffff';
     for (const h of holes) {
       if (h.number === excludeHoleNumber) continue;
@@ -1579,8 +1587,8 @@ export class CourseBuilder {
    * - A: Water Basins SDF (4 m range, >= 1, including shared nearby ponds from any hole)
    */
   private bakeActiveHoleSdfMap(hole: HoleDefinition, bounds: SplatBounds): THREE.DataTexture {
-    const size = this.quality === 'tv' ? 192 : 320;
-    const d = new Uint8Array(size * size * 4);
+    const { width, height } = holeResolution(bounds, this.quality === 'tv' ? 192 : 320);
+    const d = new Uint8Array(width * height * 4);
 
     const spanX = bounds.maxX - bounds.minX;
     const spanZ = bounds.maxZ - bounds.minZ;
@@ -1632,11 +1640,11 @@ export class CourseBuilder {
       return val < minByte ? minByte : val;
     };
 
-    for (let py = 0; py < size; py++) {
-      const wz = bounds.minZ + ((py + 0.5) / size) * spanZ;
-      for (let px = 0; px < size; px++) {
-        const wx = bounds.minX + ((px + 0.5) / size) * spanX;
-        const idx = (py * size + px) * 4;
+    for (let py = 0; py < height; py++) {
+      const wz = bounds.minZ + ((py + 0.5) / height) * spanZ;
+      for (let px = 0; px < width; px++) {
+        const wx = bounds.minX + ((px + 0.5) / width) * spanX;
+        const idx = (py * width + px) * 4;
 
         // R: Smooth closed spline/contour fairway SDF (zero segment-joint ripples)
         let fwDist = -7.0;
@@ -1669,7 +1677,7 @@ export class CourseBuilder {
     }
 
     // Use DataTexture so A=1 outside water never Canvas-premultiplies & crushes R/G/B SDF channels!
-    const tex = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
+    const tex = new THREE.DataTexture(d, width, height, THREE.RGBAFormat);
     tex.flipY = false;
     tex.colorSpace = THREE.NoColorSpace;
     tex.premultiplyAlpha = false;
@@ -2016,10 +2024,12 @@ export class CourseBuilder {
           vec4 sdf = texture2D(uActiveSdfMap, clamp(sdfUv, vec2(0.002), vec2(0.998)));
 
           float sdfFw = smoothstep(0.455, 0.535, sdf.r);
-          float sdfGreen = smoothstep(0.482, 0.518, sdf.g);
-          float sdfFringe = smoothstep(0.26, 0.36, sdf.g);
-          float sdfBunker = smoothstep(0.478, 0.522, sdf.b);
-          float sdfBunkerLip = smoothstep(0.37, 0.495, sdf.b) * (1.0 - smoothstep(0.515, 0.68, sdf.b));
+          // Bake only the background here. Resolve the active edges after filtering.
+          float edgeWeight = ${bakeMode ? '0.0' : 'inSdf'};
+          float sdfGreen = smoothstep(0.492, 0.508, sdf.g);
+          float sdfFringe = smoothstep(0.292, 0.328, sdf.g);
+          float sdfBunker = smoothstep(0.49, 0.51, sdf.b);
+          float sdfBunkerLip = smoothstep(0.435, 0.49, sdf.b) * (1.0 - smoothstep(0.51, 0.565, sdf.b));
           float sdfWater = smoothstep(0.495, 0.545, sdf.a);
 
           float teeSdfMen = uTeeRadiiMen.x > 0.0
@@ -2032,10 +2042,10 @@ export class CourseBuilder {
           float analyticTeeMask = (1.0 - smoothstep(-0.35, 0.75, teeSdfVal))${bakeMode ? ' * uUseActiveSdf' : ''};
           float teeRimShade = (smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal)))${bakeMode ? ' * uUseActiveSdf' : ''};
           float fairwayMask = max(max(smoothstep(0.18, 0.72, sp.r), sdfFw * inSdf), analyticTeeMask);
-          float fringeMask = max(smoothstep(0.24, 0.56, sp.g), sdfFringe * inSdf);
-          float greenMask = max(smoothstep(0.68, 0.90, sp.g), sdfGreen * inSdf);
-          float bunkerMask = max(smoothstep(0.28, 0.68, sp.b), sdfBunker * inSdf);
-          float bunkerLip = max(smoothstep(0.14, 0.44, sp.b) * (1.0 - smoothstep(0.56, 0.86, sp.b)), sdfBunkerLip * inSdf);
+          float fringeMask = max(smoothstep(0.34, 0.46, sp.g), sdfFringe * edgeWeight);
+          float greenMask = max(smoothstep(0.74, 0.84, sp.g), sdfGreen * edgeWeight);
+          float bunkerMask = max(smoothstep(0.42, 0.54, sp.b), sdfBunker * edgeWeight);
+          float bunkerLip = max(smoothstep(0.32, 0.47, sp.b) * (1.0 - smoothstep(0.51, 0.64, sp.b)), sdfBunkerLip * edgeWeight);
           float waterBedMask = max(smoothstep(0.20, 0.74, sp.a), sdfWater * inSdf);
 
           // Soft velvety park rough variation + unplayable deep rough islands
@@ -2058,10 +2068,10 @@ export class CourseBuilder {
           fairwayCol *= (1.0 - teeRimShade * 0.16);
 
           vec3 greenCol = mix(uColGreenA, uColGreenB, mix(0.5, smoothstep(0.2, 0.8, grStripe), uStripeStrength));
-          vec3 fringeCol = mix(uColFairwayB, uColGreenA, 0.55);
+          vec3 fringeCol = mix(uColFairwayB, uColGreenA, 0.38);
 
           vec3 surfCol = mix(roughCol, fairwayCol, fairwayMask);
-          surfCol = mix(surfCol, fringeCol, fringeMask * (1.0 - greenMask));
+          surfCol = mix(surfCol, fringeCol, fringeMask);
           surfCol = mix(surfCol, greenCol, greenMask);
 
           // Optional Dortmund Galopprennbahn sand race track + narrow outer perimeter path
@@ -2106,8 +2116,7 @@ export class CourseBuilder {
           surfCol = mix(surfCol, uColWaterBed, waterBedMask * 0.86);
     `;
 
-    // Bake procedural terrain albedo once per hole into mipmapped textures so every
-    // runtime terrain fragment performs a single texture fetch (editor keeps live shader).
+    // Cache the background albedo. Keep the compact distance map for close-up edges.
     if (this.renderer && !hasCoastalCliffs) {
       const bakeBody = buildBodyGlsl(true);
       if (
@@ -2133,9 +2142,10 @@ export class CourseBuilder {
       }
       this.activeAlbedoTarget?.dispose();
       const activeRes = this.quality === 'high' ? 2048 : this.quality === 'medium' ? 1536 : 1024;
+      const resolution = holeResolution(activeBounds, activeRes);
       const activeTarget = this.bakeAlbedoTarget(
-        activeRes,
-        activeRes,
+        resolution.width,
+        resolution.height,
         activeBounds,
         terrainUniforms,
         declarationsGlsl,
@@ -2148,9 +2158,7 @@ export class CourseBuilder {
       );
       this.activeAlbedoTarget = activeTarget;
 
-      // Input splat/SDF maps are no longer needed at runtime once baked into GPU textures.
       splatTex.dispose();
-      sdfTex.dispose();
 
       const worldTex = this.worldAlbedoCache.target.texture;
       const activeTex = activeTarget.texture;
@@ -2178,7 +2186,13 @@ export class CourseBuilder {
         });
         bakedMat.customProgramCacheKey = () => 'golf-high-baked-terrain-v1';
       }
+      bakedMat.userData.sdfTex = sdfTex;
       bakedMat.onBeforeCompile = (shader) => {
+        for (const key of ['uActiveSdfMap', 'uColFairwayB', 'uColGreenA', 'uColGreenB',
+          'uColBunker', 'uColBunkerEdge', 'uStripeStrength']) shader.uniforms[key] = terrainUniforms[key];
+        shader.uniforms.uStripeAxis = { value: new THREE.Vector2(
+          .8 * holeDir.x + .55 * holeDir.z, .8 * holeDir.z - .55 * holeDir.x
+        ).multiplyScalar(2.1) };
         shader.uniforms.uWorldAlbedoMap = { value: worldTex };
         shader.uniforms.uActiveAlbedoMap = { value: activeTex };
         shader.uniforms.uWorldBounds = {
@@ -2207,7 +2221,13 @@ export class CourseBuilder {
         shader.fragmentShader = shader.fragmentShader
           .replace(
             '#include <common>',
-            '#include <common>\nuniform sampler2D uWorldAlbedoMap;\nuniform sampler2D uActiveAlbedoMap;\nvarying vec2 vWorldUv;\nvarying vec2 vActiveUv;'
+            `#include <common>
+            uniform sampler2D uWorldAlbedoMap, uActiveAlbedoMap, uActiveSdfMap;
+            uniform vec3 uColFairwayB, uColGreenA, uColGreenB, uColBunker, uColBunkerEdge;
+            uniform vec4 uActiveBounds;
+            uniform vec2 uStripeAxis;
+            uniform float uStripeStrength;
+            varying vec2 vWorldUv, vActiveUv;`
           )
           .replace(
             '#include <color_fragment>',
@@ -2216,7 +2236,25 @@ export class CourseBuilder {
             vec3 baked = (aIn.x * aIn.y > 0.5)
               ? texture2D(uActiveAlbedoMap, vActiveUv).rgb
               : texture2D(uWorldAlbedoMap, clamp(vWorldUv, vec2(0.001), vec2(0.999))).rgb;
-            diffuseColor.rgb *= baked * baked;`
+            vec3 turf = baked * baked;
+            // Keep the edge approximately one screen pixel wide at a distance.
+            vec2 field = texture2D(uActiveSdfMap, vActiveUv).gb * aIn.x * aIn.y;
+            vec2 aa = clamp(.65 * fwidth(field), vec2(.008, .01), vec2(.15));
+            if (field.x > .15) {
+              float fringe = smoothstep(.31 - aa.x, .31 + aa.x, field.x);
+              float green = smoothstep(.5 - aa.x, .5 + aa.x, field.x);
+              float phase = dot(uActiveBounds.xy + vActiveUv * uActiveBounds.zw, uStripeAxis);
+              float stripe = smoothstep(.2, .8, .5 + .5 * sin(phase));
+              turf = mix(turf, mix(uColFairwayB, uColGreenA, .38), fringe);
+              turf = mix(turf, mix(uColGreenA, uColGreenB, mix(.5, stripe, uStripeStrength)), green);
+            }
+            if (field.y > .3) {
+              float sand = smoothstep(.5 - aa.y, .5 + aa.y, field.y);
+              float lip = smoothstep(.43 - aa.y, .49 + aa.y, field.y);
+              turf = mix(turf, uColBunkerEdge, .72 * lip);
+              turf = mix(turf, uColBunker * (.76 + .22 * smoothstep(.5, .65, field.y)), sand);
+            }
+            diffuseColor.rgb *= turf;`
           );
       };
       return bakedMat;
@@ -2409,7 +2447,7 @@ export class CourseBuilder {
     if (this.greenGridVisible) this.buildGreenSlopeGrid(hole);
 
     // Auto-scattered tall wild grass tufts inside deep_rough OB meadows (distance-culled for TV/Medium)
-    this.buildDeepRoughVegetation(hole);
+    this.buildZoneVegetation(hole);
 
     // Full Dortmund infield trees & bushes across all 9 holes
     this.buildCourseTrees(hole);
@@ -2433,9 +2471,9 @@ export class CourseBuilder {
     return minSq;
   }
 
-  private buildDeepRoughVegetation(hole: HoleDefinition): void {
+  private buildZoneVegetation(hole: HoleDefinition): void {
     const zones = (getActiveCourse().sharedZones ?? []).filter(
-      (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
+      (sz) => (sz.surface === 'forest' || sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
     );
     if (zones.length === 0) return;
 
@@ -2446,22 +2484,27 @@ export class CourseBuilder {
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
     const woodland: WoodlandSite[] = [];
+    const distant: WoodlandSite[] = [];
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
-      if (getActiveCourse().id === 'castrop' && sz.surface === 'deep_rough' && sz.id.startsWith('wald-')) {
+      if (sz.surface === 'forest' || sz.woodland) {
         // Jitter a world-aligned lattice. Cull individual sites so even a
         // large forest with its centre far from the hole has a visible edge.
-        const reach = isFast ? 175 : 320;
+        const reach = isFast ? 200 : 320;
+        if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
+            (reach + Math.hypot(stats.rx, stats.rz)) ** 2) continue;
         const spacing = isFast ? 9 : 7;
         for (let i = Math.floor((stats.cx - stats.rx) / spacing); i * spacing < stats.cx + stats.rx; i++) {
           for (let j = Math.floor((stats.cz - stats.rz) / spacing); j * spacing < stats.cz + stats.rz; j++) {
             const random = mulberry32((i * 73856093) ^ (j * 19349663));
             const x = (i + .2 + random() * .6) * spacing;
             const z = (j + .2 + random() * .6) * spacing;
-            if (this.distanceToHoleCorridorSq(x, z, route) > reach * reach || !pointInPolygon(x, z, smooth)) continue;
-            woodland.push({ x, z, y: this.sampleRenderedHeight(x, z), seed: random() });
+            const distanceSq = this.distanceToHoleCorridorSq(x, z, route);
+            if (distanceSq > reach * reach || !pointInPolygon(x, z, smooth)) continue;
+            const layer = distanceSq > (isFast ? 48 : 100) ** 2 ? distant : woodland;
+            layer.push({ x, z, y: this.sampleRenderedHeight(x, z), seed: random() });
           }
         }
         continue;
@@ -2500,7 +2543,8 @@ export class CourseBuilder {
       }
     }
 
-    if (woodland.length) this.activeHoleGroup.add(summerWood(woodland, !isFast));
+    if (woodland.length) this.activeHoleGroup.add(summerWood(woodland, isFast ? 1 : 2));
+    if (distant.length) this.activeHoleGroup.add(summerWood(distant, 0));
     if (tufts.length === 0) return;
     const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
     const tuftMat = isFast

@@ -20100,6 +20100,7 @@
     {
       "id": "wald-nord",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 168.99,
@@ -20154,6 +20155,7 @@
     {
       "id": "wald-230-1555",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -747.68,
@@ -20180,6 +20182,7 @@
     {
       "id": "wald-861-1455",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -248.7,
@@ -20218,6 +20221,7 @@
     {
       "id": "wald-200-1274",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -750.87,
@@ -20260,6 +20264,7 @@
     {
       "id": "wald-323-1255",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -634.49,
@@ -20294,6 +20299,7 @@
     {
       "id": "wald-546-1234",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -440.0,
@@ -20324,6 +20330,7 @@
     {
       "id": "wald-910-1189",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -196.09,
@@ -20406,6 +20413,7 @@
     {
       "id": "wald-371-1088",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -491.01,
@@ -20452,6 +20460,7 @@
     {
       "id": "wald-771-1085",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -202.46,
@@ -20514,6 +20523,7 @@
     {
       "id": "wald-469-1038",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -560.36,
@@ -20568,6 +20578,7 @@
     {
       "id": "wald-712-1028",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -299.71,
@@ -20610,6 +20621,7 @@
     {
       "id": "wald-2138-954",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 785.94,
@@ -20648,6 +20660,7 @@
     {
       "id": "wald-44-934",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -696.67,
@@ -20758,6 +20771,7 @@
     {
       "id": "wald-472-913",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -514.93,
@@ -20788,6 +20802,7 @@
     {
       "id": "wald-1013-908",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -111.59,
@@ -20826,6 +20841,7 @@
     {
       "id": "wald-2240-883",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 850.51,
@@ -20864,6 +20880,7 @@
     {
       "id": "wald-1649-881",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 379.42,
@@ -20962,6 +20979,7 @@
     {
       "id": "wald-781-855",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": -273.41,
@@ -20992,6 +21010,7 @@
     {
       "id": "wald-2165-735",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 801.09,
@@ -21030,6 +21049,7 @@
     {
       "id": "wald-2052-657",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 706.23,
@@ -21064,6 +21084,7 @@
     {
       "id": "wald-1950-603",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 620.14,
@@ -21094,6 +21115,7 @@
     {
       "id": "wald-1379-380",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 653.62,
@@ -21220,6 +21242,7 @@
     {
       "id": "wald-1214-8",
       "surface": "deep_rough",
+      "woodland": true,
       "contour": [
         {
           "x": 32.68,
