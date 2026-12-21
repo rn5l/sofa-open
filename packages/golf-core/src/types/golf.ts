@@ -146,12 +146,29 @@ export interface CourseEnvironmentSpec {
   referenceOverlays?: CourseOverlayCalibration[];
 }
 
+export interface TerrainHeightmap {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  cols: number;
+  rows: number;
+  minY: number;
+  scaleY: number;
+  refElevationNhn?: number;
+  resolutionM?: number;
+  source?: string;
+  /** Little-endian uint16 raster encoded as base64: y = minY + u16 * scaleY */
+  dataBase64: string;
+}
+
 export interface CourseDefinition {
   id: string;
   name: string;
   location: string;
   par: number;
   environment?: CourseEnvironmentSpec;
+  heightmap?: TerrainHeightmap;
   raceTrack?: RaceTrackSpec;
   elevationNodes?: ElevationNode[];
   sharedZones?: SharedSurfaceZone[];

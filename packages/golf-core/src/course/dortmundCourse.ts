@@ -1,5 +1,6 @@
 import castropJson from './castrop.course.json';
 import dortmundJson from './dortmund.course.json';
+import dortmundHeightmap from './dortmund.heightmap.json';
 import pebbleBeachJson from './pebble-beach.course.json';
 import type {
   CoastlineSpec,
@@ -12,6 +13,7 @@ import type {
   SurfaceType,
   TeeBox,
   TeeBoxCategory,
+  TerrainHeightmap,
   Vec2
 } from '../types/golf';
 
@@ -79,6 +81,7 @@ function normalizeCourse(raw: CourseDefinition): CourseDefinition {
     location: raw.location || 'Dortmund-Wambel, Germany',
     par: raw.par || raw.holes.reduce((s, h) => s + h.par, 0),
     environment: env,
+    ...(raw.heightmap ? { heightmap: raw.heightmap } : {}),
     elevationNodes: raw.elevationNodes ?? [],
     sharedZones: raw.sharedZones ?? [],
     structures: raw.structures ?? [],
@@ -88,7 +91,10 @@ function normalizeCourse(raw: CourseDefinition): CourseDefinition {
 }
 
 const COURSE_REGISTRY: Record<string, CourseDefinition> = {
-  dortmund: normalizeCourse(dortmundJson as unknown as CourseDefinition),
+  dortmund: normalizeCourse({
+    ...(dortmundJson as unknown as CourseDefinition),
+    heightmap: dortmundHeightmap as TerrainHeightmap
+  }),
   castrop: normalizeCourse(castropJson as unknown as CourseDefinition),
   'pebble-beach': normalizeCourse(pebbleBeachJson as unknown as CourseDefinition)
 };
@@ -500,8 +506,88 @@ export function sampleCoastlineSignedDistance(x: number, z: number, coastline: C
   return a + (b - a) * tz;
 }
 
+const heightmapCache = new WeakMap<TerrainHeightmap, Float32Array>();
+
+function decodeHeightmapGrid(hm: TerrainHeightmap): Float32Array {
+  let cached = heightmapCache.get(hm);
+  if (cached) return cached;
+
+  const expected = hm.cols * hm.rows;
+  const byteLen = expected * 2;
+  let bytes: Uint8Array;
+  const nodeBuffer = (globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } }).Buffer;
+  if (typeof atob === 'function') {
+    const bin = atob(hm.dataBase64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+  } else if (nodeBuffer) {
+    bytes = nodeBuffer.from(hm.dataBase64, 'base64');
+  } else {
+    throw new Error('No base64 decoder available for TerrainHeightmap');
+  }
+
+  const out = new Float32Array(expected);
+  const count = Math.min(expected, Math.floor(Math.min(bytes.length, byteLen) / 2));
+  const minY = hm.minY;
+  const scaleY = hm.scaleY;
+  for (let i = 0; i < count; i++) {
+    const u16 = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
+    out[i] = minY + u16 * scaleY;
+  }
+  heightmapCache.set(hm, out);
+  return out;
+}
+
+function sampleHeightmap(x: number, z: number, hm: TerrainHeightmap): number {
+  const grid = decodeHeightmapGrid(hm);
+  const spanX = Math.max(1e-6, hm.maxX - hm.minX);
+  const spanZ = Math.max(1e-6, hm.maxZ - hm.minZ);
+  let fx = ((x - hm.minX) / spanX) * (hm.cols - 1);
+  let fz = ((z - hm.minZ) / spanZ) * (hm.rows - 1);
+  if (fx < 0) fx = 0;
+  else if (fx > hm.cols - 1) fx = hm.cols - 1;
+  if (fz < 0) fz = 0;
+  else if (fz > hm.rows - 1) fz = hm.rows - 1;
+
+  const c0 = Math.floor(fx);
+  const r0 = Math.floor(fz);
+  const c1 = c0 + 1 < hm.cols ? c0 + 1 : c0;
+  const r1 = r0 + 1 < hm.rows ? r0 + 1 : r0;
+  const tx = fx - c0;
+  const tz = fz - r0;
+
+  const i00 = r0 * hm.cols + c0;
+  const i10 = r0 * hm.cols + c1;
+  const i01 = r1 * hm.cols + c0;
+  const i11 = r1 * hm.cols + c1;
+
+  const v00 = grid[i00];
+  const v10 = grid[i10];
+  const v01 = grid[i01];
+  const v11 = grid[i11];
+  const a = v00 + (v10 - v00) * tx;
+  const b = v01 + (v11 - v01) * tx;
+  return a + (b - a) * tz;
+}
+
 function sampleBaseUndulationHeight(x: number, z: number): number {
   const env = activeCourse.environment;
+  if (activeCourse.heightmap) {
+    let h = sampleHeightmap(x, z, activeCourse.heightmap);
+    if (env?.coastline) {
+      const sdLand = sampleCoastlineSignedDistance(x, z, env.coastline);
+      const trans = Math.max(6, env.coastline.cliffTransitionM);
+      const t = Math.max(0, Math.min(1, (sdLand + trans * 0.35) / trans));
+      const smoothCliff = t * t * (3 - 2 * t);
+      const oceanY = env.coastline.seaLevelY - 4.5;
+      const bluffY = h + env.coastline.cliffHeightM;
+      h = oceanY + (bluffY - oceanY) * smoothCliff;
+    }
+    return h;
+  }
+
   const amp = env?.undulationAmp ?? 1.0;
   const baseElev = env?.baseElevation ?? 0;
 
@@ -605,6 +691,7 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
   let height = sampleBaseUndulationHeight(x, z);
   const env = activeCourse.environment;
   const isCoastal = env?.backdrop === 'coastal-links';
+  const hasHeightmap = Boolean(activeCourse.heightmap);
 
   // 1. Course-wide terrain sculpting nodes (hills, coastal bluffs, valleys, ridges)
   if (activeCourse.elevationNodes) {
@@ -634,14 +721,18 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
       height += evalBunkerBowlDelta(x, z, b.x, b.z, b.rx, b.rz, b.rotation ?? 0, b.depth ?? 0.65, b.contour);
     }
 
-    // Tee leveling pads: subtle elevated overlook in flat Dortmund park; preserve natural bluff altitude on coastal courses
+    // Tee leveling pads: subtle elevated overlook in flat synthetic park; preserve real DGM1 / coastal elevation
     const tee = h.teeMen;
     const td = Math.hypot((x - tee.x) / 10.5, (z - tee.z) / 8.5);
     if (td < 1.85) {
       const blend = Math.max(0, 1 - Math.max(0, td - 0.72) / 1.13);
       const smooth = blend * blend * (3 - 2 * blend);
       const baseAtTee = sampleBaseUndulationHeight(tee.x, tee.z) + sumCourseAndHoleNodes(tee.x, tee.z, h);
-      const targetTeeY = isCoastal ? baseAtTee + 0.35 : Math.max(2.15, baseAtTee + 1.45);
+      const targetTeeY = hasHeightmap
+        ? baseAtTee + 0.12
+        : isCoastal
+          ? baseAtTee + 0.35
+          : Math.max(2.15, baseAtTee + 1.45);
       height = height * (1 - smooth) + targetTeeY * smooth;
     }
 
@@ -650,14 +741,22 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
     if (twd < 1.3) {
       const blend = Math.max(0, 1 - Math.max(0, twd - 0.65) / 0.65);
       const smooth = blend * blend * (3 - 2 * blend);
-      const targetWomenY = sampleBaseUndulationHeight(teeW.x, teeW.z) + sumCourseAndHoleNodes(teeW.x, teeW.z, h);
+      const baseAtWomenTee = sampleBaseUndulationHeight(teeW.x, teeW.z) + sumCourseAndHoleNodes(teeW.x, teeW.z, h);
+      const targetWomenY = hasHeightmap ? baseAtWomenTee + 0.08 : baseAtWomenTee;
       height = height * (1 - smooth) + targetWomenY * smooth;
     }
 
     // Green surface + tilt + interior elevationNodes (tiers, crowns, false fronts)
     const g = h.green;
     const gDist = ellipseDist(x, z, g.x, g.z, Math.max(6, g.rx), Math.max(6, g.rz), g.rotation ?? 0);
-    if (gDist < 1.9) {
+    if (hasHeightmap) {
+      if (gDist < 1.35) {
+        const blend = Math.max(0, 1 - Math.max(0, gDist - 0.9) / 0.45);
+        const smooth = blend * blend * (3 - 2 * blend);
+        const localTilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
+        height += (0.10 + 0.35 * localTilt) * smooth;
+      }
+    } else if (gDist < 1.9) {
       const blend = Math.max(0, 1 - Math.max(0, gDist - 1.05) / 0.85);
       const smooth = blend * blend * (3 - 2 * blend);
       const localTilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;

@@ -1,0 +1,35 @@
+{
+  "courseJson": "packages/golf-core/src/course/dortmund.course.json",
+  "outputHeightmap": "packages/golf-core/src/course/dortmund.heightmap.json",
+  "outputOverlay": "tools/dgm1/out/dortmund_overlay.png",
+  "transformMode": "similarity",
+  "paddingMeters": 140,
+  "resolutionMeters": 2.0,
+  "smoothSigmaMeters": 1.6,
+  "gcps": [
+    {
+      "id": "west-track-inner",
+      "x": -336.22,
+      "z": 12.5,
+      "e": 397454.34,
+      "n": 5708033.8,
+      "nhn": 107.9
+    },
+    {
+      "id": "central-pond",
+      "x": 58.53,
+      "z": -53.65,
+      "e": 397805.06,
+      "n": 5708172.75,
+      "nhn": 108.5
+    },
+    {
+      "id": "east-track-outer",
+      "x": 337.56,
+      "z": -14.7,
+      "e": 398069.89,
+      "n": 5708191.98,
+      "nhn": 108.4
+    }
+  ]
+}

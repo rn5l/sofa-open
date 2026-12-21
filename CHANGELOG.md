@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Geobasis NRW DGM1 Höhendaten (Dortmund)](plans/review/2026-12-21-nrw-dgm1-hoehendaten.md)
+
+- [tools] Neues Offline-Import-Tool `tools/import_dgm1.py` (reines Python + `numpy`/`scipy`, ohne GDAL/PIL) inkl. automatischem OpenGeodata-NRW-Kacheldownload, LZW-Float32-GeoTIFF-Decoder, GCP-Transformationsfit, Rand-Feathering, `uint16`/Base64-Export und Hillshade-Kontroll-PNG; GCP-Konfiguration `tools/dgm1/dortmund.gcp.json`.
+- [golf-core] [web] Optionales `TerrainHeightmap`-Sampling in `dortmundCourse.ts` und Aktivierung für `dortmund` (`dortmund.heightmap.json`, 681×391, 2 m Raster, 4 Kacheln `397_5707`/`397_5708`/`398_5707`/`398_5708`, 19,63 m reale Höhenspanne); Abschläge/Grüns erhalten das echte DGM1-Relief ohne künstliche Überhöhung.
+- `python3 -m py_compile tools/import_dgm1.py`, `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Abweichung, DGM1-Check, 6 Webtests), `npm run build` und `RECEIVER_ONLY=1 npm run build` bestanden. TV-Sichtprüfung offen.
+
 ## 2026-12-21 — [Castrop-Rauxel als 27-Loch-Platz](plans/review/2026-12-21-castrop27.md)
 
 - [golf-core] [web] Gemeinsame Kursdatei mit Satellitenbild und Skizze im Editor. 18 Löcher ab A1, B1 oder C1 mit passender Stableford-Wertung.

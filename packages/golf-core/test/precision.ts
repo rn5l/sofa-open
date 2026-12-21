@@ -2,11 +2,18 @@ import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
   CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
-  getActiveHoles, getAvailableCourses, getEffectiveClubMaxMeters, getPinPosition,
-  launchBall, sampleHoleTerrain, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
+  getActiveCourse, getActiveHoles, getAvailableCourses, getEffectiveClubMaxMeters, getPinPosition,
+  launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
 
 setActiveCourse('dortmund');
+const dortmundCourse = getActiveCourse();
+assert.ok(dortmundCourse.heightmap, 'Dortmund DGM1 heightmap should be loaded');
+assert.ok(dortmundCourse.heightmap.cols > 100 && dortmundCourse.heightmap.rows > 100);
+assert.ok(
+  sampleMacroTerrainHeight(0, 120) - sampleMacroTerrainHeight(0, -140) > 3.0,
+  'Dortmund should preserve real south-to-north DGM1 drop'
+);
 const green = getActiveHoles()[0];
 const pin = getPinPosition(green);
 const putter = CLUB_BAG.find(c => c.isPutter)!;

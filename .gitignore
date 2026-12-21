@@ -8,3 +8,5 @@ packages/swing/.dart_tool/
 __pycache__/
 *.pyc
 apps/mobile/android/.kotlin/
+.cache/
+tools/dgm1/out/
