@@ -93,7 +93,7 @@ class GolfGameApp {
   private readonly canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(44, 1, 0.2, 1800);
+  private readonly camera = new THREE.PerspectiveCamera(44, 1, 0.2, 3000);
   private readonly hemiLight = new THREE.HemisphereLight('#ffe3b8', '#243d32', 0.95);
   private readonly sunLight = new THREE.DirectionalLight('#ffcf86', 2.1);
   private skyMesh!: THREE.Mesh;
@@ -470,6 +470,7 @@ class GolfGameApp {
     this.courseBuilder.update(0, { x: this.windVec.x, z: this.windVec.y }, this.windSpeed, this.camera.position);
     this.avatar.update(0.016, 0);
     this.requestShadowMapUpdate();
+    this.skyMesh?.position.copy(this.camera.position);
     this.renderer.compile(this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
@@ -499,10 +500,12 @@ class GolfGameApp {
       this.camera.position
     );
     this.requestShadowMapUpdate();
+    this.skyMesh?.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);
   }
 
   private setupLightingAndSky(): void {
+    this.scene.background = new THREE.Color(this.activeTheme.lighting.skyHorizon);
     this.scene.fog =
       this.activeTheme.id === 'golden-hour'
         ? new THREE.FogExp2(this.activeTheme.lighting.fogColor, 0.00185)
@@ -513,11 +516,13 @@ class GolfGameApp {
           );
 
     const skyGeo = this.tvMode
-      ? new THREE.SphereGeometry(1150, 16, 10)
-      : new THREE.SphereGeometry(1150, 32, 20);
+      ? new THREE.SphereGeometry(2800, 16, 10)
+      : new THREE.SphereGeometry(2800, 32, 20);
     this.sunDirection.set(...this.activeTheme.lighting.sunPos).normalize();
     const skyMat = createAtmosphericSkyMaterial(this.activeTheme, this.sunDirection);
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    // Keep sky sphere centered on camera without frustum culling clipping the dome.
+    this.skyMesh.frustumCulled = false;
     // Render opaque sky after terrain/trees/buildings so hardware Early-Z skips occluded sky pixels.
     this.skyMesh.renderOrder = 999;
     this.scene.add(this.skyMesh);
@@ -542,7 +547,7 @@ class GolfGameApp {
     this.sunLight.shadow.camera.top = halfSpan;
     this.sunLight.shadow.camera.bottom = -halfSpan;
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = useHighGraphics ? 520 : 380;
+    this.sunLight.shadow.camera.far = useHighGraphics ? 520 : 440;
     this.sunLight.shadow.camera.updateProjectionMatrix();
 
     this.scene.add(this.sunLight);
@@ -599,9 +604,10 @@ class GolfGameApp {
       [sx, sy, sz] = this.activeTheme.lighting.sunPos;
     }
     this.sunDirection.set(sx, sy, sz).normalize();
-    this.sunLight.target.position.set(focusX, 0, focusZ);
+    const focusY = this.courseBuilder ? this.courseBuilder.sampleRenderedHeight(focusX, focusZ) : 0;
+    this.sunLight.target.position.set(focusX, focusY, focusZ);
     this.sunLight.target.updateMatrixWorld();
-    this.sunLight.position.set(focusX + sx, sy, focusZ + sz);
+    this.sunLight.position.set(focusX + sx, focusY + sy, focusZ + sz);
 
     const skyMat = this.skyMesh.material as THREE.ShaderMaterial;
     if (skyMat.uniforms?.uSunDir) {
@@ -639,6 +645,7 @@ class GolfGameApp {
     const eveningTV = this.tvMode && theme.id === 'golden-hour';
     this.renderer.toneMappingExposure = eveningTV ? 1.17 : theme.lighting.exposure;
 
+    this.scene.background = new THREE.Color(theme.lighting.skyHorizon);
     this.scene.fog =
       theme.id === 'golden-hour'
         ? new THREE.FogExp2(theme.lighting.fogColor, theme.lighting.fogDensity ?? 0.0017)
@@ -2050,6 +2057,7 @@ class GolfGameApp {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    this.skyMesh?.position.copy(this.camera.position);
   }
 
   private adjustCameraZoom(delta: number): void {

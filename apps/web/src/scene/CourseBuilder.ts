@@ -768,20 +768,24 @@ export class CourseBuilder {
       };
       const tW = spanX + 280;
       const tD = spanZ + 280;
-      addOuterSlab(midX - tW * 0.5 - 600, midZ, 1200, 3200);
-      addOuterSlab(midX + tW * 0.5 + 600, midZ, 1200, 3200);
-      addOuterSlab(midX, midZ - tD * 0.5 - 600, tW, 1200);
-      addOuterSlab(midX, midZ + tD * 0.5 + 600, tW, 1200);
+      const slabW = 1400;
+      addOuterSlab(midX - tW * 0.5 - slabW * 0.5, midZ, slabW, tD + slabW * 2);
+      addOuterSlab(midX + tW * 0.5 + slabW * 0.5, midZ, slabW, tD + slabW * 2);
+      addOuterSlab(midX, midZ - tD * 0.5 - slabW * 0.5, tW, slabW);
+      addOuterSlab(midX, midZ + tD * 0.5 + slabW * 0.5, tW, slabW);
     }
 
     if (env?.raceTrack && !isNordic) this.addTrackFloodlights();
 
     // Declarative course structures + perimeter treeline + horizon hills
-    this.buildLandmarks(midX, midZ);
+    this.buildLandmarks(midX, midZ, spanX, spanZ);
 
     // Stylized puffy clouds (Sunlit Resort)
     if (this.theme.lighting.clouds) {
-      this.cloudsGroup.add(buildSkyCloudsGroup(this.theme, midX, midZ, this.quality));
+      const cloudMinRadius = Math.max(580, Math.hypot(spanX * 0.5, spanZ * 0.5) + 80);
+      this.cloudsGroup.add(
+        buildSkyCloudsGroup(this.theme, midX, midZ, this.quality, cloudMinRadius, env?.baseElevation ?? 0)
+      );
     }
   }
 
@@ -909,7 +913,7 @@ export class CourseBuilder {
 
   }
 
-  private buildLandmarks(midX = 95, midZ = 0): void {
+  private buildLandmarks(midX = 95, midZ = 0, spanX = 1080, spanZ = 500): void {
     const p = this.theme.palette;
     const isNordic = this.theme.id === 'nordic';
     const course = getActiveCourse();
@@ -1102,10 +1106,16 @@ export class CourseBuilder {
     }
 
     if (!isCoastal) {
-      // Soft rolling distant countryside hills skirt around the horizon for parkland courses
+      // Soft rolling distant countryside hills skirt outside the course terrain bounds for parkland courses
+      const baseY = env?.baseElevation ?? 0;
+      const halfW = spanX * 0.5 + 140;
+      const halfD = spanZ * 0.5 + 140;
       const hillSegs = 96;
-      const hillInnerR = 560;
-      const hillOuterR = 860;
+      const hillInnerRx = Math.max(560, halfW * 1.12);
+      const hillInnerRz = Math.max(403, halfD * 1.12);
+      const hillOuterRx = hillInnerRx + 320;
+      const hillOuterRz = hillInnerRz + 260;
+      const hScale = Math.min(1.6, Math.max(1.0, halfW / 680));
       const hillPos: number[] = [];
       const hillIdx: number[] = [];
       for (let i = 0; i <= hillSegs; i++) {
@@ -1117,12 +1127,12 @@ export class CourseBuilder {
           6.5 * Math.sin(a * 3.0 + 0.8) +
           4.2 * Math.cos(a * 5.0 - 1.2) +
           2.5 * Math.sin(a * 9.0);
-        const h = isNordic ? wave * 0.55 : wave;
-        hillPos.push(midX + ca * hillInnerR, -1.5, midZ + sa * hillInnerR * 0.72);
-        hillPos.push(midX + ca * hillOuterR, h, midZ + sa * hillOuterR * 0.72);
+        const h = (isNordic ? wave * 0.55 : wave) * hScale;
+        hillPos.push(midX + ca * hillInnerRx, baseY - 1.5, midZ + sa * hillInnerRz);
+        hillPos.push(midX + ca * hillOuterRx, baseY + h, midZ + sa * hillOuterRz);
         if (i < hillSegs) {
           const b = i * 2;
-          hillIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          hillIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
         }
       }
       const hillGeo = new THREE.BufferGeometry();

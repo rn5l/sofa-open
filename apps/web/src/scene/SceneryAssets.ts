@@ -1016,7 +1016,9 @@ export function buildSkyCloudsGroup(
   theme: StylePackDefinition,
   centerX = 95,
   centerZ = 0,
-  quality: GameQuality = 'high'
+  quality: GameQuality = 'high',
+  minRadius = 580,
+  baseElevation = 0
 ): THREE.Group {
   const group = new THREE.Group();
   if (!theme.lighting.clouds) return group;
@@ -1046,11 +1048,16 @@ export function buildSkyCloudsGroup(
   const worldMat = new THREE.Matrix4();
   let idx = 0;
 
+  const radiusScale = Math.max(1, minRadius / 580);
+  const radSpan = 160 * Math.min(1.5, radiusScale);
+  const yScale = Math.min(1.65, radiusScale);
+  const sizeScale = Math.min(1.5, 0.5 + 0.5 * radiusScale);
+
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * Math.PI * 2 + (rnd() - 0.5) * 0.16;
-    const rad = 580 + rnd() * 160;
-    const y = 52 + rnd() * 38;
-    const s = 1.15 + rnd() * 0.65;
+    const rad = minRadius + rnd() * radSpan;
+    const y = baseElevation + (52 + rnd() * 38) * yScale;
+    const s = (1.15 + rnd() * 0.65) * sizeScale;
 
     cg.position.set(centerX + Math.cos(ang) * rad, y, centerZ + Math.sin(ang) * rad);
     cg.lookAt(centerX, y, centerZ);

@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel: Sky-Clipping, Horizont-Hügelring, Wolken & Schattenfokus](plans/review/2026-12-21-castrop-horizon-sky-fix.md)
+
+- [web] `main.ts`: `skyMesh` auf Radius `2800 m` vergrößert, `frustumCulled = false`, per `skyMesh.position.copy(this.camera.position)` an die Kamera gekoppelt (`camera.far = 3000`, `scene.background = skyHorizon` als Fallback), damit die Far-Plane auf äußeren Castrop-Bahnen (z. B. C2) keine schwarze Kappe mehr stanzt und entfernte Wolken/Hügel nicht von der Sky-Sphere überschrieben werden. `updateSunShadowFocus()` nutzt die reale Geländehöhe (`sampleRenderedHeight`) statt `y = 0`; TV-`shadow.camera.far` auf `440` erhöht.
+- [web] `CourseBuilder.ts` & `SceneryAssets.ts`: `hillMesh` skaliert dynamisch außerhalb der Platz-Bounds (`hillInner = (1223,8, 961,1) m` auf Castrop, `maxHoleNorm = 0,860`), ist an `baseElevation` verankert und hat die korrigierte Dreiecksorientierung (`ny ≈ +0,996` statt `-0,998`). Außenplatten (`addOuterSlab`) nutzen dynamisch `tD + slabW * 2` (`slabW = 1400`). `buildSkyCloudsGroup` skaliert Radius, Höhe und Größe dynamisch außerhalb des Platzes (`1273–1513 m` auf Castrop).
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Fehler, 6/6 Webtests), `RECEIVER_ONLY=1 npm run build` (`688,30 kB` gzip) und anschließendem `npm run build` (inkl. `course-editor.html`). TV-/Browser-Sichtprüfung auf Castrop C1/C2/B4 offen.
+
 ## 2026-12-21 — [Dauerhafte Herren-/Damen-Abschläge, flache Einbettung & Damen-Weiten](plans/review/2026-12-21-abschlaege-pro-spieler.md)
 
 - [golf-core] `PlayerSkillProfile.tee` ergänzt; Damen-Weitenfaktor (`84 %` lang, `86 %` mittel, `88 %` Wedges, `100 %` Kurzspiel) in `clubs.ts`. Beide Abschläge (`teeMen`, `teeWomen`) werden auf allen Plätzen flach und ohne künstliche Überhöhung in einem eigenen Pass nach den Grüns ins Gelände eingebettet.
