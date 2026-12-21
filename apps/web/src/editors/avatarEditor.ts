@@ -28,6 +28,17 @@ class AvatarEditorApp {
   private elapsedSec = 0;
 
   private readonly statusEl = document.getElementById('save-status') as HTMLSpanElement;
+  private readonly statsEl = document.getElementById('stage-stats') as HTMLDivElement | null;
+  private isTourPreset(): boolean {
+    return this.config.preset === 'tour' || this.config.preset === 'tour-pro';
+  }
+  private updateStats(): void {
+    if (!this.statsEl) return;
+    const { triangles, meshes } = this.avatar.getStats();
+    const tier = this.avatar.getQuality();
+    const tierLabel = tier === 'tv' ? 'Performance' : tier === 'medium' ? 'Medium' : 'High';
+    this.statsEl.textContent = `${triangles.toLocaleString('de-DE')} tris · ${meshes} meshes · ${tierLabel}`;
+  }
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -67,7 +78,7 @@ class AvatarEditorApp {
   }
 
   private alignAvatar(): void {
-    const ballY = this.config.preset === 'tour' ? 0.042 : 0;
+    const ballY = this.isTourPreset() ? 0.042 : 0;
     this.avatar.alignToShot(new THREE.Vector3(0, ballY, 0), 0);
   }
 
@@ -144,6 +155,25 @@ class AvatarEditorApp {
     if (styleSel) {
       styleSel.addEventListener('change', () => {
         this.config.style = styleSel.value as AvatarConfig['style'];
+        this.applyAndRefresh();
+      });
+    }
+
+    const qualitySel = document.getElementById('ctl-quality') as HTMLSelectElement | null;
+    if (qualitySel) {
+      qualitySel.value = this.avatar.getQuality();
+      qualitySel.addEventListener('change', () => {
+        this.avatar.setQuality(qualitySel.value as 'high' | 'medium' | 'tv');
+        this.applyAndRefresh();
+      });
+    }
+
+    const headwearSel = document.getElementById('ctl-headwear') as HTMLSelectElement | null;
+    if (headwearSel) {
+      headwearSel.addEventListener('change', () => {
+        const hw = headwearSel.value as 'cap' | 'visor' | 'none';
+        this.config.headwear = hw;
+        this.config.visor = hw === 'visor';
         this.applyAndRefresh();
       });
     }
@@ -240,11 +270,13 @@ class AvatarEditorApp {
   private applyAndRefresh(): void {
     this.avatar.applyConfig(this.config);
     this.alignAvatar();
-    if (this.frontView && this.config.preset === 'tour') {
+    if (this.frontView && this.isTourPreset()) {
       this.avatar.showReference();
+      this.updateStats();
       return;
     }
     this.showPose(Number(this.scrub.value), this.scrubValue.textContent ?? '');
+    this.updateStats();
   }
 
   private syncInputsFromConfig(): void {
@@ -265,13 +297,18 @@ class AvatarEditorApp {
       const el = document.getElementById(id) as HTMLInputElement | null;
       if (el && c) el.value = c;
     };
+    const qualityEl = document.getElementById('ctl-quality') as HTMLSelectElement | null;
+    if (qualityEl) qualityEl.value = this.avatar.getQuality();
+    const headwearEl = document.getElementById('ctl-headwear') as HTMLSelectElement | null;
+    if (headwearEl) headwearEl.value = this.config.headwear ?? (this.config.visor ? 'visor' : 'cap');
     const genderEl = document.getElementById('ctl-gender') as HTMLSelectElement | null;
     if (genderEl) genderEl.value = this.config.gender === 'female' ? 'female' : 'male';
     const showSkirt = this.config.skirt ?? this.config.gender === 'female';
     (document.getElementById('ctl-length') as HTMLSelectElement).value = showSkirt ? 'skirt' : this.config.shorts ? 'short' : 'long';
     for (const control of document.querySelectorAll<HTMLElement>('[data-tour]')) {
-      control.style.display = this.config.preset === 'tour' ? '' : 'none';
+      control.style.display = this.isTourPreset() ? '' : 'none';
     }
+    this.updateStats();
     setColor('col-panel', this.config.colors.panel);
     setColor('col-glove', this.config.colors.glove);
     setColor('col-shirt', this.config.colors.shirt);
@@ -322,7 +359,7 @@ class AvatarEditorApp {
 
     this.avatar.update(dt, this.elapsedSec);
     if (this.gripCloseUp) this.avatar.getGripCenter(this.cameraTarget);
-    else if (this.config.preset === 'tour') {
+    else if (this.isTourPreset()) {
       this.cameraTarget.set(this.avatar.root.position.x * (this.frontView ? 1 : 0.55), 0.92, 0);
     } else this.cameraTarget.set(0, 0.92, 0);
     this.camera.position.set(

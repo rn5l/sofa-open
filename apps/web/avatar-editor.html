@@ -60,6 +60,19 @@
         font-size: 12px;
         pointer-events: none;
       }
+      .stage-stats {
+        position: absolute;
+        right: 14px;
+        top: 14px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: rgba(11, 20, 26, 0.78);
+        border: 1px solid #243542;
+        color: #7dd3fc;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
       .controls {
         padding: 16px;
         background: #111c24;
@@ -95,6 +108,7 @@
     <header>
       <h1>Player Model Editor</h1>
       <select id="preset-select" aria-label="Avatar Preset">
+        <option value="tour-pro">Tour Pro · Next-Gen</option>
         <option value="tour">Tour · Classic Polo</option>
         <option value="switch-clean">Switch Clean · Original</option>
         <option value="clubhouse">Clubhouse · Custom</option>
@@ -116,6 +130,7 @@
     <main>
       <div class="stage">
         <canvas id="avatar-canvas"></canvas>
+        <div id="stage-stats" class="stage-stats">— tris · — meshes</div>
         <div class="stage-hint">Drag to orbit · Scroll to zoom · Use Swing Scrub slider to inspect poses</div>
       </div>
       <aside class="controls">
@@ -153,6 +168,24 @@
           <select id="ctl-style">
             <option value="solid">Solid (Real Golf Outfit)</option>
             <option value="translucent">Translucent (Ghost/Minimal)</option>
+          </select>
+        </label>
+
+        <label class="field-color">
+          <span>Quality / Tier</span>
+          <select id="ctl-quality">
+            <option value="high">High (Desktop PBR)</option>
+            <option value="medium">Medium (TV 1080p)</option>
+            <option value="tv">Performance (TV 720p)</option>
+          </select>
+        </label>
+
+        <label class="field-color">
+          <span>Headwear</span>
+          <select id="ctl-headwear">
+            <option value="cap">Cap</option>
+            <option value="visor">Visor</option>
+            <option value="none">No Cap (Hair)</option>
           </select>
         </label>
 

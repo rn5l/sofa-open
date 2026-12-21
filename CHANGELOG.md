@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Weiblichere Silhouette, Kopfbedeckungs-Wahl, Performance-Preview & Tour Pro Next-Gen](plans/review/2026-12-21-avatar-pro-frau-kopfbedeckung.md)
+
+- [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Klar erkennbare weibliche Silhouette auch in langer Hose/identischer Farbe (Sanduhr-Tailierung via eigenem `femaleShirt` + `femaleUpperPolo`, schmalere Schultern, gerundete Hüften in `femaleTrousersTop`, weicheres Herz-Kinn, Wimpern, Wangenröte, Ohrstecker, längeres gewelltes Haar & Scrunchie-Schleife). Neue Kopfbedeckungs-Optionen `cap` / `visor` / `none` mit voller ausgearbeiteter Frisur für beide Geschlechter.
+- [web] `equipment.ts`: Realistischerer Golfgriff (Hände nah am Griffende mit ~1,5 cm Überstand, kompakte eng anliegende Finger, dezentes Overlap, anatomisch verjüngte Handgelenke ohne Kugeln, Handschuhmanschette mit Klettverschluss).
+- [web] Neu: `TourProGolfer.ts` (`tour-pro`, `Tour Pro · Next-Gen`) mit moderneren, athletischen Spiel-Proportionen, PBR-Stoffnormalen (`high`), detaillierteren Schuhen/Schlägern/Haaren, proportional kleineren Damenhänden und eigenen Qualitätsstufen (`high`/`medium`/`tv`: z. B. `28.964` → `11.810` tris auf `tv`).
+- [web] `GolferAvatar.ts`, `main.ts`, `play.html`, `avatar-editor.html`, `avatarEditor.ts`: Preset `tour-pro`, `Headwear`-Auswahl (`Cap` / `Visor` / `No Cap`), `Quality / Tier`-Preview (`High` / `Medium` / `Performance`) sowie Live-Dreiecks-/Mesh-Zähler im Editor.
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, 8/8 Webtests inkl. `TourProGolfer`), `RECEIVER_ONLY=1 npm run build` (`706,30 kB` gzip), `npm run build` und Browser-Sichtprüfung auf `avatar-editor.html` (inkl. Grip close-up, Same-Outfit-Vergleich, `No Cap`, `Visor` und `Performance`-Stufe; ohne Konsolenfehler). TV-Cast-Sichtprüfung offen.
+
 ## 2026-12-21 — [Castrop · Abschläge, Wald und Wege](plans/review/2026-12-21-castrop-wald.md)
 
 - [golf-core] Abschläge am Luftbild korrigiert und entlang der Spielrichtung eingeebnet. 23 Waldflächen als Deep Rough, 1.717 statt 1.255 Gehölze. Scorekartenlängen unverändert.

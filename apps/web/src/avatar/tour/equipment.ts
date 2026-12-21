@@ -26,13 +26,12 @@ export function arm(root: Group, c: Colors) {
     [-0.518, 0.066, 0.068],
   ]);
 
-  // One continuous skin surface. Negative distances follow the upper arm from
-  // the elbow, positive distances the forearm. Rotate rings through the bend.
+  // One continuous skin surface tapering cleanly into an elliptical wrist cuff.
   const rings = [
-    [1, 0.029, 1], [0.83, 0.032, 1], [0.57, 0.039, 1], [0.36, 0.046, 1],
-    [0.23, 0.048, 1], [0.14, 0.047, 0.89], [0.07, 0.045, 0.72],
-    [0, 0.044, 0.5], [-0.07, 0.044, 0.28], [-0.14, 0.045, 0.11],
-    [-0.23, 0.048, 0], [-0.37, 0.053, 0], [-0.5, 0.055, 0],
+    [1, 0.0255, 1], [0.91, 0.0265, 1], [0.79, 0.030, 1], [0.57, 0.0375, 1], [0.36, 0.0445, 1],
+    [0.23, 0.0465, 1], [0.14, 0.0455, 0.89], [0.07, 0.044, 0.72],
+    [0, 0.043, 0.5], [-0.07, 0.043, 0.28], [-0.14, 0.0445, 0.11],
+    [-0.23, 0.0475, 0], [-0.37, 0.0525, 0], [-0.5, 0.0545, 0],
   ];
   const sides = 16;
   const skin = loft(part(root), c.skin, rings.map(([t, r]) => [-t, r, r]), sides).geometry;
@@ -72,61 +71,134 @@ export function arm(root: Group, c: Colors) {
     skin.computeBoundingSphere();
   }
   const palm = part(root);
-  oval(palm, c.skin, 0.027, 0, 0, 0.052, 0.025, 0.041);
+  oval(palm, c.skin, 0.028, 0, 0, 0.048, 0.019, 0.036);
   for (let i = 0; i < 4; i++)
-    oval(palm, c.skin, 0.079 - 0.004 * Math.abs(i - 1), 0, (i - 1.5) * 0.019, 0.044, 0.012, 0.011);
-  oval(palm, c.skin, 0.038, -0.012, 0.043, 0.039, 0.014, 0.015).rotation.z = -0.42;
+    oval(palm, c.skin, 0.075 - 0.004 * Math.abs(i - 1), 0, (i - 1.5) * 0.0175, 0.040, 0.010, 0.0095);
+  oval(palm, c.skin, 0.036, -0.009, 0.038, 0.034, 0.012, 0.012).rotation.z = -0.42;
   return { bend, palm };
 }
 
-// Local -Y runs down the shaft. Left glove high, right little finger resting
-// over the gap between the left index and middle fingers (overlap grip).
-export function gripHands(handle: Group, c: Record<'skin' | 'glove' | 'graphite', Mat>) {
+export interface GripHandsOptions {
+  /** Scale hands/wrists for male vs female golfers (default 1.0). */
+  handScale?: number;
+  /** Add a detailed Tour glove cuff, velcro closure tab, and sporty watch bezel. */
+  proDetail?: boolean;
+  /** Optional watch strap/bezel material (falls back to graphite). */
+  metal?: Mat;
+  /** Optional accent material for glove piping/closure. */
+  accent?: Mat;
+}
+
+// Local -Y runs down the shaft. Real overlapping Vardon grip placed snugly
+// near the butt cap with compact wrapped fingers and elliptical wrist cuffs.
+export function gripHands(
+  handle: Group,
+  c: Record<'skin' | 'glove' | 'graphite', Mat>,
+  opts: GripHandsOptions = {},
+) {
+  const handScale = opts.handScale ?? 1.0;
+  const proDetail = !!opts.proDetail;
   const wrists: Vector3[] = [];
   for (const s of [1, -1]) {
     const lead = s === 1;
     const m = lead ? c.glove : c.skin;
-    const hand = part(handle, 0, lead ? 0.039 : -0.035);
-    hand.rotation.y = lead ? -0.36 : 0.48;
+    const hand = part(handle, 0, lead ? 0.044 : -0.022);
+    hand.rotation.y = lead ? -0.30 : 0.42;
+    hand.scale.setScalar(handScale);
+
+    // Sculpted palm heel + knuckle ridge wrapping tightly beside the grip cylinder.
     loft(hand, m, [
-      [-0.047, 0.008, 0.016, 0.004, s * 0.031],
-      [-0.034, 0.017, 0.031, 0.001, s * 0.032],
-      [-0.012, 0.021, 0.038, -0.003, s * 0.035],
-      [0.016, 0.024, 0.039, -0.008, s * 0.038],
-      [0.032, 0.025, 0.034, -0.015, s * 0.041],
-      [0.045, 0.018, 0.022, -0.021, s * 0.043],
-      [0.049, 0.006, 0.008, -0.021, s * 0.043],
+      [-0.038, 0.008, 0.014, 0.006, s * 0.026],
+      [-0.028, 0.015, 0.027, 0.002, s * 0.028],
+      [-0.010, 0.018, 0.033, -0.002, s * 0.030],
+      [0.012, 0.019, 0.034, -0.006, s * 0.031],
+      [0.026, 0.018, 0.030, -0.011, s * 0.033],
+      [0.037, 0.013, 0.021, -0.014, s * 0.034],
+      [0.042, 0.005, 0.009, -0.014, s * 0.034],
     ], 16);
+
+    // Knuckle bar across the outer grip edge so fingers never look like floating noodles.
+    oval(hand, m, s * 0.031, -0.002, -0.012, 0.013, 0.036, 0.016);
+
+    // Four tightly packed fingers hugging the exact grip taper (~0.018-0.020 m radius).
     for (let i = 0; i < 4; i++) {
       const overlap = !lead && i === 0;
-      const y = 0.028 - i * 0.019;
-      const radius = i === 0 ? 0.009 : 0.0105;
-      const curl = overlap ? 0.044 : 0.028;
-      const tipY = y + (overlap ? 0.02 : i === 3 ? -0.012 : -0.004);
-      line(hand, m, radius,
-        [s * 0.039, y, -0.012],
-        [s * 0.028, y, -curl * 0.87],
-        [s * 0.003, (y + tipY) / 2, -curl],
-        [-s * 0.019, tipY, -curl * 0.77],
-        [-s * 0.026, tipY, -0.004]);
-      oval(hand, m, -s * 0.026, tipY, -0.004, radius, radius, radius);
+      const y = 0.024 - i * 0.0162;
+      const radius = overlap ? 0.0088 : i === 3 ? 0.0086 : 0.0098;
+      const wrapR = overlap ? 0.029 : 0.0252;
+      const tipY = y + (overlap ? 0.012 : i === 3 ? -0.004 : -0.001);
+      line(
+        hand,
+        m,
+        radius,
+        [s * 0.031, y, -0.010],
+        [s * 0.023, y, -wrapR * 0.86],
+        [s * 0.002, (y + tipY) * 0.5, -wrapR],
+        [-s * 0.016, tipY, -wrapR * 0.72],
+        [-s * 0.021, tipY, -0.002],
+      );
+      oval(hand, m, -s * 0.020, tipY, -0.002, radius * 0.96, radius * 0.92, radius * 0.96);
     }
-    // The lower palm cups the lead thumb. The trail thumb crosses the grip diagonally.
-    oval(hand, m, s * 0.027, 0.004, 0.022, 0.021, 0.036, 0.021).rotation.z = -s * 0.42;
-    const tip = lead ? 0.005 : -0.006;
-    const end = lead ? -0.051 : -0.058;
-    line(hand, m, 0.014, [s * 0.038, 0.014, 0.012], [s * 0.026, -0.01, 0.032],
-      [s * 0.01, -0.032, 0.032], [tip, end, 0.03]);
-    oval(hand, m, tip, end, 0.03, 0.013, 0.015, 0.013);
-    const wrist = part(hand, s * 0.048, 0.023, -0.031);
-    oval(wrist, m, 0, 0, 0, 0.032, 0.033, 0.033);
-    if (lead) oval(wrist, c.graphite, 0.028, 0.004, 0, 0.005, 0.012, 0.011);
-    wrists.push(wrist.position.clone().applyEuler(hand.rotation).add(hand.position));
+
+    // Rounded thenar pad + snug thumb forming the classic golf grip "V".
+    oval(hand, m, s * 0.022, 0.006, 0.018, 0.016, 0.028, 0.016).rotation.z = -s * 0.36;
+    const tip = lead ? 0.004 : -0.005;
+    const end = lead ? -0.044 : -0.048;
+    line(
+      hand,
+      m,
+      0.0112,
+      [s * 0.029, 0.012, 0.013],
+      [s * 0.019, -0.008, 0.025],
+      [s * 0.008, -0.028, 0.025],
+      [tip, end, 0.022],
+    );
+    oval(hand, m, tip, end, 0.022, 0.0105, 0.012, 0.010);
+
+    // Compact elliptical wrist cuff blending naturally into the forearm skin loft.
+    const wrist = part(hand, s * 0.042, 0.017, -0.024);
+    wrist.rotation.z = s * -0.18;
+    if (lead) {
+      // Tailored leather glove cuff + velcro strap tab.
+      oval(wrist, m, -0.004, 0, 0, 0.022, 0.024, 0.024);
+      loft(
+        wrist,
+        m,
+        [
+          [-0.026, 0.021, 0.023],
+          [0.022, 0.022, 0.024],
+        ],
+        14,
+      ).rotation.z = Math.PI * 0.5;
+      if (proDetail) {
+        // Clean Tour glove wrist closure: slim dark velcro strap + small accent tab.
+        loft(
+          wrist,
+          c.graphite,
+          [
+            [-0.008, 0.0218, 0.0228],
+            [0.002, 0.0218, 0.0228],
+          ],
+          14,
+        ).rotation.z = Math.PI * 0.5;
+        oval(wrist, opts.accent ?? c.graphite, -0.003, 0.002, 0.021, 0.009, 0.006, 0.004);
+        oval(wrist, opts.metal ?? c.graphite, 0.007, 0.001, 0.020, 0.005, 0.005, 0.003);
+      } else {
+        oval(wrist, c.graphite, 0.016, 0.002, 0.008, 0.006, 0.013, 0.012);
+      }
+    } else {
+      // Bare trail wrist tapers smoothly without any bulbous sphere.
+      oval(wrist, m, 0.004, 0, 0, 0.022, 0.023, 0.023);
+    }
+
+    wrists.push(
+      wrist.position.clone().multiplyScalar(handScale).applyEuler(hand.rotation).add(hand.position),
+    );
   }
   return wrists;
 }
 
-export function equipment(root: Group, c: Colors) {
+export function equipment(root: Group, c: Colors, opts: GripHandsOptions = {}) {
   const pivot = part(root);
   // A single handle frame owns both hands, the tapered grip, shaft and hosel.
   const handle = part(pivot);
@@ -138,8 +210,8 @@ export function equipment(root: Group, c: Colors) {
     handle,
     c.steel,
     [
-      [-length, 0.007, 0.007],
-      [-0.101, 0.01, 0.01],
+      [-length, 0.0068, 0.0068],
+      [-0.125, 0.0096, 0.0096],
     ],
     12,
   );
@@ -147,41 +219,56 @@ export function equipment(root: Group, c: Colors) {
     handle,
     c.graphite,
     [
-      [-0.71, 0.008, 0.008],
-      [-0.11, 0.011, 0.011],
+      [-0.71, 0.0078, 0.0078],
+      [-0.135, 0.0108, 0.0108],
     ],
     12,
   );
+  // Grip shortened slightly at the butt end so lead glove sits realistically ~1.5 cm from top.
   loft(
     handle,
     c.rubber,
     [
-      [-0.148, 0.015, 0.015],
-      [0.123, 0.019, 0.019],
-      [0.136, 0.021, 0.021],
+      [-0.172, 0.0142, 0.0142],
+      [-0.080, 0.0168, 0.0168],
+      [0.092, 0.0188, 0.0188],
+      [0.106, 0.0202, 0.0202],
+      [0.111, 0.0175, 0.0175],
     ],
     16,
   );
-  for (const y of [-0.141, -0.131, 0.123])
+  for (const y of [-0.165, -0.155, 0.096])
     loft(
       handle,
       c.cap,
       [
-        [y, 0.02, 0.02],
-        [y + 0.005, 0.02, 0.02],
+        [y, 0.0195, 0.0195],
+        [y + 0.0045, 0.0195, 0.0195],
       ],
       16,
     );
+  // Chrome ferrule above hosel.
   loft(
     handle,
     c.rubber,
     [
-      [-length - 0.009, 0.014, 0.014],
-      [-length + 0.055, 0.011, 0.011],
+      [-length - 0.009, 0.0135, 0.0135],
+      [-length + 0.052, 0.0105, 0.0105],
     ],
     12,
   );
-  const wrists = gripHands(handle, c).map(w => w.applyEuler(handle.rotation));
+  loft(
+    handle,
+    c.steel,
+    [
+      [-length + 0.048, 0.0108, 0.0108],
+      [-length + 0.057, 0.0104, 0.0104],
+    ],
+    12,
+  );
+  const wrists = gripHands(handle, c, { ...opts, metal: c.steel, accent: c.cap }).map((w) =>
+    w.applyEuler(handle.rotation),
+  );
   const heads = part(handle, 0, -length);
   heads.rotation.x = -handle.rotation.x;
   const wood = part(heads),

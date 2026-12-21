@@ -829,7 +829,7 @@ class GolfGameApp {
       const prevQuality = this.quality;
       const nextThemeId = (themeSel?.value as CourseThemeId | undefined) ?? this.activeTheme.id;
       const nextTheme = resolveCourseTheme(nextThemeId);
-      const nextAvatarStyle = avatarSel.value as AvatarStyle | 'tour';
+      const nextAvatarStyle = avatarSel.value as AvatarStyle | 'tour' | 'tour-pro';
       const themeChanged = nextThemeId !== this.activeTheme.id;
 
       this.playerCount = Number(playersSel.value);
@@ -840,7 +840,12 @@ class GolfGameApp {
       this.sound.enabled = soundChk.checked;
 
       const packAvatar = AVATAR_PRESETS[nextTheme.defaultAvatarPreset];
-      if (nextAvatarStyle === 'tour') {
+      if (nextAvatarStyle === 'tour-pro') {
+        const pro = AVATAR_PRESETS['tour-pro'];
+        this.avatarManualOverride = true;
+        this.avatarStyle = pro.style;
+        this.applyBaseAvatarConfig(pro);
+      } else if (nextAvatarStyle === 'tour') {
         const tour = savedGolfer.preset === 'tour' ? savedGolfer as AvatarConfig : AVATAR_PRESETS.tour;
         this.avatarManualOverride = true;
         this.avatarStyle = tour.style;

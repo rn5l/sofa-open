@@ -22,6 +22,7 @@ export class TourGolfer {
   private lean = 0.38;
   private width = 1;
   private thickness = 1;
+  private isFemale = false;
   constructor(config: AvatarConfig, quality: GameQuality = 'high') {
     // All geometry is built once. Preserve the same joint layout and grip on every tier.
     for (const material of Object.values(this.colors)) material.userData.quality = quality;
@@ -37,15 +38,24 @@ export class TourGolfer {
     const c = this.colors,
       colors = config.colors;
     const isFemale = config.gender === 'female';
+    this.isFemale = isFemale;
     const showSkirt = config.skirt ?? isFemale;
+    const headwear = config.headwear ?? (config.visor ? 'visor' : 'cap');
     this.legs.skirt.visible = showSkirt;
-    this.legs.trousersTop.visible = !showSkirt;
+    this.legs.trousersTop.visible = !showSkirt && !isFemale;
+    this.legs.femaleTrousersTop.visible = !showSkirt && isFemale;
     this.legs.long.visible = !showSkirt && !config.shorts;
     this.legs.short.visible = !showSkirt && !!config.shorts;
     this.legs.maleHead.visible = !isFemale;
     this.legs.femaleHead.visible = isFemale;
     this.legs.maleTorso.visible = !isFemale;
     this.legs.femaleTorso.visible = isFemale;
+    this.legs.maleShirtWrap.visible = !isFemale;
+    this.legs.femaleShirtWrap.visible = isFemale;
+    this.legs.capGroup.visible = headwear === 'cap';
+    this.legs.visorGroup.visible = headwear === 'visor';
+    this.legs.hairCrownMale.visible = !isFemale && headwear !== 'cap';
+    this.legs.hairCrownFemale.visible = isFemale && headwear !== 'cap';
     c.cap.color.set(colors.cap);
     c.trim.color.copy(c.cap.color).multiplyScalar(0.52);
     c.polo.color.set(colors.shirt);
@@ -57,11 +67,11 @@ export class TourGolfer {
     c.rose.color.copy(c.skin.color).multiply(new THREE.Color('#dfaa96'));
     c.glove.color.set(colors.glove);
     c.shoes.color.set(colors.shoes);
-    const torsoW = config.torsoWidth * (isFemale ? 0.89 : 1);
-    const headS = config.headScale * (isFemale ? 1.02 : 1);
+    const torsoW = config.torsoWidth * (isFemale ? 0.94 : 1);
+    const headS = config.headScale * (isFemale ? 1.01 : 1);
     this.lean = THREE.MathUtils.degToRad(config.stanceLeanDeg);
-    this.width = config.shoulderWidth;
-    this.thickness = config.armThickness * (isFemale ? 0.86 : 1);
+    this.width = config.shoulderWidth * (isFemale ? 0.90 : 1);
+    this.thickness = config.armThickness * (isFemale ? 0.80 : 1);
     this.torso.scale.x = torsoW;
     this.head.scale.setScalar(headS);
     this.head.scale.x /= torsoW;
@@ -77,7 +87,8 @@ export class TourGolfer {
   private fitPolo() {
     this.torso.updateMatrix();
     const inverse = this.torsoInverse.copy(this.torso.matrix).invert();
-    const { shirt, rest } = this.legs;
+    const shirt = this.isFemale ? this.legs.femaleShirt : this.legs.shirt;
+    const rest = this.isFemale ? this.legs.femaleRest : this.legs.rest;
     const pos = shirt.geometry.attributes.position;
     const v = this.fabricPoint, fixed = this.fixedPoint;
     for (let i = 0; i < pos.count; i++) {

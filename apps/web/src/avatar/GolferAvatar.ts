@@ -1,6 +1,7 @@
 import { gripHands } from './tour/equipment';
 import { batch } from './tour/model';
 import { TourGolfer, ballDistance } from './tour/TourGolfer';
+import { TourProGolfer, tourProBallDistance } from './tour/TourProGolfer';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -8,8 +9,9 @@ import { CLUB_BAG, type AvatarStyle, type ClubSpec, type GameQuality } from '@go
 import { getClothNormalMap } from '../scene/ProceduralPBRTextures';
 import savedAvatarConfig from './avatarConfig.json';
 
-export type AvatarPresetId = 'tour' | 'switch-clean' | 'clubhouse' | 'universal-base' | 'blender-stylized' | 'wii-classic' | 'sunlit-sporty' | 'minimal-silhouette';
+export type AvatarPresetId = 'tour-pro' | 'tour' | 'switch-clean' | 'clubhouse' | 'universal-base' | 'blender-stylized' | 'wii-classic' | 'sunlit-sporty' | 'minimal-silhouette';
 export type AvatarGender = 'male' | 'female';
+export type AvatarHeadwear = 'cap' | 'visor' | 'none';
 
 export interface AvatarConfig {
   preset: AvatarPresetId;
@@ -24,6 +26,7 @@ export interface AvatarConfig {
   shorts?: boolean;
   skirt?: boolean;
   visor?: boolean;
+  headwear?: AvatarHeadwear;
   colors: {
     shirt: string;
     panel?: string;
@@ -45,6 +48,28 @@ const BASE_MESH_PRESET: Omit<AvatarConfig, 'preset'> = {
 };
 
 export const AVATAR_PRESETS: Record<AvatarPresetId, AvatarConfig> = {
+  'tour-pro': {
+    preset: 'tour-pro',
+    heightScale: 1,
+    headScale: 1,
+    torsoWidth: 1,
+    shoulderWidth: 1,
+    armThickness: 1,
+    stanceLeanDeg: 21,
+    style: 'solid',
+    shorts: false,
+    headwear: 'cap',
+    colors: {
+      shirt: '#22a6b3',
+      panel: '#f7fbff',
+      pants: '#2c3f5e',
+      cap: '#ff7022',
+      skin: '#f6bd93',
+      hair: '#3f261e',
+      glove: '#fcfbfa',
+      shoes: '#fbfaf7'
+    }
+  },
   tour: {
     "preset": "tour",
     "heightScale": 1,
@@ -193,6 +218,8 @@ function normalizeConfig(raw: Partial<AvatarConfig> | undefined): AvatarConfig {
   if (!raw) return cloneAvatarConfig(base);
   const preset = raw.preset && raw.preset in AVATAR_PRESETS ? raw.preset : base.preset;
   const presetCfg = AVATAR_PRESETS[preset];
+  const visor = raw.visor ?? presetCfg.visor ?? false;
+  const headwear: AvatarHeadwear = raw.headwear ?? presetCfg.headwear ?? (visor ? 'visor' : 'cap');
   return {
     preset,
     heightScale: raw.heightScale ?? presetCfg.heightScale,
@@ -205,7 +232,8 @@ function normalizeConfig(raw: Partial<AvatarConfig> | undefined): AvatarConfig {
     style: raw.style ?? presetCfg.style,
     shorts: raw.shorts ?? presetCfg.shorts ?? false,
     skirt: raw.skirt ?? presetCfg.skirt,
-    visor: raw.visor ?? presetCfg.visor ?? false,
+    visor: headwear === 'visor',
+    headwear,
     colors: {
       ...presetCfg.colors,
       ...(raw.colors ?? {})
@@ -642,7 +670,8 @@ interface LoadedGlbRig {
 
 export class GolferAvatar {
   public readonly root = new THREE.Group();
-  private tour: TourGolfer | null = null;
+  private tour: TourGolfer | TourProGolfer | null = null;
+  private tourBallDistance = ballDistance;
   public showReference(): void {
     if (!this.tour) return;
     this.setScrubPose(0);
@@ -673,7 +702,7 @@ export class GolferAvatar {
   private handFrames = new Map<string, { rotation: THREE.Quaternion; grip: THREE.Vector3 }>();
 
   private config: AvatarConfig;
-  private readonly quality: GameQuality;
+  private quality: GameQuality;
   private isSwinging = false;
   private swingProgress = 0;
   private swingSpeed = 1;
@@ -795,10 +824,45 @@ export class GolferAvatar {
     return this.config.heightScale * (this.config.gender === 'female' ? 0.94 : 1);
   }
 
+  public getQuality(): GameQuality {
+    return this.quality;
+  }
+
+  public setQuality(quality: GameQuality): void {
+    if (this.quality === quality) return;
+    this.quality = quality;
+    this.rebuildAvatar();
+  }
+
+  public getStats(): { triangles: number; meshes: number } {
+    let triangles = 0;
+    let meshes = 0;
+    this.root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      let visible = true;
+      let node: THREE.Object3D | null = m;
+      while (node) {
+        if (!node.visible) {
+          visible = false;
+          break;
+        }
+        node = node.parent;
+      }
+      if (!visible) return;
+      meshes++;
+      const idx = m.geometry.getIndex();
+      const pos = m.geometry.getAttribute('position');
+      triangles += Math.round((idx ? idx.count : pos ? pos.count : 0) / 3);
+    });
+    return { triangles, meshes };
+  }
+
   public applyConfig(next: AvatarConfig): void {
     const prev = this.config;
     this.config = normalizeConfig(next);
-    if (this.tour && this.config.preset === 'tour') {
+    const isTour = this.config.preset === 'tour' || this.config.preset === 'tour-pro';
+    if (this.tour && isTour && prev.preset === this.config.preset) {
       this.body.scale.setScalar(this.effectiveHeightScale());
       this.tour.configure(this.config);
       this.applyPose(this.lastPhase, this.lastFace);
@@ -810,7 +874,8 @@ export class GolferAvatar {
       prev.gender !== this.config.gender ||
       prev.shorts !== this.config.shorts ||
       prev.style !== this.config.style ||
-      prev.visor !== this.config.visor;
+      prev.visor !== this.config.visor ||
+      prev.headwear !== this.config.headwear;
     if (needsRebuild) {
       this.rebuildAvatar();
       return;
@@ -931,10 +996,16 @@ export class GolferAvatar {
     this.body.scale.setScalar(this.effectiveHeightScale());
     this.tour = null;
     this.shaftVisual = undefined;
-    if (this.config.preset === 'tour') {
+    if (this.config.preset === 'tour' || this.config.preset === 'tour-pro') {
       ++this.glbLoadToken;
       this.fallbackGroup.visible = true;
-      this.tour = new TourGolfer(this.config, this.quality);
+      if (this.config.preset === 'tour-pro') {
+        this.tour = new TourProGolfer(this.config, this.quality);
+        this.tourBallDistance = tourProBallDistance;
+      } else {
+        this.tour = new TourGolfer(this.config, this.quality);
+        this.tourBallDistance = ballDistance;
+      }
       this.fallbackGroup.add(this.tour.root);
       this.setClubVisual(this.activeClub ?? CLUB_BAG[0]);
       this.applyPose(this.lastPhase, this.lastFace);
@@ -1165,6 +1236,28 @@ export class GolferAvatar {
       g.position.set(0, 0.145 * s, 0.012 * s);
     }
 
+    const headwear = c.headwear ?? (c.visor ? 'visor' : 'cap');
+    if (headwear === 'none') {
+      if (c.gender === 'female') {
+        const tie = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), capMat);
+        tie.scale.set(1.15, 0.9, 0.85);
+        tie.position.set(0, 0.036, -0.132);
+        const tailCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.036, -0.134),
+          new THREE.Vector3(0, 0.018, -0.175),
+          new THREE.Vector3(0, -0.045, -0.190),
+          new THREE.Vector3(0, -0.125, -0.172)
+        ]);
+        const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.030, 10, false), hairMat);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), hairMat);
+        tip.scale.set(0.85, 1.3, 0.85);
+        tip.position.set(0, -0.132, -0.170);
+        g.add(tie, tail, tip);
+        g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+        target.add(g);
+      }
+      return;
+    }
     if (c.preset === 'clubhouse') {
       const crown = new THREE.Mesh(
         new THREE.SphereGeometry(0.137, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
@@ -1470,7 +1563,7 @@ export class GolferAvatar {
     const dirZ = Math.cos(aimYawRad);
     const sideX = dirZ;
     const sideZ = -dirX;
-    const stanceOffset = (this.tour ? ballDistance : this.activeClub?.isPutter ? 0.64 : 0.76) * this.effectiveHeightScale();
+    const stanceOffset = (this.tour ? this.tourBallDistance : this.activeClub?.isPutter ? 0.64 : 0.76) * this.effectiveHeightScale();
     return {
       x: ballPos.x + sideX * stanceOffset,
       z: ballPos.z + sideZ * stanceOffset

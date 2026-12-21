@@ -399,32 +399,55 @@ test('TourGolfer switches male/female meshes and keeps lower polo white on playe
     assert.equal(golfer.legs.long.visible, true);
     assert.equal(golfer.legs.short.visible, false);
     assert.equal(golfer.legs.trousersTop.visible, true);
+    assert.equal(golfer.legs.femaleTrousersTop.visible, false);
     assert.equal(golfer.legs.skirt.visible, false);
     assert.equal(golfer.legs.maleHead.visible, true);
     assert.equal(golfer.legs.femaleHead.visible, false);
     assert.equal(golfer.legs.maleTorso.visible, true);
     assert.equal(golfer.legs.femaleTorso.visible, false);
+    assert.equal(golfer.legs.capGroup.visible, true);
+    assert.equal(golfer.legs.visorGroup.visible, false);
+    assert.equal(golfer.legs.hairCrownMale.visible, false);
+    assert.equal(golfer.legs.hairCrownFemale.visible, false);
 
     golfer.configure({
       ...baseConfig,
       gender: 'female',
+      headwear: 'none',
+      skirt: false,
       colors: { ...baseConfig.colors, shirt: '#f472b6', cap: '#f472b6' }
     });
-    assert.equal(golfer.legs.long.visible, false);
-    assert.equal(golfer.legs.short.visible, false);
+    assert.equal(golfer.legs.long.visible, true);
     assert.equal(golfer.legs.trousersTop.visible, false);
-    assert.equal(golfer.legs.skirt.visible, true);
+    assert.equal(golfer.legs.femaleTrousersTop.visible, true);
+    assert.equal(golfer.legs.skirt.visible, false);
+    assert.equal(golfer.legs.maleShirtWrap.visible, false);
+    assert.equal(golfer.legs.femaleShirtWrap.visible, true);
     assert.equal(golfer.legs.maleHead.visible, false);
     assert.equal(golfer.legs.femaleHead.visible, true);
     assert.equal(golfer.legs.maleTorso.visible, false);
     assert.equal(golfer.legs.femaleTorso.visible, true);
+    assert.equal(golfer.legs.capGroup.visible, false);
+    assert.equal(golfer.legs.visorGroup.visible, false);
+    assert.equal(golfer.legs.hairCrownFemale.visible, true);
+
+    golfer.configure({
+      ...baseConfig,
+      gender: 'female',
+      headwear: 'visor',
+      colors: { ...baseConfig.colors, shirt: '#f472b6', cap: '#f472b6' }
+    });
+    assert.equal(golfer.legs.skirt.visible, true);
+    assert.equal(golfer.legs.capGroup.visible, false);
+    assert.equal(golfer.legs.visorGroup.visible, true);
+    assert.equal(golfer.legs.hairCrownFemale.visible, true);
     assert.equal('#' + golfer.colors.polo.color.getHexString(), '#f472b6');
     assert.equal('#' + golfer.colors.cap.color.getHexString(), '#f472b6');
     assert.equal('#' + golfer.colors.body.color.getHexString(), '#f7fbff');
 
     const checkFinite = () => {
       golfer.root.updateMatrixWorld(true);
-      const pos = golfer.legs.shirt.geometry.attributes.position;
+      const pos = golfer.legs.femaleShirt.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         assert.ok(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)));
       }
@@ -437,5 +460,78 @@ test('TourGolfer switches male/female meshes and keeps lower polo white on playe
     }
     golfer.reference();
     checkFinite();
+  }
+});
+
+test('TourProGolfer supports quality tiers, headwear, female build, and two-tone colors', () => {
+  const { buildSync } = require('esbuild');
+  const result = buildSync({
+    entryPoints: [require.resolve('../src/avatar/tour/TourProGolfer.ts')],
+    bundle: true, platform: 'node', write: false
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(result.outputFiles[0].text, { module: mod, require });
+  const baseConfig = {
+    preset: 'tour-pro',
+    gender: 'male',
+    headwear: 'cap',
+    heightScale: 1,
+    headScale: 1,
+    torsoWidth: 1,
+    shoulderWidth: 1,
+    armThickness: 1,
+    stanceLeanDeg: 21,
+    style: 'solid',
+    shorts: false,
+    colors: {
+      shirt: '#22a6b3',
+      panel: '#f7fbff',
+      pants: '#2c3f5e',
+      cap: '#ff7022',
+      skin: '#f6bd93',
+      hair: '#3f261e',
+      glove: '#fcfbfa',
+      shoes: '#fbfaf7'
+    }
+  };
+  for (const quality of ['high', 'medium', 'tv']) {
+    const pro = new mod.exports.TourProGolfer(baseConfig, quality);
+    assert.equal(pro.body.long.visible, true);
+    assert.equal(pro.body.femaleLong.visible, false);
+    assert.equal(pro.club.maleHands.visible, true);
+    assert.equal(pro.club.femaleHands.visible, false);
+    assert.equal(pro.body.capGroup.visible, true);
+
+    pro.configure({
+      ...baseConfig,
+      gender: 'female',
+      headwear: 'none',
+      colors: { ...baseConfig.colors, shirt: '#ec4899', cap: '#ec4899' }
+    });
+    assert.equal(pro.body.skirt.visible, true);
+    assert.equal(pro.body.femaleShirtWrap.visible, true);
+    assert.equal(pro.body.femaleHead.visible, true);
+    assert.equal(pro.body.femaleShoes.visible, true);
+    assert.equal(pro.club.femaleHands.visible, true);
+    assert.equal(pro.body.capGroup.visible, false);
+    assert.equal(pro.body.visorGroup.visible, false);
+    assert.equal(pro.body.hairCrownFemale.visible, true);
+    assert.equal('#' + pro.colors.polo.color.getHexString(), '#ec4899');
+    assert.equal('#' + pro.colors.cap.color.getHexString(), '#ec4899');
+    assert.equal('#' + pro.colors.body.color.getHexString(), '#f7fbff');
+
+    pro.configure({ ...baseConfig, gender: 'female', skirt: false, headwear: 'visor' });
+    assert.equal(pro.body.femaleLong.visible, true);
+    assert.equal(pro.body.femaleTrousersTop.visible, true);
+    assert.equal(pro.body.visorGroup.visible, true);
+    assert.equal(pro.body.hairCrownFemale.visible, true);
+
+    for (const phase of [-1, 0, 0.14, 1]) {
+      pro.pose(phase, 0);
+      pro.root.updateMatrixWorld(true);
+      const grip = pro.grip(pro.club.pivot.position.clone());
+      assert.ok(Number.isFinite(grip.x) && Number.isFinite(grip.y) && Number.isFinite(grip.z));
+    }
+    pro.reference();
   }
 });
