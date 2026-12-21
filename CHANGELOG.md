@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel Feinschliff: GCPs, Satelliten-Bahnen, Assets & Wald](plans/review/2026-12-21-castrop-feinschliff.md)
+
+- [tools] Neues reproduzierbares Skript `tools/refine_castrop_course.py` und exakt nachkalibrierte 6-Punkt-GCPs in `tools/dgm1/castrop.gcp.json` (`RMSE = 1,247 m`, Verifikations-Kontaktblatt geprüft).
+- [golf-core] [web] Alle 27 Bahnen in `castrop.course.json` mit organischen `fairwayContours` und `green.contour`, realen Positionen, 58 Bunkern und 4+1 Teichen an `course_satellite.png` angepasst (`maxLenErr = 0,000058 m`). Neue Platz-Assets: Clubhaus, Driving-Range-Haus, Gutshof/Greenkeeper, 7 Zielfahnen, Driving Range, Übungsgrün, Chipping-Grün inkl. Übungsbunker und A1/A9-Teich. `1.274` Bäume und Büsche dicht entlang der realen Satelliten-Baumkronenmaske platziert; `castrop.heightmap.json` für finale Bounds neu exportiert.
+- `python3 -m py_compile tools/import_dgm1.py tools/refine_castrop_course.py`, `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Fehler, alle 27 Castrop-Bahnen, 6 Webtests), `RECEIVER_ONLY=1 npm run build` (`687 kB` gzip) und danach `npm run build` (inkl. `course-editor.html`) bestanden. TV-Sichtprüfung offen.
+
 ## 2026-12-21 — [Castrop-Rauxel DGM1 & `pred2d-varint`-Kompression](plans/review/2026-12-21-castrop-dgm1-hoehendaten.md)
 
 - [tools] `tools/import_dgm1.py` berücksichtigt `baseElevation` beim Export (`rel_y = (smoothed - ref_nhn) + base_elev`) und kodiert Heightmaps verlustfrei bei `1 cm` Auflösung als `pred2d-varint` (2D-Prädiktor + Zigzag-LEB128-Varint). Neue GCP-Konfiguration `tools/dgm1/castrop.gcp.json` (6 TIM-online-Passpunkte, `RMSE = 0,273 m`, 9 Kacheln `384/385/386 × 5709/5710/5711`).
