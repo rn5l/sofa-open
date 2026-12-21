@@ -998,3 +998,14 @@ body.tv-mode .scorecard-table td:first-child {
   padding: .55em 1em; border-radius: 2em; background: #103c35ed; color: #f7fbef;
   font-size: clamp(14px, 1.4vw, 28px); font-weight: 700;
 }
+
+.swing-risk {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, #ed382a99 0 5px, #ff745877 5px 10px);
+}
+#click-risk { height: 100%; }
+#drag-risk { width: 100%; }

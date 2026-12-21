@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [14 Schläger, Rough und Bunker, feste Chips und 3D-Loch](plans/review/2026-12-21-schlaglagen.md)
+
+- [golf-core] Eisen 5/6/8 und GW, lageabhängige Auswahl, Schwunggrenzen 75/50 %, stärkere Richtungsfehler und Ausbruch bei Überziehen. Chipper mit 26 m Nennweite.
+- [web] [mobile] [protocol] Risikozonen und Stoppziel für Chips, erweiterte IDs. Desktop-Teststarts per `?lie=rough|bunker|fairway|green`, ausgespartes Loch mit Wand, Boden und Ballanimation.
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle, 0 m Abweichung, 8 Webtests), `npm run build`, Flutter-Analyse und 38 Tests. Browser prüfte Rough, Bunker und Einlochen. TV und Handysensoren offen.
+
 ## 2026-12-21 — [Wangenröte entfernt, Haarfarbe/Dunkelblond & Tour Pro als nahtloser Comic-SkinnedMesh](plans/review/2026-12-21-avatar-pro-comic-skinned.md)
 
 - [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Wangenröte entfernt; `c.brow` automatisch etwas dunkler als die Haarfarbe (`0,68×`), damit auch helle/blonde Haarfarben klare Augenbrauen behalten. `Tour · Classic Polo` bleibt überall Standard und erster Eintrag.

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
-  CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
+  canPlayClub, swingLimit, CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
   getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
   launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, sampleTerrainNormal, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
@@ -43,6 +43,42 @@ for (const courseId of ['dortmund', 'castrop'] as const) {
 setActiveCourse('dortmund');
 const green = getActiveHoles()[0];
 const pin = getPinPosition(green);
+assert.equal(new Set(CLUB_BAG.map(c => c.id)).size, 14);
+const driver = CLUB_BAG[0];
+assert.ok(canPlayClub(driver, 'tee', 0));
+assert.ok(!canPlayClub(driver, 'tee', 1));
+assert.ok(!canPlayClub(driver, 'fairway', 0));
+assert.ok(!canPlayClub(CLUB_BAG[1], 'bunker', 1));
+assert.ok(canPlayClub(CLUB_BAG[1], 'rough', 1));
+const chip = CLUB_BAG.find(c => c.isChip)!;
+assert.equal(getEffectiveClubMaxMeters(chip, 4, 'fairway'), 26);
+assert.equal(getEffectiveClubMaxMeters(chip, 21, 'fairway'), 26);
+const iron = CLUB_BAG.find(c => c.id === '7i')!;
+const teeBall = createInitialBallState(green, green.teeMen.x, green.teeMen.z);
+const yaw = Math.atan2(pin.x - teeBall.pos.x, pin.z - teeBall.pos.z);
+const fairCarry = computeFastShotEstimate(green, teeBall.pos, iron, yaw, 1, 'normal').carryDist;
+for (const lie of ['rough', 'bunker'] as const) {
+  const limit = swingLimit(lie);
+  assert.equal(limit, lie === 'rough' ? 0.75 : 0.5);
+  const max = getEffectiveClubMaxMeters(iron, 40, lie);
+  const guide = solvePinPowerMarkers(green, teeBall.pos, iron, yaw, 40, 'normal', max, undefined, lie);
+  assert.ok(guide.carryPower && guide.carryPower <= limit);
+  assert.ok(Math.abs(guide.fullCarryDist / fairCarry - limit) < 0.06);
+  assert.equal(CLUB_BAG[selectRecommendedClubIndex(300, false, lie === 'bunker', lie)].id,
+    lie === 'rough' ? '3w' : '4i');
+  const strike = (power: number, faceAngleDeg: number) => {
+    const ball = createInitialBallState(green, green.teeMen.x, green.teeMen.z);
+    ball.surface = lie;
+    launchBall(ball, green, iron, 0, {power, faceAngleDeg, sweetSpot: 0, source: 'keyboard'}, max);
+    return ball.vel;
+  };
+  const safe = strike(limit, 1);
+  const over = strike(1, 1);
+  assert.ok(Math.abs(over.length() - safe.length()) < 1e-6);
+  assert.ok(Math.abs(over.x) > Math.abs(safe.x) * 10);
+  assert.ok(over.x * strike(1, -1).x < 0);
+}
+
 const putter = CLUB_BAG.find(c => c.isPutter)!;
 const range = getEffectiveClubMaxMeters(putter, 3.4, 'green');
 const start = createInitialBallState(green, pin.x, pin.z - 3.4).pos;

@@ -251,6 +251,7 @@ function createGolfPreview(castContext, namespace) {
       tee: message.tee,
       theme: message.theme,
       hud: message.hud,
+      // Forward all bag IDs unchanged. Only the game knows the active lie and stroke count.
       clubId: message.clubId,
       aimOffsetDeg: message.aimOffsetDeg,
       spinMode: message.spinMode,

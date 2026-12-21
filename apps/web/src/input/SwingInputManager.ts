@@ -57,6 +57,11 @@ export class SwingInputManager implements SwingController {
   private peakForwardVel = 0;
   private lateralAccum = 0;
   private softTouchMode = false;
+  private usePullPower = false;
+
+  private get pullRange(): number {
+    return Math.min(this.softTouchMode ? 132 : 88, Math.max(48, window.innerHeight - this.dragStartY - 8));
+  }
 
   constructor(
     callbacks: SwingInputCallbacks,
@@ -96,7 +101,8 @@ export class SwingInputManager implements SwingController {
     this.clickEls.button.disabled = !enabled;
   }
 
-  public setSoftTouchMode(isShortGame: boolean): void {
+  public setSoftTouchMode(isShortGame: boolean, usePullPower = false): void {
+    this.usePullPower = usePullPower;
     this.softTouchMode = isShortGame;
   }
 
@@ -246,7 +252,7 @@ export class SwingInputManager implements SwingController {
         this.maxPullPx = this.currentPullY;
       }
 
-      const pullRangePx = this.softTouchMode ? 132 : 88;
+      const pullRangePx = this.pullRange;
       const minPullPx = this.softTouchMode ? 6 : 14;
 
       // Forward flick velocity (upward movement)
@@ -289,7 +295,7 @@ export class SwingInputManager implements SwingController {
   }
 
   private finishDragSwing(e: PointerEvent): void {
-    const pullRangePx = this.softTouchMode ? 132 : 88;
+    const pullRangePx = this.pullRange;
     const minPullPx = this.softTouchMode ? 6 : 14;
     const pullNorm = Math.min(1, this.maxPullPx / pullRangePx);
     const velBoost = Math.min(1.05, this.peakForwardVel / 620);
@@ -300,7 +306,7 @@ export class SwingInputManager implements SwingController {
       return;
     }
 
-    const power = this.softTouchMode
+    const power = this.usePullPower ? pullNorm : this.softTouchMode
       ? Math.max(0.05, Math.min(1.0, pullNorm * 0.96 + Math.min(0.04, velBoost * 0.04)))
       : Math.max(0.1, Math.min(1.04, pullNorm * 0.72 + (velBoost > 0.15 ? velBoost * 0.34 : pullNorm * 0.28)));
     const dx = this.peakForwardVel > 120 ? this.lateralAccum : e.clientX - this.dragStartX;

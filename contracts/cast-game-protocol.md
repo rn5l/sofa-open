@@ -74,7 +74,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `quality` | `'low' \| 'tv' \| 'medium' \| 'high'` | TV-Grafikpreset (Standard `'medium'`; `'low'`/`'tv'` nutzt `720p`, einfache Bäume und `vsm@1024`; `'medium'` nutzt `1080p`, aktive `.glb`-Bäume mit Lambert-Shading, statische Hintergrund-Silhouetten, gebackenes FBM-Terrain und `vsm@2048`; `'high'` aktiviert `1080p`-Desktop-Geometrie, AA, IBL, gebackenes Albedo + PBR-Maps und On-Demand-`soft@2048`-Schatten) |
 | `aa` | `0 \| 1 \| boolean` | Optionales Überschreiben von WebGL-Antialiasing |
 | `handicap` | `number` | Optionales Spieler-Handicap `0..54` |
-| `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `7i`, `9i`, `pw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
+| `clubId` | `string` | Schläger-ID (`driver`, `3w`, `4i`, `5i`, `6i`, `7i`, `8i`, `9i`, `pw`, `gw`, `sw`, `lw`, `chip`, `pt` bzw. `putter`) |
 | `spinMode` | `'roll' \| 'normal' \| 'bite'` | Spin-Modus der Live-Schlagvorbereitung (`bite` wird bei Loft < 20° auf `normal` geklemmt; Putter stets `normal`) |
 | `aimOffsetDeg` | `number` | Zielabweichung zur Fahne in Grad (Mobile klemmt auf `-60..+60`) |
 | `liveBackswing` | `number \| null` | Live-Ausholfortschritt `0..1` (oder `null` zum Beenden der Vorschau) |
@@ -121,6 +121,7 @@ Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, L
 - **Loch & Platz:** `hole` (Platzloch), `courseHoleCount` (Platzgröße), `roundStart`, `roundHole`, `holeCount` (Rundenlänge), `courseName`, `holeName`, `par`, `tee`
 - **Ball & Zug:** `lie`, `distance` (m zur Fahne), `turnId`, `readyForShot`, `inFlight`, `strokes`, `holed`, `holeComplete`, `roundComplete`
 - **Zielen & Marker:** `aimOffsetDeg`, `carryPower`, `totalPower`, `carryDistance`, `totalDistance`, `elevationDelta` (m), `windRelativeDeg`, `windSpeed`, `windDeg`
+- Aus `lie` ergibt sich das Schwunglimit (Rough 75 %, Bunker 50 %, sonst 100 %). `power` bleibt der gemessene Wert auf der vollen Skala. Die Zielmarken beziehen sich auf dieselbe Skala, `effectiveMaxM` enthält den Lageabschlag bereits. Driver nur bei `tee` und null Schlägen, kein Holz im Bunker.
 - **Schläger & Setup:** `clubId`, `clubName`, `effectiveMaxM`, `spinMode`, `handicap`
 - **Zusatzwertung:** `stableford` summiert je beendetem Loch max(0, 2 + Par + Vorgabeschläge − Schläge). Pro vollen 18 HCP gibt es einen Schlag pro Loch, einen weiteren bei Stroke Index ≤ Rest. Golfrange Dortmund nutzt beim ersten Durchgang ungerade Indizes und beim zweiten jeweils den folgenden geraden Index. Keine Slope-Anpassung. Stroke Play bleibt Hauptwertung.
 - **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, handicap, stableford, holeStrokes, holed, totalStrokes, scores, relPar }`)

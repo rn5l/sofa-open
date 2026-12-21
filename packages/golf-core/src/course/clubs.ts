@@ -42,6 +42,30 @@ export const CLUB_BAG: ClubSpec[] = [
     description: '22° • Mid-long penetrating flight'
   },
   {
+    id: '5i',
+    name: '5 Iron',
+    shortName: '5I',
+    loftDeg: 25,
+    launchAngleDeg: 18,
+    nominalMeters: 162,
+    launchSpeed: 48.8,
+    backspin: 4900,
+    spinSensitivity: 0.83,
+    description: '25° • Annäherung'
+  },
+  {
+    id: '6i',
+    name: '6 Iron',
+    shortName: '6I',
+    loftDeg: 28,
+    launchAngleDeg: 20,
+    nominalMeters: 152,
+    launchSpeed: 44.2,
+    backspin: 5350,
+    spinSensitivity: 0.78,
+    description: '28° • Annäherung'
+  },
+  {
     id: '7i',
     name: '7 Iron',
     shortName: '7I',
@@ -52,6 +76,18 @@ export const CLUB_BAG: ClubSpec[] = [
     backspin: 5800,
     spinSensitivity: 0.72,
     description: '30° • Controlled approach shot'
+  },
+  {
+    id: '8i',
+    name: '8 Iron',
+    shortName: '8I',
+    loftDeg: 34,
+    launchAngleDeg: 24,
+    nominalMeters: 129,
+    launchSpeed: 37.2,
+    backspin: 6400,
+    spinSensitivity: 0.66,
+    description: '34° • Annäherung'
   },
   {
     id: '9i',
@@ -76,6 +112,18 @@ export const CLUB_BAG: ClubSpec[] = [
     backspin: 8200,
     spinSensitivity: 0.5,
     description: '45° • Pin-seeking pitch shot'
+  },
+  {
+    id: 'gw',
+    name: 'Gap Wedge',
+    shortName: 'GW',
+    loftDeg: 50,
+    launchAngleDeg: 36,
+    nominalMeters: 78,
+    launchSpeed: 27.5,
+    backspin: 8700,
+    spinSensitivity: 0.46,
+    description: '50° • Annäherung'
   },
   {
     id: 'sw',
@@ -107,8 +155,8 @@ export const CLUB_BAG: ClubSpec[] = [
     shortName: 'CH',
     loftDeg: 36,
     launchAngleDeg: 25.5,
-    nominalMeters: 22,
-    launchSpeed: 10.4,
+    nominalMeters: 26,
+    launchSpeed: 13.5,
     backspin: 850,
     spinSensitivity: 0.24,
     isChip: true,
@@ -180,6 +228,15 @@ export function getScaledClubSpec(club: ClubSpec, profile?: PlayerSkillProfile):
   };
 }
 
+export function swingLimit(surface: SurfaceType): number {
+  return surface === 'bunker' ? 0.5 : surface === 'rough' ? 0.75 : 1;
+}
+
+export function canPlayClub(club: ClubSpec, surface: SurfaceType, strokes: number): boolean {
+  if (club.id === 'driver') return surface === 'tee' && strokes === 0;
+  return !(surface === 'bunker' && club.id === '3w');
+}
+
 export function getEffectiveClubMaxMeters(
   club: ClubSpec,
   distanceToPin: number,
@@ -191,15 +248,8 @@ export function getEffectiveClubMaxMeters(
       // Auto-scale putter range so the pin sits around ~55-65% power
       return Math.max(5, Math.min(28, Math.ceil(distanceToPin * 1.65 + 1.5)));
     }
-    return 18;
   }
-  if (club.isChip) {
-    if (distanceToPin <= 30) {
-      return Math.max(6, Math.min(28, Math.ceil(distanceToPin * 1.55 + 2.0)));
-    }
-    return 26;
-  }
-  return getScaledClubSpec(club, profile).nominalMeters;
+  return Math.round(getScaledClubSpec(club, profile).nominalMeters * swingLimit(surface));
 }
 
 export function selectRecommendedClubIndex(
@@ -207,28 +257,26 @@ export function selectRecommendedClubIndex(
   isOnGreen: boolean,
   isInBunker: boolean,
   surface?: SurfaceType,
-  profile?: PlayerSkillProfile
+  profile?: PlayerSkillProfile,
+  strokes = 0
 ): number {
   if (isOnGreen) {
     return CLUB_BAG.findIndex((c) => c.isPutter);
   }
-  if (isInBunker && distanceToPin < 70) {
-    return CLUB_BAG.findIndex((c) => c.id === 'sw');
-  }
-  if ((surface === 'fringe' || distanceToPin < 24) && distanceToPin < 26) {
-    return CLUB_BAG.findIndex((c) => c.isChip);
+  const lie = isInBunker ? 'bunker' : surface ?? 'tee';
+  const limit = swingLimit(lie);
+  if (lie === 'bunker' && distanceToPin <= getEffectiveClubMaxMeters(
+    CLUB_BAG.find(c => c.id === 'sw')!, distanceToPin, lie, profile
+  )) return CLUB_BAG.findIndex(c => c.id === 'sw');
+  if (lie !== 'bunker' && distanceToPin <= 22 * limit) {
+    return CLUB_BAG.findIndex(c => c.isChip);
   }
 
-  // Pick shortest full-swing club whose handicap-scaled distance reaches ~94% of pin distance
-  let bestIdx = 0;
-  for (let i = CLUB_BAG.length - 1; i >= 0; i--) {
+  let bestIdx = CLUB_BAG.findIndex(c => canPlayClub(c, lie, strokes));
+  for (let i = bestIdx; i < CLUB_BAG.length; i++) {
     const c = CLUB_BAG[i];
-    if (c.isPutter || c.isChip) continue;
-    const scaled = getScaledClubSpec(c, profile);
-    if (scaled.nominalMeters >= distanceToPin * 0.94) {
-      bestIdx = i;
-      break;
-    }
+    if (c.isPutter || c.isChip || !canPlayClub(c, lie, strokes)) continue;
+    if (getEffectiveClubMaxMeters(c, distanceToPin, lie, profile) >= distanceToPin) bestIdx = i;
   }
   return bestIdx;
 }

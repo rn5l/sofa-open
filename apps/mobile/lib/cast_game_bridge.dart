@@ -320,6 +320,16 @@ class CastGameBridge extends ChangeNotifier {
   int par = 4;
   double distanceM = 0;
   String lie = 'tee';
+  double get swingLimit => lie == 'bunker'
+      ? 0.5
+      : lie == 'rough'
+      ? 0.75
+      : 1;
+  bool canPlayClub(String id) {
+    if (id == 'driver') return lie == 'tee' && strokes == 0;
+    return !(lie == 'bunker' && id == '3w');
+  }
+
   int strokes = 0;
   bool holed = false;
   bool holeComplete = false;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getScaledClubSpec } from '../course/clubs';
+import { getScaledClubSpec, swingLimit } from '../course/clubs';
 import {
   getActiveCourse,
   getActiveHoles,
@@ -99,7 +99,7 @@ function buildInitialAngularVelocity(
   // Keep airborne Magnus lift balanced across spin modes; full spin-mode bite/release applies on ground bounce
   const airSpinMult =
     spinMode === 'roll' ? (club.loftDeg < 20 ? 0.96 : 0.88) : spinMode === 'bite' ? 1.08 : 1.0;
-  const lieSpinMult = startSurface === 'rough' ? 0.55 : startSurface === 'bunker' ? 0.78 : 1.0;
+  const lieSpinMult = startSurface === 'rough' ? 0.85 : startSurface === 'bunker' ? 0.78 : 1.0;
   const rpm = club.backspin * (0.45 + 0.55 * power) * airSpinMult * lieSpinMult;
   const radPerSec = (rpm * 2 * Math.PI) / 60;
   return axis.multiplyScalar(radPerSec);
@@ -147,36 +147,35 @@ function computeLaunchParams(
   const scaledClub = getScaledClubSpec(club, profile);
   const spinMode = resolveEffectiveSpinMode(scaledClub, shot.spinMode ?? 'normal');
   const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, posX, posZ).surface;
-  let lieFactor = 1.0;
-  if (startSurface === 'rough') {
-    lieFactor = scaledClub.isChip ? 0.88 : scaledClub.loftDeg >= 40 ? 0.9 : 0.8;
-  } else if (startSurface === 'bunker') {
-    lieFactor = scaledClub.id === 'sw' || scaledClub.id === 'lw' ? 0.82 : 0.62;
-  }
-
-  const power = THREE.MathUtils.clamp(shot.power, 0.05, 1.06);
+  const limit = swingLimit(startSurface);
+  // Power controls speed, range roughly scales with speed squared.
+  const power = THREE.MathUtils.clamp(shot.power, 0.05, limit) / limit;
+  const excess = Math.max(0, Math.min(1, shot.power) - limit);
+  const side = Math.sign(shot.faceAngleDeg || shot.sweetSpot || 1);
+  const face = shot.faceAngleDeg * (2 - limit) / Math.sqrt(limit);
+  const breakout = side * Math.min(32, excess * 85);
   const missPenalty = 1 - Math.abs(shot.sweetSpot) * 0.08;
 
   const spinSpeedMult = spinMode === 'bite' ? 0.96 : 1.0;
 
   let finalSpeed: number;
   if (scaledClub.isPutter) {
-    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters;
+    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters * limit;
     const greenMaxSpeed = Math.sqrt(2 * 0.78 * maxRange);
     const offGreenBoost =
       startSurface === 'green' ? 1.0 : startSurface === 'fringe' ? 1.18 : 1.45;
     finalSpeed = greenMaxSpeed * power * offGreenBoost;
   } else if (scaledClub.isChip) {
-    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters;
-    const chipMaxSpeed = Math.sqrt(maxRange * 6.0);
-    finalSpeed = chipMaxSpeed * power * lieFactor * missPenalty * spinSpeedMult;
+    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters * limit;
+    const chipMaxSpeed = scaledClub.launchSpeed * Math.sqrt(maxRange / scaledClub.nominalMeters);
+    finalSpeed = chipMaxSpeed * power * missPenalty * spinSpeedMult;
   } else {
-    const speed = scaledClub.launchSpeed * (0.18 + 0.82 * power) * lieFactor;
+    const speed = scaledClub.launchSpeed * (0.18 + 0.82 * power) * Math.sqrt(limit);
     finalSpeed = speed * missPenalty * spinSpeedMult;
   }
 
   const totalYaw =
-    aimYawRad - THREE.MathUtils.degToRad(shot.faceAngleDeg * (scaledClub.isPutter ? 0.35 : 0.2));
+    aimYawRad - THREE.MathUtils.degToRad(breakout + face * (scaledClub.isPutter ? 0.35 : 0.2));
   const loftRad = THREE.MathUtils.degToRad(computeLaunchAngleDeg(scaledClub, spinMode));
 
   const horizSpeed = finalSpeed * Math.cos(loftRad);
@@ -187,7 +186,7 @@ function computeLaunchParams(
     angularVel: buildInitialAngularVelocity(
       scaledClub,
       totalYaw,
-      shot.faceAngleDeg,
+      face,
       power,
       spinMode,
       startSurface
@@ -215,7 +214,8 @@ export function launchBall(
     aimYawRad,
     shot,
     effectiveMaxMeters,
-    profile
+    profile,
+    state.surface
   );
 
   state.vel.copy(params.vel);
@@ -890,8 +890,9 @@ export function computeFastShotEstimate(
   const dirZ = Math.cos(aimYawRad);
 
   if (club.isPutter) {
-    const maxRange = effectiveMaxMeters ?? club.nominalMeters;
-    const estDist = maxRange * power * power;
+    const limit = swingLimit(knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface);
+    const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
+    const estDist = maxRange * Math.min(1, power / limit) ** 2;
     const endX = startPos.x + dirX * estDist;
     const endZ = startPos.z + dirZ * estDist;
     const endPos = new THREE.Vector3(endX, sampleMacroTerrainHeight(endX, endZ) + BALL_RADIUS, endZ);
@@ -1043,14 +1044,15 @@ export interface PinPowerMarkers {
 function solvePowerForDistance(
   evalAtPower: (p: number) => number,
   targetDist: number,
-  fullDist: number
+  fullDist: number,
+  limit: number
 ): number | null {
   if (!Number.isFinite(targetDist) || targetDist <= 0.2) return 0.05;
   if (fullDist < targetDist * 0.99) return null;
   if (evalAtPower(0.05) >= targetDist) return 0.05;
 
   let lo = 0.05;
-  let hi = 1.0;
+  let hi = limit;
   for (let iter = 0; iter < 8; iter++) {
     const mid = (lo + hi) * 0.5;
     if (evalAtPower(mid) < targetDist) lo = mid;
@@ -1075,11 +1077,13 @@ export function solvePinPowerMarkers(
   knownStartSurface?: SurfaceType,
   wind: THREE.Vector2 = ZERO_WIND
 ): PinPowerMarkers {
+  const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface;
+  const limit = swingLimit(startSurface);
   if (club.isPutter) {
-    const maxRange = effectiveMaxMeters ?? club.nominalMeters;
+    const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
     const totalPower =
       targetDist <= maxRange * 1.01
-        ? THREE.MathUtils.clamp(Math.sqrt(Math.max(0, targetDist) / Math.max(0.5, maxRange)), 0.05, 1.0)
+        ? limit * THREE.MathUtils.clamp(Math.sqrt(Math.max(0, targetDist) / Math.max(0.5, maxRange)), 0.05, 1.0)
         : null;
     return {
       carryPower: null,
@@ -1089,13 +1093,12 @@ export function solvePinPowerMarkers(
     };
   }
 
-  const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface;
   const fullSim = computeFastShotEstimate(
     hole,
     startPos,
     club,
     aimYawRad,
-    1.0,
+    limit,
     spinMode,
     effectiveMaxMeters,
     profile,
@@ -1118,7 +1121,7 @@ export function solvePinPowerMarkers(
         wind
       ).totalDist,
     targetDist,
-    fullSim.totalDist
+    fullSim.totalDist, limit
   );
 
   const carryPower = solvePowerForDistance(
@@ -1136,7 +1139,7 @@ export function solvePinPowerMarkers(
         wind
       ).carryDist,
     targetDist,
-    fullSim.carryDist
+    fullSim.carryDist, limit
   );
 
   return {

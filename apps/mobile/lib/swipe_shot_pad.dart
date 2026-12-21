@@ -14,6 +14,7 @@ class SwipeShotPad extends StatefulWidget {
     required this.isShortGame,
     this.isPutt = false,
     required this.straightAssist,
+    this.swingLimit = 1,
     required this.targetPowerNorm,
     this.targetLabel,
     this.clubSynced = true,
@@ -30,6 +31,7 @@ class SwipeShotPad extends StatefulWidget {
   final bool isShortGame;
   final bool isPutt;
   final bool straightAssist;
+  final double swingLimit;
   final double? targetPowerNorm;
   final String? targetLabel;
   final bool clubSynced;
@@ -194,6 +196,7 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
                   progress: _returnProgress,
                   faceDeg: _faceDeg,
                   maxFaceDeg: widget.isShortGame ? 14.0 : 18.0,
+                  swingLimit: widget.swingLimit,
                   targetPowerNorm: pinNorm,
                   straightAssist: widget.straightAssist,
                   disabled: !widget.enabled || widget.shotInFlight,
@@ -333,6 +336,7 @@ class _SwipePadPainter extends CustomPainter {
     required this.progress,
     required this.faceDeg,
     required this.maxFaceDeg,
+    required this.swingLimit,
     required this.targetPowerNorm,
     required this.straightAssist,
     required this.disabled,
@@ -343,6 +347,7 @@ class _SwipePadPainter extends CustomPainter {
   final double progress;
   final double faceDeg;
   final double maxFaceDeg;
+  final double swingLimit;
   final double? targetPowerNorm;
   final bool straightAssist;
   final bool disabled;
@@ -376,6 +381,20 @@ class _SwipePadPainter extends CustomPainter {
           ..color = nearTarget
               ? const Color(0xff2aa45a)
               : const Color(0xff195e44),
+      );
+    }
+    if (swingLimit < 1) {
+      final y = barBottom - barHeight * swingLimit;
+      canvas.drawRect(
+        Rect.fromLTRB(barLeft, barTop, barRight, y),
+        paint
+          ..color = power > swingLimit
+              ? const Color(0xe6e32c23)
+              : const Color(0x99f54a39),
+      );
+      canvas.drawRect(
+        Rect.fromLTRB(barLeft, y - 1, barRight, y + 1),
+        paint..color = const Color(0xff9a221b),
       );
     }
     canvas.restore();
@@ -527,6 +546,7 @@ class _SwipePadPainter extends CustomPainter {
       old.progress != progress ||
       old.faceDeg != faceDeg ||
       old.maxFaceDeg != maxFaceDeg ||
+      old.swingLimit != swingLimit ||
       old.targetPowerNorm != targetPowerNorm ||
       old.straightAssist != straightAssist ||
       old.disabled != disabled;

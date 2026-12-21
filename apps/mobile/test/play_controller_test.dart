@@ -73,7 +73,7 @@ void main() {
     expect(puttPower(1), 1);
   });
 
-  testWidgets('Chip shows carry target without spin in both modes', (tester) async {
+  testWidgets('Chip shows stop target without spin in both modes', (tester) async {
     final cast = _MockCastBridge()..connected = true;
     cast.acceptGameMessage({
       'golfGame': 1, 'type': 'snapshot', 'turnId': 1, 'readyForShot': true,
@@ -82,11 +82,11 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PlayControllerPage(
       cast: cast, source: () => const Stream<Motion>.empty(),
     )));
-    expect(find.text('Flug · 73 %'), findsOneWidget);
+    expect(find.text('Stopp · 48 %'), findsOneWidget);
     expect(find.text('Spin'), findsNothing);
     await tester.tap(find.text('Schwung'));
     await tester.pump(const Duration(milliseconds: 120));
-    expect(find.text('Flug zur Fahne · ca. 73 %'), findsOneWidget);
+    expect(find.text('Stopp zur Fahne · ca. 48 %'), findsOneWidget);
     expect(find.text('Spin'), findsNothing);
   });
 
@@ -1026,11 +1026,11 @@ void main() {
         'type': 'state',
         'turnId': 1,
         'readyForShot': true,
-        'clubId': '9i',
+        'clubId': '8i',
         'distance': 155.0,
         'carryPower': null,
         'totalPower': null,
-        'effectiveMaxM': 115,
+        'effectiveMaxM': 129,
       });
       await tester.pumpAndSettle();
       expect(find.textContaining('Fahne außer Reichweite'), findsOneWidget);
@@ -1047,7 +1047,7 @@ void main() {
         'turnId': 1,
         'readyForShot': true,
         'scorecardOpen': true,
-        'clubId': '9i',
+        'clubId': '8i',
       });
       await tester.pump();
       expect(cast.canShoot, isFalse);
@@ -1059,7 +1059,7 @@ void main() {
         'turnId': 1,
         'readyForShot': true,
         'scorecardOpen': false,
-        'clubId': '9i',
+        'clubId': '8i',
       });
       await tester.pump();
       await gesture.up();

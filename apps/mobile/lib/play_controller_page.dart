@@ -26,12 +26,16 @@ const _dortmundClubs = <_ClubItem>[
   _ClubItem('driver', '1W', 'Driver', 225),
   _ClubItem('3w', '3W', 'Holz 3', 198),
   _ClubItem('4i', '4I', '4 Eisen', 172),
+  _ClubItem('5i', '5I', '5 Eisen', 162),
+  _ClubItem('6i', '6I', '6 Eisen', 152),
   _ClubItem('7i', '7I', '7 Eisen', 142),
+  _ClubItem('8i', '8I', '8 Eisen', 129),
   _ClubItem('9i', '9I', '9 Eisen', 115),
   _ClubItem('pw', 'PW', 'Pitching Wedge', 92),
+  _ClubItem('gw', 'GW', 'Gap Wedge', 78),
   _ClubItem('sw', 'SW', 'Sand Wedge', 64),
   _ClubItem('lw', 'LW', 'Lob Wedge', 42),
-  _ClubItem('chip', 'CH', 'Chipper', 24),
+  _ClubItem('chip', 'CH', 'Chipper', 26),
   _ClubItem('pt', 'PT', 'Putter', 18),
 ];
 
@@ -701,6 +705,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _syncLiveState(force: true);
   }
 
+  double get _limit => widget.cast.swingLimit;
+
+  int _neighborIndex(int delta) {
+    var i = _clubIdx;
+    do {
+      i = (i + delta) % _dortmundClubs.length;
+    } while (!widget.cast.canPlayClub(_dortmundClubs[i].id));
+    return i;
+  }
+
   void _stepClub(int delta) {
     if (_isSwinging) return;
     HapticFeedback.selectionClick();
@@ -709,8 +723,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _detector.cancel();
         _practiceSwing = false;
       }
-      _clubIdx =
-          (_clubIdx + delta + _dortmundClubs.length) % _dortmundClubs.length;
+      _clubIdx = _neighborIndex(delta);
       _spinMode = _effectiveSpinMode(_spinMode);
       _practiceResult = null;
     });
@@ -772,7 +785,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (tv.tvClubId != _club.id || tv.spinMode != _spinMode.name) {
       return (power: null, label: null, synced: false);
     }
-    if (_isPutt) {
+    if (_isShortGame) {
       return (
         power: tv.totalPower,
         label: tv.totalPower != null ? 'Stopp' : null,
@@ -1950,7 +1963,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                               ),
                               child: Column(
                                 children: [
-                                  Text(_holeLabel(tv.courseHoleAt(i), tv.courseHoleCount == 27), style: small),
+                                  Text(
+                                    _holeLabel(
+                                      tv.courseHoleAt(i),
+                                      tv.courseHoleCount == 27,
+                                    ),
+                                    style: small,
+                                  ),
                                   Text(
                                     i < player.scores.length &&
                                             player.scores[i] != null
@@ -2008,8 +2027,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   }
 
   Widget _clubPicker(bool enabled) {
-    String neighbor(int d) =>
-        _dortmundClubs[(_clubIdx + d) % _dortmundClubs.length].shortLabel;
+    String neighbor(int d) => _dortmundClubs[_neighborIndex(d)].shortLabel;
     return GestureDetector(
       onHorizontalDragEnd: enabled
           ? (e) {
@@ -2041,7 +2059,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       ),
                     ),
                   ),
-                  Text('${_displayedClubMaxM().round()} m', style: small),
+                  Text(
+                    _limit < 1
+                        ? '${_displayedClubMaxM().round()} m · Limit ${(_limit * 100).round()} %'
+                        : '${_displayedClubMaxM().round()} m',
+                    style: small,
+                  ),
                 ],
               ),
             ),
@@ -2169,7 +2192,22 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           child: Stack(
             alignment: Alignment.centerLeft,
             children: [
-              LinearProgressIndicator(value: power, color: lime, minHeight: 6),
+              LinearProgressIndicator(
+                value: power,
+                color: power > _limit ? Colors.red : lime,
+                minHeight: 6,
+              ),
+              if (_limit < 1)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 - _limit,
+                    child: Container(
+                      height: 10,
+                      color: const Color(0x99ff5145),
+                    ),
+                  ),
+                ),
               if (target != null)
                 Align(
                   alignment: Alignment(2 * target - 1, 0),
@@ -2264,6 +2302,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         isShortGame: _isShortGame,
         isPutt: _isPutt,
         straightAssist: _isShortGame || _straightAssist,
+        swingLimit: _limit,
         targetPowerNorm: guide.power,
         targetLabel: guide.label,
         clubSynced: guide.synced,

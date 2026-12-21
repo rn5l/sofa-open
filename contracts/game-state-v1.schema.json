@@ -33,7 +33,7 @@
     },
     "clubId": {
       "type": "string",
-      "enum": ["driver", "3w", "4i", "7i", "9i", "pw", "sw", "lw", "chip", "pt", "putter", "iron", "wedge"]
+      "enum": ["driver", "3w", "4i", "5i", "6i", "7i", "8i", "9i", "pw", "gw", "sw", "lw", "chip", "pt", "putter", "iron", "wedge"]
     },
     "spinMode": { "enum": ["roll", "normal", "bite"] },
     "aimOffsetDeg": {

@@ -9,6 +9,8 @@ import { AVATAR_PRESETS, DEFAULT_FEMALE_HAIR, DEFAULT_MALE_HAIR, GolferAvatar, t
 import { SoundEngine } from './audio/SoundEngine';
 import {
   CLUB_BAG,
+  canPlayClub,
+  swingLimit,
   computeFastShotEstimate,
   createInitialBallState,
   DEFAULT_PLAYER_PROFILE,
@@ -121,6 +123,9 @@ class GolfGameApp {
   private readonly lastTrailPoint = new THREE.Vector3();
 
   // Game configuration & round state
+  private cupRimY = 0;
+  private cupDrop = 0;
+  private readonly practiceLie: string | null;
   private readonly tvMode: boolean;
   private readonly benchMode: boolean;
   private readonly tvFpsCap: number;
@@ -242,6 +247,7 @@ class GolfGameApp {
   constructor() {
     const params = new URLSearchParams(window.location.search);
     this.tvMode = params.get('tv') === '1';
+    this.practiceLie = this.tvMode ? null : params.get('lie');
     this.benchMode = params.get('bench') === '1';
     this.tvFpsCap = this.tvMode && params.get('fps') === '30' ? 30 : 60;
     const qualityParam = params.get('quality');
@@ -1072,10 +1078,27 @@ class GolfGameApp {
       Math.cos(this.windAngleRad) * this.windSpeed
     );
 
+    this.cupDrop = 0;
+    // Desktop practice starts on real terrain, searching outwards from the flag.
+    let practiceStart: { x: number; z: number } | undefined;
+    if (!save && this.practiceLie && ['rough', 'bunker', 'fairway', 'green'].includes(this.practiceLie)) {
+      for (let r = this.practiceLie === 'green' ? 1 : 12; r <= 110 && !practiceStart; r++) {
+        for (let i = 0; i < 96; i++) {
+          const angle = this.pinBaseYawRad + i * Math.PI / 48;
+          const x = pin.x - Math.sin(angle) * r;
+          const z = pin.z - Math.cos(angle) * r;
+          if (sampleHoleTerrain(hole, x, z).surface === this.practiceLie) {
+            practiceStart = { x, z };
+            break;
+          }
+        }
+      }
+    }
+
     // Initialize each player's ball on their own tee (men = yellow, women = red)
     this.holeStates = this.players.map((player, idx) => {
       const playerTee = player.tee ?? this.teeCategory;
-      const pTee = getTeePosition(hole, playerTee);
+      const pTee = practiceStart ?? getTeePosition(hole, playerTee);
       const ball = createInitialBallState(hole, pTee.x, pTee.z);
       const teeHeight = sampleHoleTerrain(hole, pTee.x, pTee.z, playerTee).height;
       ball.pos.y = teeHeight + 0.042;
@@ -1197,7 +1220,8 @@ class GolfGameApp {
       isOnGreen,
       isInBunker,
       state.ball.surface,
-      this.playerProfile
+      this.playerProfile,
+      state.strokes
     );
     this.setSpinMode('normal', true);
     this.cachedMarkers = null;
@@ -1238,7 +1262,9 @@ class GolfGameApp {
     this.swingCurve.setAttribute('d', `M64 222 Q${controlX} ${(222 + endY) / 2} ${endX} ${endY}`);
     this.swingTip.setAttribute('cx', String(endX));
     this.swingTip.setAttribute('cy', String(endY));
-    this.swingModeText.textContent = mode;
+    const over = strength > swingLimit(this.currentShotState.ball.surface);
+    this.swingModeText.textContent = over ? 'ÜBERZOGEN' : mode;
+    this.swingPowerText.style.color = over ? '#ff7968' : '';
     this.swingPowerText.textContent = `${Math.round(strength * 100)} %`;
     this.swingDirectionText.textContent = Math.abs(faceDeg) < 0.5 ? 'Geradeaus' : `${Math.abs(faceDeg).toFixed(1)}° ${faceDeg < 0 ? 'links' : 'rechts'}`;
     this.swingSpinText.textContent = Math.abs(sideSpin) < 0.005 ? 'Spin neutral' : `${sideSpin < 0 ? 'Hook' : 'Slice'} ${Math.round(Math.abs(sideSpin) * 100)} %`;
@@ -1323,7 +1349,10 @@ class GolfGameApp {
         );
 
         const shapeEl = document.getElementById('hud-last-shape')!;
-        if (club.isPutter || club.isChip) shapeEl.textContent = club.isPutter ? 'Putt' : 'Chip';
+        if (shot.power > swingLimit(state.ball.surface) && swingLimit(state.ball.surface) < 1) {
+          shapeEl.textContent = 'Überzogen';
+          this.showCallout('ÜBERZOGEN', 'hazard', 1100);
+        } else if (club.isPutter || club.isChip) shapeEl.textContent = club.isPutter ? 'Putt' : 'Chip';
         else if (Math.abs(shot.faceAngleDeg) < 2) shapeEl.textContent = 'Gerade';
         else if (shot.faceAngleDeg < 0) shapeEl.textContent = 'Draw / Hook';
         else shapeEl.textContent = 'Fade / Slice';
@@ -1346,9 +1375,16 @@ class GolfGameApp {
     if (this.quality === 'high') this.requestShadowMapUpdate();
   }
 
+  private clubAllowed(index: number): boolean {
+    const state = this.currentShotState;
+    return index >= 0 && canPlayClub(CLUB_BAG[index], state.ball.surface, state.strokes);
+  }
+
   private stepClub(delta: number): void {
     if (this.shotInProgress) return;
-    this.clubIdx = (this.clubIdx + delta + CLUB_BAG.length) % CLUB_BAG.length;
+    do {
+      this.clubIdx = (this.clubIdx + delta + CLUB_BAG.length) % CLUB_BAG.length;
+    } while (!this.clubAllowed(this.clubIdx));
     const club = CLUB_BAG[this.clubIdx];
     const spin = resolveEffectiveSpinMode(club, this.spinMode);
     if (spin !== this.spinMode) this.setSpinMode(spin, true);
@@ -1500,7 +1536,7 @@ class GolfGameApp {
         state.ball.pos,
         club,
         this.aimYawRad,
-        1.0,
+        swingLimit(state.ball.surface),
         this.spinMode,
         effectiveMax,
         this.playerProfile,
@@ -1800,7 +1836,12 @@ class GolfGameApp {
     const clubNameEl = document.getElementById('hud-club-name');
     if (clubNameEl) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
     const clubMaxEl = document.getElementById('hud-club-max');
-    if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m`;
+    const limit = swingLimit(state.ball.surface);
+    const warning = limit < 1 ? ` · Limit ${limit * 100} %` : '';
+    if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m${warning}`;
+    document.getElementById('drag-risk')!.style.height = `${100 * (1 - limit)}%`;
+    document.getElementById('click-risk')!.style.width = `${86 * (1 - limit)}%`;
+    document.getElementById('tv-risk')!.setAttribute('height', String(200 * (1 - limit)));
     const clubDescEl = document.getElementById('hud-club-desc');
     if (clubDescEl) {
       clubDescEl.textContent = club.isPutter
@@ -1820,14 +1861,14 @@ class GolfGameApp {
 
 
     const isShortGame = Boolean(club.isPutter || club.isChip || (distToPin < 35 && club.loftDeg >= 50));
-    this.swingInput.setSoftTouchMode(isShortGame);
+    this.swingInput.setSoftTouchMode(isShortGame, limit < 1 || !!club.isChip);
 
     // Dual physics-solved pin guides: Orange = Carry (first touch), Cyan = Rollout stop
     const markers = this.getPinMarkers(distToPin, effectiveMax);
-    const orangePower = club.isPutter ? markers.totalPower : markers.carryPower;
+    const orangePower = club.isPutter ? markers.totalPower : club.isChip ? null : markers.carryPower;
     const rollPower = club.isPutter ? null : markers.totalPower;
     if (this.tvMode && !this.shotInProgress) {
-      const stop = club.isPutter || orangePower === null;
+      const stop = club.isPutter || club.isChip || orangePower === null;
       const target = stop ? markers.totalPower : orangePower;
       const label = document.getElementById('tv-pin-power')!;
       label.hidden = target === null;
@@ -2460,7 +2501,7 @@ class GolfGameApp {
           if (typeof msg.clubId === 'string') {
             const mapped = resolveClubId(msg.clubId);
             const idx = CLUB_BAG.findIndex((c) => c.id === mapped);
-            if (idx >= 0 && idx !== this.clubIdx) {
+            if (this.clubAllowed(idx) && idx !== this.clubIdx) {
               this.clubIdx = idx;
               const spin = resolveEffectiveSpinMode(CLUB_BAG[this.clubIdx], this.spinMode);
               if (spin !== this.spinMode) this.setSpinMode(spin, true);
@@ -2536,7 +2577,7 @@ class GolfGameApp {
         if (typeof shotPayload.club === 'string') {
           const mapped = resolveClubId(shotPayload.club);
           const idx = CLUB_BAG.findIndex((c) => c.id === mapped);
-          if (idx >= 0) {
+          if (this.clubAllowed(idx)) {
             this.clubIdx = idx;
             this.avatar.setClubVisual(CLUB_BAG[this.clubIdx]);
           }
@@ -2613,7 +2654,15 @@ class GolfGameApp {
       }
     }
 
-    if (this.shotInProgress && state.ball.moving) {
+    if (this.cupDrop > 0) {
+      this.cupDrop = Math.max(0, this.cupDrop - dt);
+      const t = 1 - this.cupDrop / 0.26;
+      this.ballMesh.position.y = this.cupRimY + this.ballVisualRadius - 0.18 * t * t;
+      if (!this.cupDrop) {
+        this.ballMesh.visible = false;
+        this.onShotSettled();
+      }
+    } else if (this.shotInProgress && state.ball.moving) {
       const events = stepBallPhysics(
         state.ball,
         this.activeHole,
@@ -2646,11 +2695,13 @@ class GolfGameApp {
         if (this.tvMode) this.minimap.render(this.activeHole, this.teeCategory, pos.x, pos.z, this.aimYawRad, 0);
       }
       if (state.ball.holedOut) {
-        this.ballMesh.visible = false;
+        this.cupDrop = 0.26;
+        this.cupRimY = groundH;
+        this.clearTrail();
         this.ballShadow.visible = false;
       }
 
-      this.appendTrailPoint(state.ball.pos);
+      if (!state.ball.holedOut) this.appendTrailPoint(state.ball.pos);
 
       for (const ev of events) {
         if (ev.type === 'bounce' && ev.speed && ev.speed > 1.2) {
@@ -2663,7 +2714,7 @@ class GolfGameApp {
         }
       }
 
-      if (!state.ball.moving) {
+      if (!state.ball.moving && !state.ball.holedOut) {
         this.onShotSettled();
       }
     }

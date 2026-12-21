@@ -2377,6 +2377,21 @@ export class CourseBuilder {
       hole.teeWomen,
       womenDir
     );
+    // Cut the opening in both baked and procedural turf. Interpolate local
+    // offsets to preserve precision on mobile GPUs with large world coordinates.
+    const cupCenter = getPinPosition(hole);
+    const compileTerrain = terrainMat.onBeforeCompile.bind(terrainMat);
+    terrainMat.onBeforeCompile = (shader, renderer) => {
+      compileTerrain(shader, renderer);
+      shader.uniforms.uCup = { value: new THREE.Vector2(cupCenter.x, cupCenter.z) };
+      shader.vertexShader = 'uniform vec2 uCup; varying vec2 vCupOffset;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vCupOffset = (modelMatrix * vec4(transformed, 1.0)).xz - uCup;`);
+      shader.fragmentShader = 'varying vec2 vCupOffset;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', `
+          if (dot(vCupOffset, vCupOffset) < 0.011236) discard;
+          #include <color_fragment>`);
+    };
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     this.activeHoleGroup.add(terrainMesh);
@@ -2858,18 +2873,18 @@ export class CourseBuilder {
     cupGroup.position.set(pin.x, groundY + 0.008, pin.z);
     cupGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
 
-    const cup = new THREE.Mesh(
-      new THREE.CircleGeometry(0.106, 24),
-      new THREE.MeshBasicMaterial({
-        color: '#0d1216',
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4
-      })
+    const wall = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.104, 0.101, 0.2, 32, 1, true),
+      new THREE.MeshLambertMaterial({ color: '#596056', side: THREE.BackSide })
     );
-    cup.rotation.x = -Math.PI / 2;
-    cup.renderOrder = 5;
-    cupGroup.add(cup);
+    wall.position.y = -0.1;
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(0.104, 32),
+      new THREE.MeshBasicMaterial({ color: '#0d1216' })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.199;
+    cupGroup.add(wall, floor);
 
     const cupLiner = new THREE.Mesh(
       new THREE.RingGeometry(0.102, 0.118, 24),

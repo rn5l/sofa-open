@@ -118,6 +118,7 @@
 
           <div id="drag-swing-wrap" class="drag-swing-wrap">
             <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Pull down to load, flick up to swing">
+              <div id="drag-risk" class="swing-risk"></div>
               <div class="drag-guide-line"></div>
               <div id="drag-roll-line" class="drag-roll-line" title="Rollout stop at pin"></div>
               <div id="drag-pin-line" class="drag-pin-line" title="First ground touch (Carry) at pin"></div>
@@ -128,6 +129,7 @@
 
           <div id="click-meter-wrap" class="click-meter-wrap" hidden>
             <div class="click-meter-track">
+              <div id="click-risk" class="swing-risk"></div>
               <div class="click-meter-zone sweet"></div>
               <div id="click-meter-fill" class="click-meter-fill"></div>
               <div id="click-meter-target" class="click-meter-target"></div>
@@ -151,6 +153,7 @@
         <svg viewBox="0 0 128 244" aria-hidden="true">
           <path class="swing-track" d="M64 222 V22" />
           <path class="swing-ticks" d="M54 22 H74 M54 72 H74 M54 122 H74 M54 172 H74 M54 222 H74" />
+          <rect id="tv-risk" x="42" y="22" width="44" height="0" rx="4" fill="#ff493b" opacity=".55" />
           <path id="tv-swing-curve" d="M64 222" />
           <path id="tv-swing-target" stroke="#ffbf47" stroke-width="4" stroke-linecap="round" />
           <circle id="tv-swing-tip" cx="64" cy="222" r="5" />
