@@ -56,6 +56,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
 | `hole` | `number` | Ziel-Loch (1–9) bei `start`, `selectHole`, `reset` |
 | `players` | `number` | Spielerzahl `1..8` |
+| `course` | String | Optional bei `start`, Standard `dortmund`. Auch `castrop-a`, `castrop-b`, `castrop-c`. Bei `restore` bestimmt der Spielstand den Platz. |
 | `roundLength` | `3 / 6 / 9 / 18` | Bei `start` ab Startloch, zyklisch über das Platzende hinweg. Ohne Angabe bleibt die bisherige Platzfolge erhalten. |
 | `music` | `boolean` | Hintergrundmusik bei `start`, `restore` oder `music` |
 | `checkpoint` | `object` | Pflicht bei `restore`, Format unten |

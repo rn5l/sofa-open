@@ -313,6 +313,7 @@ class CastGameBridge extends ChangeNotifier {
 
   int courseHoleAt(int index) => (roundStart - 1 + index) % courseHoleCount + 1;
 
+  String courseName = 'Golfrange Dortmund';
   String holeName = 'Golfrange Dortmund';
   int par = 4;
   double distanceM = 0;
@@ -566,6 +567,7 @@ class CastGameBridge extends ChangeNotifier {
       1,
       holeCount,
     );
+    if (data['courseName'] is String) courseName = data['courseName'] as String;
     if (data['holeName'] is String) holeName = data['holeName'] as String;
     if (data['par'] is num) par = (data['par'] as num).toInt();
     if (data['distance'] is num) {
@@ -786,6 +788,7 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> startGame({
     Map<String, dynamic>? savedRound,
+    String course = 'dortmund',
     int roundLength = 9,
     bool music = true,
     required int hole,
@@ -808,6 +811,7 @@ class CastGameBridge extends ChangeNotifier {
     final preset = tvQualityPreset;
     return sendCommand(savedRound == null ? 'start' : 'restore', {
       'checkpoint': ?savedRound,
+      if (savedRound == null) 'course': course,
       if (savedRound == null) 'roundLength': roundLength,
       'music': music,
       'hole': hole,

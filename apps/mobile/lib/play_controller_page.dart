@@ -82,6 +82,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   bool _restoring = false;
   static const _courses = [
     (id: 'dortmund', name: 'Golfrange Dortmund', holes: 9, par: 33),
+    (id: 'castrop-a', name: 'Castrop-Rauxel · A Barbachtal', holes: 9, par: 36),
+    (id: 'castrop-b', name: 'Castrop-Rauxel · B Frohlinde', holes: 9, par: 34),
+    (id: 'castrop-c', name: 'Castrop-Rauxel · C Wollental', holes: 9, par: 37),
   ];
   var _course = _courses.first;
 
@@ -172,7 +175,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         final saved = jsonDecode(raw);
         if (saved is Map<String, dynamic> &&
             saved['version'] == 1 &&
-            saved['course'] == _course.id &&
+            _courses.any((c) => c.id == saved['course']) &&
             saved['players'] is List &&
             saved['hole'] is int) {
           _paused = saved;
@@ -249,6 +252,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     unawaited(
       widget.cast.startGame(
         hole: _selectedHole,
+        course: _course.id,
         roundLength: _roundLength,
         music: _music,
         players: _players,
@@ -1355,7 +1359,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         ),
                         title: const Text('Runde fortsetzen'),
                         subtitle: Text(
-                          '${_course.name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler'
+                          '${_courses.firstWhere((c) => c.id == saved['course']).name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler'
                           '${saved['roundLength'] == null ? '' : ' · ${saved['roundHole']}/${saved['roundLength']}'}',
                         ),
                         trailing: Icon(
@@ -1393,6 +1397,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       GestureDetector(
                         onTap: _coursePicker,
                         child: CourseBanner(
+                          name: _course.name,
+                          par: _course.par,
                           evening: _selectedTheme == 'golden-hour',
                         ),
                       ),
@@ -1815,9 +1821,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Golfrange Dortmund · Scorekarte',
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                Text(
+                  '${tv.courseName} · Scorekarte',
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 for (final player in tv.playersSummary) ...[
                   const SizedBox(height: 14),

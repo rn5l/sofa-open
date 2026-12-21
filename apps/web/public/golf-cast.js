@@ -240,6 +240,7 @@ function createGolfPreview(castContext, namespace) {
       turnId: message.turnId,
       checkpoint: restoring ? (message.checkpoint ?? null) : undefined,
       hole: message.hole,
+      course: message.course,
       roundLength: message.roundLength,
       music: message.music,
       players: message.players,

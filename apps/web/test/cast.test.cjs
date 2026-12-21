@@ -34,13 +34,14 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('resume');
   assert.equal(replies.at(-1).type, 'idle');
   assert.equal(frame, undefined);
-  send('start', {players: 8, roundLength: 18, music: true, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
+  send('start', {course: 'castrop-c', players: 8, roundLength: 18, music: true, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
   assert.equal(replies.at(-1).type, 'loading');
   assert.equal(replies.at(-1).golfGame, revision);
   const original = frame;
   assert.match(frame.src, /tv=1&theme=sunlit/);
   reply('ready');
   assert.equal(commands.at(-1).players, 8);
+  assert.equal(commands.at(-1).course, 'castrop-c');
   assert.equal(commands.at(-1).roundLength, 18);
   assert.equal(commands.at(-1).music, true);
   assert.equal(commands.at(-1).playerColors[0], '#abcdef');

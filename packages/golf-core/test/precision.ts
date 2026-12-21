@@ -3,7 +3,7 @@ import { Vector2 } from 'three';
 import {
   CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
   getActiveHoles, getAvailableCourses, getEffectiveClubMaxMeters, getPinPosition,
-  launchBall, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
+  launchBall, sampleHoleTerrain, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
 
 setActiveCourse('dortmund');
@@ -26,6 +26,26 @@ for (const speed of [1, 3.2, 4, 6, 9]) {
   }
   assert.deepEqual(events.map(e => e.type), [speed === 1 ? 'cup' : 'lipout']);
   assert.equal(b.holedOut, speed === 1);
+}
+
+for (const [id, par, yellow, red] of [
+  ['castrop-a', 36, 3020, 2617], ['castrop-b', 34, 2550, 2253], ['castrop-c', 37, 3248, 2754]
+] as const) {
+  const { holes } = setActiveCourse(id);
+  assert.deepEqual(holes.map(h => h.strokeIndex).sort((a,b) => a-b), [1,3,5,7,9,11,13,15,17]);
+  assert.equal(holes.reduce((sum,h) => sum+h.par,0), par);
+  assert.equal(holes.reduce((sum,h) => sum+h.distanceMen,0), yellow);
+  assert.equal(holes.reduce((sum,h) => sum+h.distanceWomen,0), red);
+  for (const h of holes) {
+    const pin = getPinPosition(h);
+    assert.equal(sampleHoleTerrain(h,pin.x,pin.z).surface, 'green', h.name);
+    for (const [tee, meters] of [[h.teeMen,h.distanceMen],[h.teeWomen,h.distanceWomen]] as const) {
+      assert.equal(sampleHoleTerrain(h,tee.x,tee.z).surface, 'tee', h.name);
+      const route = [tee, ...h.fairwayPath.slice(1)];
+      const length = route.slice(1).reduce((s,p,i) => s+Math.hypot(p.x-route[i].x,p.z-route[i].z),0);
+      assert.ok(Math.abs(length-meters) < 0.01, h.name);
+    }
+  }
 }
 
 let cases = 0;

@@ -25,7 +25,7 @@ import {
   resolveEffectiveSpinMode,
   sampleHoleTerrain,
   selectRecommendedClubIndex,
-  setActiveCourse,
+  setActiveCourse, playableCourse,
   solvePinPowerMarkers,
   stepBallPhysics,
   swingEventToShotCommand,
@@ -720,10 +720,9 @@ class GolfGameApp {
     const scorecardDialog = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
 
     document.getElementById('btn-menu')?.addEventListener('click', () => {
-      const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
-      if (holeSel) holeSel.value = String(this.activeHoleIdx + 1);
       const qualitySel = document.getElementById('select-quality') as HTMLSelectElement | null;
       if (qualitySel) qualitySel.value = this.quality;
+      this.syncCourseSelectorOptions();
       menuDialog?.showModal();
     });
 
@@ -792,8 +791,7 @@ class GolfGameApp {
 
     const courseSel = document.getElementById('select-course') as HTMLSelectElement | null;
     courseSel?.addEventListener('change', () => {
-      setActiveCourse(courseSel.value);
-      this.syncCourseSelectorOptions();
+      this.syncHoleOptions(playableCourse(courseSel.value) ?? getActiveCourse());
     });
 
     document.getElementById('btn-apply-new-round')?.addEventListener('click', () => {
@@ -805,6 +803,7 @@ class GolfGameApp {
       const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
       const soundChk = document.getElementById('toggle-sound') as HTMLInputElement;
 
+      const selectedHole = Number(holeSel.value);
       const prevCourseId = getActiveCourse().id;
       const requestedCourseId = courseSel?.value ?? prevCourseId;
       const courseChanged = requestedCourseId !== prevCourseId;
@@ -851,7 +850,7 @@ class GolfGameApp {
 
       menuDialog?.close();
       const holes = getActiveHoles();
-      const targetIdx = Math.max(0, Math.min(holes.length - 1, Number(holeSel.value) - 1));
+      const targetIdx = Math.max(0, Math.min(holes.length - 1, selectedHole - 1));
       this.startNewRound(targetIdx);
     });
 
@@ -949,8 +948,7 @@ class GolfGameApp {
         const next = order[(order.indexOf(this.spinMode) + 1) % order.length];
         this.setSpinMode(next);
       } else if (e.code === 'KeyM') {
-        const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
-        if (holeSel) holeSel.value = String(this.activeHoleIdx + 1);
+        this.syncCourseSelectorOptions();
         (document.getElementById('menu-dialog') as HTMLDialogElement | null)?.showModal();
       }
     });
@@ -973,17 +971,21 @@ class GolfGameApp {
     if (courseSel) {
       courseSel.innerHTML = '';
       for (const c of getAvailableCourses()) {
-        if (c.id !== 'dortmund' || c.holesCount === 0) continue;
-        courseSel.add(new Option(`${c.name} (${c.holesCount} Holes)`, c.id));
+        if (!playableCourse(c.id) || c.holesCount === 0) continue;
+        courseSel.add(new Option(`${c.name} (${c.holesCount} Löcher)`, c.id));
       }
       courseSel.value = course.id;
     }
 
+    this.syncHoleOptions(course);
+  }
+
+  private syncHoleOptions(course: ReturnType<typeof getActiveCourse>): void {
     const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
     if (holeSel) {
       holeSel.innerHTML = '';
       for (const h of course.holes) {
-        holeSel.add(new Option(`Hole ${h.number} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
+        holeSel.add(new Option(`Loch ${h.number} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
       }
       holeSel.value = String(Math.min(course.holes.length, Math.max(1, this.activeHoleIdx + 1)));
     }
@@ -2283,9 +2285,17 @@ class GolfGameApp {
               ? 8
               : this.activeHole.number;
         const save = command === 'start' ? msg.checkpoint : undefined;
-        if (save !== undefined && !validSave(save, getActiveCourse().id, getActiveHoles().length)) {
+        const savedId = save && typeof save === 'object' && 'course' in save ? save.course : undefined;
+        const requested = command === 'start'
+          ? playableCourse(savedId ?? msg.course ?? 'dortmund') : getActiveCourse();
+        if (!requested || (save !== undefined && !validSave(save, requested.id, requested.holes.length))) {
           this.postToCastParent({ request: token, type: 'invalidSave' });
           return;
+        }
+        if (requested.id !== getActiveCourse().id) {
+          setActiveCourse(requested.id);
+          this.syncCourseSelectorOptions();
+          this.courseBuilder.buildUnifiedCourseWorld(this.quality);
         }
         if (typeof msg.players === 'number') {
           this.playerCount = Math.max(1, Math.min(PLAYER_COLORS.length, Math.round(msg.players)));

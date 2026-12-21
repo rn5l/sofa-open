@@ -4,7 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Small vector postcard for the Dortmund lobby, entirely local.
 class CourseBanner extends StatelessWidget {
-  const CourseBanner({super.key, this.evening = false});
+  const CourseBanner({
+    super.key,
+    required this.name,
+    required this.par,
+    this.evening = false,
+  });
+  final String name;
+  final int par;
   final bool evening;
 
   @override
@@ -12,11 +19,11 @@ class CourseBanner extends StatelessWidget {
     borderRadius: BorderRadius.circular(26),
     child: CustomPaint(
       painter: _Resort(evening),
-      child: const SizedBox(
+      child: SizedBox(
         height: 182,
         width: double.infinity,
         child: Padding(
-          padding: EdgeInsets.all(21),
+          padding: const EdgeInsets.all(21),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -26,8 +33,10 @@ class CourseBanner extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    'Golfrange\nDortmund',
-                    style: TextStyle(
+                    name.contains(' · ')
+                        ? name.replaceFirst(' · ', '\n')
+                        : name.replaceFirst(' ', '\n'),
+                    style: const TextStyle(
                       color: Color(0xff103f39),
                       fontSize: 28,
                       height: 1.02,
@@ -37,12 +46,12 @@ class CourseBanner extends StatelessWidget {
                   ),
                 ),
               ),
-              Spacer(),
+              const Spacer(),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  '9 LÖCHER    /    PAR 33',
-                  style: TextStyle(
+                  '9 LÖCHER    /    PAR $par',
+                  style: const TextStyle(
                     color: Colors.white,
                     letterSpacing: 1.35,
                     fontWeight: FontWeight.w800,

@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel mit drei Neunern](plans/review/2026-12-21-castrop.md)
+
+- [golf-core] 27 Bahnen nach Platzplan und Satellitenbild mit angenähertem Relief, Gelb/Rot und Vorgaben für zwei Durchgänge.
+- [web] [mobile] [protocol] Platzwahl im Menü und Controller, Cast-Start mit Kurs-ID, Wiederaufnahme anhand des Spielstands.
+- npm run test:golf (108 Flugtests, 6 Webtests), npm run build, flutter analyze und flutter test (36) bestanden. TV-Test offen.
+
 ## 2026-12-21 — [Flexible Runden, Abendlicht und TV-Musik](plans/review/2026-12-20-rundenlaenge.md)
 
 - [mobile] [protocol] 3/6/9/18 Löcher ab beliebigem Startloch, getrennte Rundenposition im Spielstand, Spin unten, mehr Platz zum Zielen, Moduswahl im Spiel und Live-Updates bis 25 Hz.
