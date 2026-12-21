@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { summerWood, type WoodlandSite } from './SummerWood';
-import { dortmundBackdrop } from './DortmundBackdrop';
+import { WoodlandGrid } from './SummerWood';
+import { neighbourhood } from './Neighbourhood';
 import { dortmundGrandstand, PaintedParts } from './CourseArchitecture';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
@@ -789,7 +789,9 @@ export class CourseBuilder {
 
     // Declarative course structures + perimeter treeline + horizon hills
     this.buildLandmarks(midX, midZ, spanX, spanZ);
-    if (course.id === 'dortmund') this.backdropGroup.add(dortmundBackdrop());
+    if (course.id === 'dortmund' || course.id === 'castrop') {
+      this.backdropGroup.add(neighbourhood(course.id));
+    }
 
     // Stylized puffy clouds (Sunlit Resort)
     if (this.theme.lighting.clouds) {
@@ -1127,6 +1129,9 @@ export class CourseBuilder {
       const hillOuterRx = hillInnerRx + 320;
       const hillOuterRz = hillInnerRz + 260;
       const hScale = Math.min(1.6, Math.max(1.0, halfW / 680));
+      // The eastern valley lies more than 30 m below the central datum.
+      // Sink the start of the hill ring below it to avoid a floating horizon.
+      const hillFoot = course.id === 'castrop' ? baseY - 44 : baseY - 1.5;
       const hillPos: number[] = [];
       const hillIdx: number[] = [];
       for (let i = 0; i <= hillSegs; i++) {
@@ -1139,7 +1144,7 @@ export class CourseBuilder {
           4.2 * Math.cos(a * 5.0 - 1.2) +
           2.5 * Math.sin(a * 9.0);
         const h = (isNordic ? wave * 0.55 : wave) * hScale;
-        hillPos.push(midX + ca * hillInnerRx, baseY - 1.5, midZ + sa * hillInnerRz);
+        hillPos.push(midX + ca * hillInnerRx, hillFoot, midZ + sa * hillInnerRz);
         hillPos.push(midX + ca * hillOuterRx, baseY + h, midZ + sa * hillOuterRz);
         if (i < hillSegs) {
           const b = i * 2;
@@ -2370,7 +2375,7 @@ export class CourseBuilder {
 
     // Connect the last strip to the flat horizon slabs at 140 m beyond
     // the boundary. Keep all interior samples and the playing surface intact.
-    const joinHorizon = course.id === 'dortmund';
+    const joinHorizon = course.id === 'dortmund' || course.id === 'castrop';
     if (joinHorizon) {
       xs[0] -= 20;
       xs[segX] += 20;
@@ -2495,8 +2500,7 @@ export class CourseBuilder {
     const maxZoneDistSq = 150 * 150;
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
-    const woodland: WoodlandSite[] = [];
-    const distant: WoodlandSite[] = [];
+    const woodland = new WoodlandGrid();
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
@@ -2515,8 +2519,8 @@ export class CourseBuilder {
             const z = (j + .2 + random() * .6) * spacing;
             const distanceSq = this.distanceToHoleCorridorSq(x, z, route);
             if (distanceSq > reach * reach || !pointInPolygon(x, z, smooth)) continue;
-            const layer = distanceSq > (isFast ? 48 : 100) ** 2 ? distant : woodland;
-            layer.push({ x, z, y: this.sampleRenderedHeight(x, z), seed: random() });
+            woodland.add(i, j, { x, z, y: this.sampleRenderedHeight(x, z), seed: random() },
+              distanceSq <= (isFast ? 40 : 100) ** 2);
           }
         }
         continue;
@@ -2555,8 +2559,7 @@ export class CourseBuilder {
       }
     }
 
-    if (woodland.length) this.activeHoleGroup.add(summerWood(woodland, isFast ? 1 : 2));
-    if (distant.length) this.activeHoleGroup.add(summerWood(distant, 0));
+    woodland.build(this.activeHoleGroup, !isFast);
     if (tufts.length === 0) return;
     const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
     const tuftMat = isFast
@@ -3201,8 +3204,12 @@ export class CourseBuilder {
       const radiusSq = (this.quality === 'medium' ? 65 : 55) ** 2;
       const near: TreeInstanceInput[] = [];
       const far: TreeInstanceInput[] = [];
+      // The separate collision set stays complete. Skip remote course trees
+      // beyond the foreground and treeline on Castrop's 1.9 km-wide map.
+      const farLimit = getActiveCourse().id === 'castrop' ? 600 ** 2 : Infinity;
       for (const tree of trees) {
-        (this.distanceToHoleCorridorSq(tree.x, tree.z, route) < radiusSq ? near : far).push(tree);
+        const distance = this.distanceToHoleCorridorSq(tree.x, tree.z, route);
+        if (distance <= farLimit) (distance < radiusSq ? near : far).push(tree);
       }
       this.lastNearActiveTrees = near;
       this.lastFarActiveTrees = far;

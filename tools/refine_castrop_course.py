@@ -391,6 +391,18 @@ PATHS = [
 ]
 
 
+# Peripheral tree cover is decorative. Add after the playable tree pass
+# so these editor polygons neither create hazards nor move existing trunks.
+SCENERY = {
+    'Hainfriedhof': '2068,35 2160,55 2210,269 2326,394 2329,827 2219,839 2150,646 2094,440',
+    'Nordsaum': '1048,3 1091,-52 1260,-64 1361,15 1444,87 1336,50 1230,34 1160,11 1090,19',
+    'Hellweg': '31,903 164,781 304,474 416,384 345,490 215,743 140,868 37,963',
+    'Frohlinde': '908,1029 995,1097 1041,1277 1181,1413 1420,1588 1439,1662 1235,1551 1084,1412 1002,1364 941,1192',
+    'Industriepark': '158,1279 188,1287 185,1450 205,1548 216,1662 178,1648 150,1500',
+    'Suedsaum': '583,1716 729,1672 942,1650 1007,1671 1175,1700 1353,1759 1028,1764 753,1758',
+}
+
+
 def woodland(image, course):
     """Sample individual dark crowns and continuous stands, avoiding roads and town."""
     b, g, r = cv.split(image.astype('float32'))
@@ -497,7 +509,7 @@ def inspect(image, course):
     OUT.mkdir(parents=True, exist_ok=True)
     view = image.copy()
     for zone in course['sharedZones']:
-        if zone['surface'] == 'deep_rough':
+        if zone['surface'] in ('deep_rough', 'forest'):
             cv.polylines(view, [smooth(zone)], True, (62, 207, 123), 2, cv.LINE_AA)
             continue
         cv.polylines(view, [smooth(zone)], True, (255, 170, 95), 1, cv.LINE_AA)
@@ -556,6 +568,8 @@ def main():
     course['structures'], course['sharedZones'] = build_assets()
     course['environment']['paths'] = [dict(width=w, points=poly_world(points(line))) for w, line in PATHS]
     course['trees'] = woodland(image, course)
+    for name, line in SCENERY.items():
+        course['sharedZones'].append(dict(id='Wald ' + name, surface='forest', contour=poly_world(points(line))))
     inspect(image, course)
     print(len(course['trees']), 'trees,', sum(len(h['bunkers']) for h in course['holes']), 'bunkers')
     if args.check:

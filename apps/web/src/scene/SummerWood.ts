@@ -20,7 +20,7 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
   geo.computeVertexNormals();
   const branches = detail === 2 ? 4 : detail;
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }),
-    sites.length * (branches + 2));
+    sites.length * (detail === 0 ? 1 : branches + 2));
   mesh.name = 'Castrop · Sommerwald';
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
@@ -39,10 +39,9 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
       mesh.setMatrixAt(index, dummy.matrix);
       mesh.setColorAt(index++, tint.setHex(color).multiplyScalar(light));
     }
-    // Distant stands use just two overlapping silhouettes, 40 triangles per site.
+    // One broad silhouette per distant edge site, 20 triangles.
     if (detail === 0) {
-      lobe(angle, 0, h * .53, radius * 1.53, h * .64, 1);
-      lobe(angle + 1, 3, h * .25, 6, h * .40, .78);
+      lobe(angle, 0, h * .46, radius * 1.8, h * .72, 1);
       continue;
     }
     lobe(angle, 0, h * .62, radius, h * .43, 1);
@@ -55,4 +54,44 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
   }
   mesh.computeBoundingSphere();
   return mesh;
+}
+
+// A solid stand needs individual crowns only at its perimeter. Join adjacent
+// sites with a low-poly canopy so elevated tees and flyovers still see foliage.
+export class WoodlandGrid {
+  private readonly sites = new Map<number, WoodlandSite & { near: boolean }>();
+  private readonly roof: number[] = [];
+  private readonly near: WoodlandSite[] = [];
+  private readonly far: WoodlandSite[] = [];
+  // Grid indices are in metres / spacing, well within ±32767 on every course.
+  private readonly stride = 65536;
+
+  add(i: number, j: number, site: WoodlandSite, near: boolean): void {
+    this.sites.set(i * this.stride + j, { ...site, near });
+  }
+
+  build(group: THREE.Group, detailed: boolean): void {
+    const grid = this.sites, step = this.stride;
+    const vertex = (p: WoodlandSite) => this.roof.push(p.x, p.y + 9 + p.seed * 5, p.z);
+    for (const [k, a] of grid) {
+      const b = grid.get(k + 1), c = grid.get(k + step), d = grid.get(k + step + 1);
+      const full = b && c && d;
+      if (full) {
+        vertex(a); vertex(b); vertex(c);
+        vertex(c); vertex(b); vertex(d);
+      }
+      if (full && grid.has(k - 1) && grid.has(k - step) && grid.has(k - step - 1)
+          && grid.has(k - step + 1) && grid.has(k + step - 1)) continue;
+      (a.near ? this.near : this.far).push(a);
+    }
+    if (this.near.length) group.add(summerWood(this.near, detailed ? 2 : 1));
+    if (this.far.length) group.add(summerWood(this.far, 0));
+    if (!this.roof.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.roof, 3));
+    geo.computeVertexNormals();
+    const canopy = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x42602c }));
+    canopy.name = 'Sommerwald · Kronendach';
+    group.add(canopy);
+  }
 }

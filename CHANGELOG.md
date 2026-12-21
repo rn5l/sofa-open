@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop · Ortskulisse und Waldränder](plans/review/2026-12-21-castrop-kulisse.md)
+
+- [web] Frohlinde, Wohngebiete im Nordwesten, Hallen und Baumgruppen. Vereinfachtes Kronendach im Waldinneren und weniger entfernte Einzelbäume im TV-Profil.
+- [golf-core] [tools] Sechs zusätzliche dekorative Waldflächen ohne neue Strafzonen.
+- Generatorvergleich, Golf-Tests, Receiver- und Web-Build erfolgreich. 27 Browseransichten im TV-Profil mit durchschnittlich 23 % weniger gerenderten Dreiecken. TV-Test offen.
+
 ## 2026-12-21 — [Stadtkulisse Dortmund-Wambel](plans/review/2026-12-21-wambel.md)
 
 - [web] Wohnhäuser, Gartenlauben, Hallen und entfernte Baumgruppen in einem statischen Mesh. Geländespalt am Horizont geschlossen.
