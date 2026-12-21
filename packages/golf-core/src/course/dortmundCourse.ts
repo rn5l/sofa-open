@@ -1,4 +1,5 @@
 import castropJson from './castrop.course.json';
+import castropHeightmap from './castrop.heightmap.json';
 import dortmundJson from './dortmund.course.json';
 import dortmundHeightmap from './dortmund.heightmap.json';
 import pebbleBeachJson from './pebble-beach.course.json';
@@ -95,7 +96,11 @@ const COURSE_REGISTRY: Record<string, CourseDefinition> = {
     ...(dortmundJson as unknown as CourseDefinition),
     heightmap: dortmundHeightmap as TerrainHeightmap
   }),
-  castrop: normalizeCourse(castropJson as unknown as CourseDefinition),
+  castrop: normalizeCourse({
+    ...(castropJson as unknown as CourseDefinition),
+    elevationNodes: [],
+    heightmap: castropHeightmap as TerrainHeightmap
+  }),
   'pebble-beach': normalizeCourse(pebbleBeachJson as unknown as CourseDefinition)
 };
 
@@ -529,12 +534,43 @@ function decodeHeightmapGrid(hm: TerrainHeightmap): Float32Array {
   }
 
   const out = new Float32Array(expected);
-  const count = Math.min(expected, Math.floor(Math.min(bytes.length, byteLen) / 2));
   const minY = hm.minY;
   const scaleY = hm.scaleY;
-  for (let i = 0; i < count; i++) {
-    const u16 = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
-    out[i] = minY + u16 * scaleY;
+  if (hm.encoding === 'pred2d-varint') {
+    const q = new Int32Array(expected);
+    const cols = hm.cols;
+    let pos = 0;
+    const len = bytes.length;
+    for (let idx = 0; idx < expected; idx++) {
+      let u = 0;
+      let shift = 0;
+      while (pos < len) {
+        const b = bytes[pos++];
+        u |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) break;
+        shift += 7;
+      }
+      const delta = (u >>> 1) ^ -(u & 1);
+      const r = Math.floor(idx / cols);
+      const c = idx - r * cols;
+      const pred =
+        r === 0 && c === 0
+          ? 0
+          : r === 0
+            ? q[idx - 1]
+            : c === 0
+              ? q[idx - cols]
+              : q[idx - 1] + q[idx - cols] - q[idx - cols - 1];
+      const val = pred + delta;
+      q[idx] = val;
+      out[idx] = minY + val * scaleY;
+    }
+  } else {
+    const count = Math.min(expected, Math.floor(Math.min(bytes.length, byteLen) / 2));
+    for (let i = 0; i < count; i++) {
+      const u16 = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
+      out[i] = minY + u16 * scaleY;
+    }
   }
   heightmapCache.set(hm, out);
   return out;

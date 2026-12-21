@@ -37,6 +37,12 @@ for (const speed of [1, 3.2, 4, 6, 9]) {
 
 const castrop = setActiveCourse('castrop');
 assert.equal(castrop.holes.length, 27);
+assert.ok(castrop.heightmap, 'Castrop DGM1 heightmap should be loaded');
+assert.ok(castrop.heightmap.cols > 500 && castrop.heightmap.rows > 400);
+assert.ok(
+  sampleMacroTerrainHeight(-650, 500) - sampleMacroTerrainHeight(850, 100) > 20.0,
+  'Castrop should preserve real west-to-east DGM1 drop into the Barbachtal valley'
+);
 assert.equal(castrop.environment?.referenceOverlays?.length, 2);
 for (const [offset, par, yellow, red] of [
   [0, 36, 3020, 2617], [9, 34, 2550, 2253], [18, 37, 3248, 2754]

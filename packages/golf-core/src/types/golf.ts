@@ -158,7 +158,8 @@ export interface TerrainHeightmap {
   refElevationNhn?: number;
   resolutionM?: number;
   source?: string;
-  /** Little-endian uint16 raster encoded as base64: y = minY + u16 * scaleY */
+  encoding?: 'u16' | 'pred2d-varint';
+  /** Raster encoded as base64: either little-endian uint16 or 2D-predictor zigzag LEB128 varint */
   dataBase64: string;
 }
 

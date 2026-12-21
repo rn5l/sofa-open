@@ -1,0 +1,59 @@
+{
+  "courseJson": "packages/golf-core/src/course/castrop.course.json",
+  "outputHeightmap": "packages/golf-core/src/course/castrop.heightmap.json",
+  "outputOverlay": "tools/dgm1/out/castrop_overlay.png",
+  "transformMode": "similarity",
+  "paddingMeters": 140,
+  "resolutionMeters": 3.0,
+  "smoothSigmaMeters": 2.0,
+  "gcps": [
+    {
+      "id": "sw-industrial",
+      "x": -876.01,
+      "z": 314.86,
+      "e": 384246.38,
+      "n": 5710330.63,
+      "nhn": 130.2
+    },
+    {
+      "id": "west-building",
+      "x": -402.54,
+      "z": -120.36,
+      "e": 384703.54,
+      "n": 5710751.15,
+      "nhn": 119.3
+    },
+    {
+      "id": "clubhouse",
+      "x": -293.33,
+      "z": -174.57,
+      "e": 384809.35,
+      "n": 5710803.96,
+      "nhn": 120.5
+    },
+    {
+      "id": "crossroads",
+      "x": -288.55,
+      "z": -266.23,
+      "e": 384813.88,
+      "n": 5710892.2,
+      "nhn": 124.5
+    },
+    {
+      "id": "north-bridge",
+      "x": -90.07,
+      "z": -659.2,
+      "e": 385005.9,
+      "n": 5711271.51,
+      "nhn": 128.2
+    },
+    {
+      "id": "se-barbach",
+      "x": 816.23,
+      "z": 106.81,
+      "e": 385880.84,
+      "n": 5710532.0,
+      "nhn": 85.8
+    }
+  ]
+}

@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel DGM1 & `pred2d-varint`-Kompression](plans/review/2026-12-21-castrop-dgm1-hoehendaten.md)
+
+- [tools] `tools/import_dgm1.py` berücksichtigt `baseElevation` beim Export (`rel_y = (smoothed - ref_nhn) + base_elev`) und kodiert Heightmaps verlustfrei bei `1 cm` Auflösung als `pred2d-varint` (2D-Prädiktor + Zigzag-LEB128-Varint). Neue GCP-Konfiguration `tools/dgm1/castrop.gcp.json` (6 TIM-online-Passpunkte, `RMSE = 0,273 m`, 9 Kacheln `384/385/386 × 5709/5710/5711`).
+- [golf-core] [web] `castrop.heightmap.json` (731×577, 3 m Raster, reale Höhenspanne `79,55–139,16 m ü. NHN`, `59,61 m`) aktiviert und 6 Platzhalter-`elevationNodes` abgelöst; `dortmund.heightmap.json` ebenfalls auf `pred2d-varint` umgestellt (`Decoder` in `dortmundCourse.ts`, Typ `encoding` in `golf.ts`). Receiver-Bundle schrumpft damit trotz beider DGM1-Plätze von `1.593 kB` auf **`675 kB` gzip**.
+- `python3 -m py_compile tools/import_dgm1.py`, `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Fehler, DGM1-Checks Dortmund/Castrop, 6 Webtests), `RECEIVER_ONLY=1 npm run build` und anschließendes `npm run build` (inkl. `course-editor.html`) bestanden. TV-Sichtprüfung offen.
+
 ## 2026-12-21 — [Geobasis NRW DGM1 Höhendaten (Dortmund)](plans/review/2026-12-21-nrw-dgm1-hoehendaten.md)
 
 - [tools] Neues Offline-Import-Tool `tools/import_dgm1.py` (reines Python + `numpy`/`scipy`, ohne GDAL/PIL) inkl. automatischem OpenGeodata-NRW-Kacheldownload, LZW-Float32-GeoTIFF-Decoder, GCP-Transformationsfit, Rand-Feathering, `uint16`/Base64-Export und Hillshade-Kontroll-PNG; GCP-Konfiguration `tools/dgm1/dortmund.gcp.json`.

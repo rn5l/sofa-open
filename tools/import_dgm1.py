@@ -813,7 +813,7 @@ def main() -> int:
         f"span={raw_in_max - raw_in_min:.2f} m, refElevationNhn={ref_nhn:.2f} m ü. NHN"
     )
 
-    rel_y = smoothed - ref_nhn
+    rel_y = (smoothed - ref_nhn) + base_elev
 
     # Äußeres Rand-Feathering (105..140 m außerhalb bounds -> nahtlos zu baseElevation)
     dx_out = np.maximum(0.0, np.maximum(float(bounds["minX"]) - gx, gx - float(bounds["maxX"])))
@@ -824,13 +824,28 @@ def main() -> int:
     w_f = t_f * t_f * (3.0 - 2.0 * t_f)
     rel_y = rel_y * (1.0 - w_f) + base_elev * w_f
 
-    # Quantisierung als Little-Endian uint16 + Base64
+    # Quantisierung mit 2D-Prädiktor + Zigzag-LEB128-Varint + Base64
     min_y = math.floor(float(rel_y.min()) * 100.0) / 100.0
     max_y = float(rel_y.max())
     span_y = max(1e-3, max_y - min_y)
-    scale_y = 0.001 if span_y <= 65.5 else span_y / 65535.0
-    u16 = np.clip(np.round((rel_y - min_y) / scale_y), 0, 65535).astype("<u2")
-    data_b64 = base64.b64encode(u16.tobytes()).decode("ascii")
+    scale_y = float(cfg.get("quantizationMeters", 0.01))
+    if span_y / scale_y > 65535.0:
+        scale_y = span_y / 65535.0
+    q = np.round((rel_y - min_y) / scale_y).astype(np.int32)
+    pred = np.zeros_like(q)
+    pred[0, 1:] = q[0, :-1]
+    pred[1:, 0] = q[:-1, 0]
+    pred[1:, 1:] = q[1:, :-1] + q[:-1, 1:] - q[:-1, :-1]
+    res = q - pred
+    zz = np.where(res >= 0, res * 2, (-res) * 2 - 1).ravel()
+    varint_buf = bytearray()
+    for v in zz.tolist():
+        while v >= 0x80:
+            varint_buf.append((v & 0x7F) | 0x80)
+            v >>= 7
+        varint_buf.append(v)
+    encoded_bytes = bytes(varint_buf)
+    data_b64 = base64.b64encode(encoded_bytes).decode("ascii")
 
     out_json_path = repo_root / cfg["outputHeightmap"]
     out_json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -846,13 +861,14 @@ def main() -> int:
         "refElevationNhn": ref_nhn,
         "resolutionM": res_m,
         "source": f"Geobasis NRW DGM1 (dl-zero-de/2.0), Kacheln: {', '.join(f'{e}_{n}' for e, n in needed_tiles)}",
+        "encoding": "pred2d-varint",
         "dataBase64": data_b64,
     }
     out_json_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
-    raw_bytes = len(u16.tobytes())
-    gz_bytes = len(zlib.compress(u16.tobytes(), level=9))
+    raw_bytes = len(encoded_bytes)
+    gz_bytes = len(zlib.compress(encoded_bytes, level=9))
     print(
-        f"Exportiert: {out_json_path} ({cols}x{rows}, minY={min_y:.2f} m, scaleY={scale_y:.5f} m, "
+        f"Exportiert: {out_json_path} ({cols}x{rows}, pred2d-varint, minY={min_y:.2f} m, scaleY={scale_y:.5f} m, "
         f"raw={raw_bytes / 1024:.1f} KB, zlib={gz_bytes / 1024:.1f} KB, json={out_json_path.stat().st_size / 1024:.1f} KB)"
     )
 
