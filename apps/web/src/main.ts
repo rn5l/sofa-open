@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import savedGolfer from './avatar/avatarConfig.json';
-import { AVATAR_PRESETS, DEFAULT_FEMALE_HAIR, DEFAULT_MALE_HAIR, GolferAvatar, type AvatarConfig, type AvatarGender } from './avatar/GolferAvatar';
+import { AVATAR_PRESETS, DEFAULT_FEMALE_OUTFIT, DEFAULT_MALE_OUTFIT, GolferAvatar, type AvatarConfig, type AvatarGender } from './avatar/GolferAvatar';
 import { SoundEngine } from './audio/SoundEngine';
 import {
   CLUB_BAG,
@@ -329,7 +329,7 @@ class GolfGameApp {
 
     this.courseBuilder = new CourseBuilder(this.scene, this.activeTheme, this.renderer);
     this.courseBuilder.setOnAssetsReady(() => this.requestShadowMapUpdate());
-    const initialAvatar = AVATAR_PRESETS[this.tvMode && this.activeTheme.id === 'golden-hour' ? 'tour' : this.activeTheme.defaultAvatarPreset];
+    const initialAvatar = AVATAR_PRESETS[this.tvMode && this.activeTheme.id === 'golden-hour' ? 'tour-pro' : this.activeTheme.defaultAvatarPreset];
     this.avatar = new GolferAvatar(initialAvatar.style, this.quality, initialAvatar);
     this.avatarBaseConfig = this.avatar.getConfig();
     this.scene.add(this.avatar.root);
@@ -684,8 +684,8 @@ class GolfGameApp {
     (this.trailLine.material as THREE.LineBasicMaterial).color.set(theme.palette.trail);
 
     if (!this.avatarManualOverride) {
-      const avatarPreset = eveningTV ? 'tour' : theme.defaultAvatarPreset;
-      const preset = avatarPreset === 'tour' && savedGolfer.preset === 'tour'
+      const avatarPreset = eveningTV ? 'tour-pro' : theme.defaultAvatarPreset;
+      const preset = savedGolfer.preset === avatarPreset
         ? savedGolfer as AvatarConfig : AVATAR_PRESETS[avatarPreset];
       this.avatarStyle = preset.style;
       this.applyBaseAvatarConfig(preset);
@@ -703,7 +703,12 @@ class GolfGameApp {
     const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
     if (themeSel) themeSel.value = theme.id;
     const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement | null;
-    if (avatarSel && !this.avatarManualOverride) avatarSel.value = theme.defaultAvatarPreset === 'tour' ? 'tour' : this.avatarStyle;
+    if (avatarSel && !this.avatarManualOverride) {
+      avatarSel.value =
+        theme.defaultAvatarPreset === 'tour-pro' || theme.defaultAvatarPreset === 'tour'
+          ? theme.defaultAvatarPreset
+          : this.avatarStyle;
+    }
   }
 
   private applyQualitySettings(): void {
@@ -1145,19 +1150,18 @@ class GolfGameApp {
     this.avatarOutfitColor = color;
     this.avatarGender = gender;
     const base = this.avatarBaseConfig;
-    const baseHair = base.colors.hair;
-    const hair =
-      gender === 'female' && (!baseHair || baseHair.toLowerCase() === DEFAULT_MALE_HAIR)
-        ? DEFAULT_FEMALE_HAIR
-        : baseHair;
+    const genderOutfit = gender === 'female' ? DEFAULT_FEMALE_OUTFIT : DEFAULT_MALE_OUTFIT;
+    const mergedColors = base.preset === 'tour-pro'
+      ? { ...genderOutfit, skin: base.colors.skin }
+      : { ...base.colors, ...(gender === 'female' ? { hair: DEFAULT_FEMALE_OUTFIT.hair, pants: DEFAULT_FEMALE_OUTFIT.pants } : {}) };
     this.avatar.applyConfig(color ? {
       ...base,
       gender,
-      colors: { ...base.colors, shirt: color, cap: color, ...(hair ? { hair } : {}) }
+      colors: { ...mergedColors, shirt: color, cap: color }
     } : {
       ...base,
       gender,
-      colors: { ...base.colors, ...(hair ? { hair } : {}) }
+      colors: mergedColors
     });
   }
 

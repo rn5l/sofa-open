@@ -3,7 +3,9 @@ import { CLUB_BAG } from '@golf2/golf-core';
 import {
   AVATAR_PRESETS,
   DEFAULT_FEMALE_HAIR,
+  DEFAULT_FEMALE_OUTFIT,
   DEFAULT_MALE_HAIR,
+  DEFAULT_MALE_OUTFIT,
   GolferAvatar,
   type AvatarConfig,
   type AvatarPresetId
@@ -14,7 +16,7 @@ class AvatarEditorApp {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.025, 100);
-  private readonly avatar = new GolferAvatar('solid');
+  private readonly avatar = new GolferAvatar('solid', 'high', AVATAR_PRESETS['tour-pro']);
   private config: AvatarConfig = this.avatar.getConfig();
 
   private frontView = false;
@@ -184,9 +186,21 @@ class AvatarEditorApp {
     if (genderSel) {
       genderSel.addEventListener('change', () => {
         const nextGender = genderSel.value === 'female' ? 'female' : 'male';
-        const curHair = (this.config.colors.hair ?? '').toLowerCase();
-        if (!curHair || curHair === DEFAULT_MALE_HAIR || curHair === DEFAULT_FEMALE_HAIR) {
-          this.config.colors.hair = nextGender === 'female' ? DEFAULT_FEMALE_HAIR : DEFAULT_MALE_HAIR;
+        const prevOutfit = nextGender === 'female' ? DEFAULT_MALE_OUTFIT : DEFAULT_FEMALE_OUTFIT;
+        const nextOutfit = nextGender === 'female' ? DEFAULT_FEMALE_OUTFIT : DEFAULT_MALE_OUTFIT;
+        const same = (a: string | undefined, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
+        if (
+          this.isTourPreset() &&
+          (same(this.config.colors.shirt, prevOutfit.shirt) ||
+            same(this.config.colors.pants, prevOutfit.pants) ||
+            same(this.config.colors.shirt, AVATAR_PRESETS.tour.colors.shirt))
+        ) {
+          this.config.colors = { ...this.config.colors, ...nextOutfit };
+        } else {
+          const curHair = (this.config.colors.hair ?? '').toLowerCase();
+          if (!curHair || curHair === DEFAULT_MALE_HAIR || curHair === DEFAULT_FEMALE_HAIR || curHair === '#412622') {
+            this.config.colors.hair = nextGender === 'female' ? DEFAULT_FEMALE_HAIR : DEFAULT_MALE_HAIR;
+          }
         }
         this.config.gender = nextGender;
         this.config.skirt = undefined;

@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Tour Pro 360°-Feinschliff, Geschlechter-Outfits & Default-Umstellung](plans/review/2026-12-21-tour-pro-polish-default-deploy.md)
+
+- [web] `TourProGolfer.ts`: 360°-Audit-Fixes (durchgehende, nahtlose Hinterkopf-Haarkuppel ohne Querfalte; tieferer, sauber verjüngter Herren-Nackenansatz; enger anliegender Visor über tiefergesetztem Scrunchie; breiterer hinterer Skort-Bund ohne Becken-Durchstich; bündigere Ärmelbündchen; höheres, weiter über die Schulter gewickeltes `Finish`; `+2,6 cm` Driver-/Ball-Abstand bei `Address`).
+- [web] `GolferAvatar.ts`, `stylePacks.ts`, `main.ts`, `play.html`, `avatar-editor.html`, `avatarEditor.ts`: Neue Standard-Outfits pro Geschlecht (Herren: Forest Pine `#1f4d45` / White / Stone Sand `#c9beaa` / Terracotta `#e86f3a`; Damen: Coral Rose `#e05a6d` / White / Midnight Navy `#21324d` / Crisp White / Dunkelblond `#a6824e`). `Tour Pro · Seamless Comic` (`tour-pro`) ist jetzt der Standard für `golden-hour`, `sunlit`, `play.html` und den Avatar-Editor.
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`709,96 kB` gzip), `npm run build` und Browser-Nachprüfung (7 Winkel/Posen + `play.html`, ohne Konsolenfehler). TV-Cast-Abnahme nach Push auf `main` offen.
+
 ## 2026-12-21 — [14 Schläger, Rough und Bunker, feste Chips und 3D-Loch](plans/review/2026-12-21-schlaglagen.md)
 
 - [golf-core] Eisen 5/6/8 und GW, lageabhängige Auswahl, Schwunggrenzen 75/50 %, stärkere Richtungsfehler und Ausbruch bei Überziehen. Chipper mit 26 m Nennweite.

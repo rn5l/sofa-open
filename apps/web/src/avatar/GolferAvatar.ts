@@ -13,8 +13,30 @@ export type AvatarPresetId = 'tour' | 'tour-pro' | 'switch-clean' | 'clubhouse' 
 export type AvatarGender = 'male' | 'female';
 export type AvatarHeadwear = 'cap' | 'visor' | 'none';
 
-export const DEFAULT_MALE_HAIR = '#412622';
+export const DEFAULT_MALE_HAIR = '#3e2720';
 export const DEFAULT_FEMALE_HAIR = '#a6824e';
+
+export const DEFAULT_MALE_OUTFIT = {
+  shirt: '#1f4d45',
+  panel: '#f8fafc',
+  pants: '#c9beaa',
+  cap: '#e86f3a',
+  skin: '#ffc394',
+  hair: DEFAULT_MALE_HAIR,
+  glove: '#fafaf8',
+  shoes: '#fafaf8'
+};
+
+export const DEFAULT_FEMALE_OUTFIT = {
+  shirt: '#e05a6d',
+  panel: '#f9fbfd',
+  pants: '#21324d',
+  cap: '#f8fafc',
+  skin: '#ffc394',
+  hair: DEFAULT_FEMALE_HAIR,
+  glove: '#fbfbfa',
+  shoes: '#fbfbfa'
+};
 
 export interface AvatarConfig {
   preset: AvatarPresetId;
@@ -62,16 +84,7 @@ export const AVATAR_PRESETS: Record<AvatarPresetId, AvatarConfig> = {
     style: 'solid',
     shorts: false,
     headwear: 'cap',
-    colors: {
-      shirt: '#22a6b3',
-      panel: '#f7fbff',
-      pants: '#2c3f5e',
-      cap: '#ff7022',
-      skin: '#ffc394',
-      hair: DEFAULT_MALE_HAIR,
-      glove: '#fffaf4',
-      shoes: '#fffaf4'
-    }
+    colors: { ...DEFAULT_MALE_OUTFIT }
   },
   tour: {
     "preset": "tour",

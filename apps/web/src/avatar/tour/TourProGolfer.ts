@@ -11,7 +11,7 @@ const address = new THREE.Vector3(-0.09, 0.835, 0.39);
 const SHAFT_REACH = 0.53;
 const SHAFT_DROP = 0.793;
 
-export const tourProBallDistance = address.z + SHAFT_REACH + 0.054;
+export const tourProBallDistance = address.z + SHAFT_REACH + 0.080;
 
 // Bone indices inside the 17-bone comic skeleton.
 const B_HIPS = 0;
@@ -352,7 +352,7 @@ function buildSkeleton(isFemale: boolean) {
   neck.add(head);
 
   const ponytailBase = new THREE.Bone();
-  ponytailBase.position.set(0, 0.068, -0.196);
+  ponytailBase.position.set(0, 0.046, -0.194);
   head.add(ponytailBase);
   const ponytailTip = new THREE.Bone();
   ponytailTip.position.set(0, -0.155, -0.088);
@@ -490,7 +490,7 @@ function buildUnifiedBodyMesh(
     );
   }
 
-  // --- 2. Optional Pleated A-line Skort (flared cleanly around bent thighs at every swing phase) ---
+  // --- 2. Optional Pleated A-line Skort (clears inner pelvis back AND bent thighs in all poses) ---
   if (bottomMode === 'skirt') {
     sb.addLoft(
       [
@@ -498,9 +498,9 @@ function buildUnifiedBodyMesh(
         vRing(0.537, 0.272, 0.181, 0.058, B_HIPS, 1.0, B_HIPS, 0, 0, 0.041),
         vRing(0.553, 0.268, 0.178, 0.054, B_HIPS, 1.0, B_HIPS, 0, 0, 0.040),
         vRing(0.650, 0.248, 0.168, 0.040, B_HIPS, 1.0, B_HIPS, 0, 0, 0.028),
-        vRing(0.760, 0.220, 0.154, 0.020, B_HIPS, 1.0, B_HIPS, 0, 0, 0.014),
-        vRing(0.865, 0.186, 0.136, -0.002, B_HIPS, 1.0),
-        vRing(0.928, 0.148, 0.110, 0.0, B_HIPS, 0.85, B_SPINE, 0.15),
+        vRing(0.760, 0.222, 0.158, 0.014, B_HIPS, 1.0, B_HIPS, 0, 0, 0.014),
+        vRing(0.865, 0.194, 0.148, -0.008, B_HIPS, 1.0),
+        vRing(0.928, 0.152, 0.114, 0.0, B_HIPS, 0.85, B_SPINE, 0.15),
       ],
       [M_PANTS, M_WHITE, M_PANTS, M_PANTS, M_PANTS, M_PANTS],
       skirtSegs,
@@ -522,11 +522,11 @@ function buildUnifiedBodyMesh(
       [-0.048, 0.056 * ar, 0.058 * ar, 0.92, 0.08, 0],
       [-0.004, 0.066 * ar, 0.068 * ar, 0.58, 0.42, 0],
       [0.036, 0.069 * ar, 0.071 * ar, 0.18, 0.82, 0],
-      [0.105, 0.067 * ar, 0.069 * ar, 0, 1.0, 0],
-      [0.156, 0.063 * ar, 0.065 * ar, 0, 1.0, 0],
-      [0.172, 0.061 * ar, 0.063 * ar, 0, 1.0, 0],
-      [0.178, 0.052 * ar, 0.054 * ar, 0, 1.0, 0],
-      [uLen - 0.052, 0.047 * ar, 0.048 * ar, 0, 0.92, 0.08],
+      [0.105, 0.066 * ar, 0.068 * ar, 0, 1.0, 0],
+      [0.154, 0.059 * ar, 0.061 * ar, 0, 1.0, 0],
+      [0.170, 0.055 * ar, 0.057 * ar, 0, 1.0, 0],
+      [0.176, 0.050 * ar, 0.051 * ar, 0, 1.0, 0],
+      [uLen - 0.052, 0.046 * ar, 0.047 * ar, 0, 0.92, 0.08],
       [uLen - 0.014, 0.045 * ar, 0.045 * ar, 0, 0.65, 0.35],
       [uLen + 0.018, 0.044 * ar, 0.044 * ar, 0, 0.35, 0.65],
       [uLen + 0.056, 0.045 * ar, 0.045 * ar, 0, 0.08, 0.92],
@@ -610,8 +610,8 @@ function buildUnifiedBodyMesh(
   // --- 5. Secondary-Motion Skinned Ponytail (Female) ---
   if (isFemale) {
     const pSegs = quality === 'tv' ? 10 : quality === 'medium' ? 14 : 18;
-    const pBaseY = 0.86 + 0.06 + 0.22 + 0.23 + 0.19 + 0.068;
-    const pBaseZ = 0.008 + 0.024 - 0.196;
+    const pBaseY = 0.86 + 0.06 + 0.22 + 0.23 + 0.19 + 0.046;
+    const pBaseZ = 0.008 + 0.024 - 0.194;
     const pStations: Array<[y: number, z: number, rx: number, rz: number, wBase: number, wTip: number]> = [
       [pBaseY + 0.006, pBaseZ + 0.004, 0.026, 0.026, 1.0, 0.0],
       [pBaseY + 0.014, pBaseZ - 0.036, 0.044, 0.038, 0.92, 0.08],
@@ -675,19 +675,33 @@ function attachComicHeadDetails(
       ],
       36,
     );
-    oval(h, c.hair, 0, 0.018, -0.046, 0.166, 0.166, 0.152);
-    oval(h, c.hair, 0, -0.030, -0.086, 0.148, 0.106, 0.106);
-    oval(h, c.cap, 0, 0.068, -0.194, 0.036, 0.030, 0.026);
+    // Single smooth continuous rear hair dome (no horizontal ear-to-ear crease!).
+    loft(
+      h,
+      c.hair,
+      [
+        [-0.112, 0.078, 0.068, -0.098],
+        [-0.065, 0.128, 0.114, -0.072],
+        [-0.010, 0.156, 0.140, -0.048],
+        [0.055, 0.166, 0.156, -0.036],
+        [0.120, 0.154, 0.148, -0.028],
+        [0.168, 0.114, 0.116, -0.022],
+        [0.194, 0.058, 0.066, -0.018],
+      ],
+      32,
+    );
+    // Scrunchie positioned neatly below visor band line so zero intersection.
+    oval(h, c.cap, 0, 0.046, -0.192, 0.034, 0.028, 0.024);
     for (const s of [-1, 1]) {
-      line(h, c.cap, 0.010, [s * 0.012, 0.056, -0.210], [s * 0.034, 0.014, -0.222], [s * 0.044, -0.028, -0.214]);
-      line(h, c.hair, 0.020, [s * 0.132, 0.072, 0.052], [s * 0.146, 0.012, 0.042], [s * 0.138, -0.044, 0.032]);
+      line(h, c.cap, 0.009, [s * 0.011, 0.034, -0.208], [s * 0.032, -0.008, -0.218], [s * 0.042, -0.046, -0.210]);
+      line(h, c.hair, 0.018, [s * 0.130, 0.068, 0.050], [s * 0.144, 0.010, 0.042], [s * 0.136, -0.044, 0.032]);
       oval(h, c.white, s * 0.160, -0.078, 0.008, 0.012, 0.012, 0.012);
     }
-    oval(hairCrown, c.hair, 0, 0.076, -0.028, 0.174, 0.144, 0.174);
-    oval(hairCrown, c.hair, -0.046, 0.150, 0.028, 0.120, 0.066, 0.122).rotation.set(-0.18, -0.22, 0.22);
-    oval(hairCrown, c.hair, 0.056, 0.144, 0.038, 0.108, 0.060, 0.112).rotation.set(-0.22, 0.24, -0.24);
-    line(hairCrown, c.hair, 0.033, [-0.078, 0.134, 0.118], [-0.004, 0.126, 0.146], [0.084, 0.098, 0.134], [0.136, 0.052, 0.080]);
-    line(hairCrown, c.hair, 0.025, [-0.044, 0.136, 0.116], [-0.110, 0.102, 0.116], [-0.140, 0.055, 0.070]);
+    // Smooth layered crown & softly swept side bangs for visor / capless.
+    oval(hairCrown, c.hair, -0.040, 0.150, 0.024, 0.118, 0.058, 0.120).rotation.set(-0.18, -0.22, 0.22);
+    oval(hairCrown, c.hair, 0.050, 0.144, 0.034, 0.106, 0.052, 0.110).rotation.set(-0.22, 0.24, -0.24);
+    line(hairCrown, c.hair, 0.030, [-0.076, 0.134, 0.114], [-0.004, 0.126, 0.142], [0.082, 0.098, 0.132], [0.134, 0.052, 0.078]);
+    line(hairCrown, c.hair, 0.024, [-0.042, 0.136, 0.112], [-0.108, 0.102, 0.112], [-0.138, 0.055, 0.068]);
   } else {
     loft(
       h,
@@ -704,13 +718,26 @@ function attachComicHeadDetails(
       ],
       36,
     );
-    oval(h, c.hair, 0, 0.024, -0.040, 0.166, 0.170, 0.156);
+    // Smooth continuous male rear hair extending down to a natural tapered nape!
+    loft(
+      h,
+      c.hair,
+      [
+        [-0.122, 0.072, 0.064, -0.096],
+        [-0.078, 0.118, 0.104, -0.074],
+        [-0.024, 0.152, 0.138, -0.052],
+        [0.048, 0.164, 0.156, -0.036],
+        [0.118, 0.152, 0.148, -0.026],
+        [0.168, 0.114, 0.118, -0.018],
+        [0.194, 0.060, 0.068, -0.012],
+      ],
+      32,
+    );
     for (const s of [-1, 1]) {
       oval(h, c.hair, s * 0.150, 0.020, 0.024, 0.018, 0.070, 0.056).rotation.x = 0.25;
     }
-    oval(hairCrown, c.hair, 0, 0.074, -0.020, 0.166, 0.136, 0.164);
-    oval(hairCrown, c.hair, -0.020, 0.148, 0.056, 0.120, 0.060, 0.100).rotation.x = -0.22;
-    oval(hairCrown, c.hair, 0.046, 0.142, 0.074, 0.086, 0.048, 0.074).rotation.set(-0.28, 0.25, -0.20);
+    oval(hairCrown, c.hair, -0.020, 0.152, 0.056, 0.118, 0.054, 0.098).rotation.x = -0.22;
+    oval(hairCrown, c.hair, 0.046, 0.144, 0.072, 0.084, 0.044, 0.072).rotation.set(-0.28, 0.25, -0.20);
   }
 
   for (const s of [-1, 1]) {
@@ -761,8 +788,9 @@ function attachComicHeadDetails(
     seam.scale.z = 1 - 0.08 * Math.sin(a) ** 2;
     line(seam, c.trim, 0.0016, [0, 0.072, 0.195], [0, 0.141, 0.188], [0, 0.188, 0.170], [0, 0.223, 0.140], [0, 0.249, 0.095], [0, 0.260, 0.018]);
   }
-  loft(visorGroup, c.cap, [[0.068, 0.178, 0.190, -0.010], [0.116, 0.180, 0.192, -0.010]], 34);
-  loft(visorGroup, c.trim, [[0.114, 0.181, 0.193, -0.010], [0.122, 0.179, 0.191, -0.010]], 34);
+  // Snug-fitting athletic visor band clearing the hair crown cleanly above the scrunchie.
+  loft(visorGroup, c.cap, [[0.082, 0.165, 0.177, -0.014], [0.122, 0.162, 0.173, -0.014]], 34);
+  loft(visorGroup, c.trim, [[0.120, 0.163, 0.174, -0.014], [0.127, 0.161, 0.172, -0.014]], 34);
   for (const parent of [capGroup, visorGroup]) {
     for (let i = 0; i < 2; i++) {
       const brim = oval(parent, i ? c.cap : c.trim, 0, 0.094 + i * 0.005, 0.15, 0.168, 0.009, 0.138);
@@ -1188,19 +1216,19 @@ export class TourProGolfer {
     this.solveLegIK(r.thighL, r.kneeL, r.footL, r.thighLen, r.calfLen, ankleL, kneePoleL, 0, holderWorldQ);
     this.solveLegIK(r.thighR, r.kneeR, r.footR, r.thighLen, r.calfLen, ankleR, kneePoleR, 0.62 * heelLift, holderWorldQ);
 
-    // Place club along inclined swing plane and clamp arms to the grip wrists.
+    // Place club along inclined swing plane, wrapping high behind the lead shoulder at Finish.
     const { pivot, wrists, heads } = this.club;
     pivot.position
       .copy(address)
       .sub(shoulderCenter)
       .applyAxisAngle(swingAxis, p * 1.72)
       .add(shoulderCenter);
-    pivot.position.y += this.groundDelta + 0.013 + 0.092 * p * p;
-    pivot.position.z += 0.20 * p * p;
+    pivot.position.y += this.groundDelta + 0.013 + 0.092 * p * p + (isPutter ? 0 : 0.16 * fwdT);
+    pivot.position.z += 0.20 * p * p - (isPutter ? 0 : 0.14 * fwdT);
     const contact = THREE.MathUtils.clamp(phase / 0.14, 0, 1);
-    pivot.position.x += contact * (this.club.iron.visible ? 0.021 : 0.013);
+    pivot.position.x += contact * (this.club.iron.visible ? 0.021 : 0.013) + (isPutter ? 0 : 0.08 * fwdT);
     if (isPutter) pivot.position.y += 0.01;
-    pivot.quaternion.setFromAxisAngle(swingAxis, p * (isPutter ? 1.72 : 2.74));
+    pivot.quaternion.setFromAxisAngle(swingAxis, p * (isPutter ? 1.72 : 2.74 + 0.34 * fwdT));
     heads.rotation.y = THREE.MathUtils.degToRad(faceAngleDeg);
 
     r.chest.updateWorldMatrix(true, false);
