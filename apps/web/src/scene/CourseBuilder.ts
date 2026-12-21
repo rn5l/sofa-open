@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { summerWood, type WoodlandSite } from './SummerWood';
+import { dortmundBackdrop } from './DortmundBackdrop';
 import { dortmundGrandstand, PaintedParts } from './CourseArchitecture';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
@@ -788,6 +789,7 @@ export class CourseBuilder {
 
     // Declarative course structures + perimeter treeline + horizon hills
     this.buildLandmarks(midX, midZ, spanX, spanZ);
+    if (course.id === 'dortmund') this.backdropGroup.add(dortmundBackdrop());
 
     // Stylized puffy clouds (Sunlit Resort)
     if (this.theme.lighting.clouds) {
@@ -2366,6 +2368,15 @@ export class CourseBuilder {
     const xs = buildFocusAxisCoords(worldMinX, worldMaxX, activeBounds.minX, activeBounds.maxX, segX);
     const zs = buildFocusAxisCoords(worldMinZ, worldMaxZ, activeBounds.minZ, activeBounds.maxZ, segZ);
 
+    // Connect the last strip to the flat horizon slabs at 140 m beyond
+    // the boundary. Keep all interior samples and the playing surface intact.
+    const joinHorizon = course.id === 'dortmund';
+    if (joinHorizon) {
+      xs[0] -= 20;
+      xs[segX] += 20;
+      zs[0] -= 20;
+      zs[segZ] += 20;
+    }
     const terrainGeo = new THREE.PlaneGeometry(tW, tD, segX, segZ);
     terrainGeo.rotateX(-Math.PI / 2);
     terrainGeo.translate(midX, 0, midZ);
@@ -2381,7 +2392,8 @@ export class CourseBuilder {
       for (let ix = 0; ix < cols; ix++) {
         const idx = iy * cols + ix;
         const wx = xs[ix];
-        const wy = sampleMacroTerrainHeight(wx, wz);
+        const border = ix === 0 || ix === segX || iy === 0 || iy === segZ;
+        const wy = joinHorizon && border ? course.environment?.baseElevation ?? 0 : sampleMacroTerrainHeight(wx, wz);
         ys[idx] = wy;
         pos.setXYZ(idx, wx, wy, wz);
         uv.setXY(idx, (wx - worldMinX) / tW, vCoord);

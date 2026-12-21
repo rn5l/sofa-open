@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Stadtkulisse Dortmund-Wambel](plans/review/2026-12-21-wambel.md)
+
+- [web] Wohnhäuser, Gartenlauben, Hallen und entfernte Baumgruppen in einem statischen Mesh. Geländespalt am Horizont geschlossen.
+- Sechs Browseransichten, Golf-Tests, Receiver- und Web-Build erfolgreich. Cast-TV offen.
+
 ## 2026-12-21 — [Waldflächen, Dortmunder Platzrand und schärfere Konturen](plans/review/2026-12-21-waldflaechen.md)
 
 - [web] Wald als Kulisse oder Aus zeichnen. Vereinfachte entfernte Kronen, aktive Grün- und Bunkerkanten nach der Texturfilterung glätten.
