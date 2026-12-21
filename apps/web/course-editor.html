@@ -78,6 +78,8 @@
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
+        max-width: calc(100% - 24px);
         padding: 6px 10px;
         border-radius: 8px;
         background: rgba(11, 20, 26, 0.86);
@@ -142,7 +144,7 @@
         padding: 5px 8px;
         font: inherit;
       }
-      .track-warning { bottom: 45px; color: #fed7aa; }
+      .track-warning { bottom: 72px; color: #fed7aa; }
       .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     </style>
   </head>
@@ -165,8 +167,9 @@
       <button id="btn-add-fairway" type="button">+ Fairway Pt</button>
       <button id="btn-reshape-fairway" type="button">Reshape Fairway</button>
       <button id="btn-reshape-green" type="button">Reshape Green</button>
-      <button id="btn-add-height" type="button">+ Height Pin</button>
-      <button id="btn-toggle-contours" type="button">Contours</button>
+      <button id="btn-add-height" type="button">+ Höhenpunkt</button>
+      <button id="btn-toggle-contours" type="button" aria-pressed="false">Höhen</button>
+      <button id="btn-green-heights" type="button">Grün prüfen</button>
       <button id="btn-add-bunker" type="button">+ Bunker</button>
       <button id="btn-add-water" type="button">+ Water</button>
       <button id="btn-add-deep-rough" type="button">+ Deep Rough</button>
@@ -207,7 +210,14 @@
           <button id="btn-fit-course" type="button">Fit course</button>
         </div>
         <div id="track-warning" class="map-hint track-warning" role="status" hidden></div>
-        <div class="map-hint">Click to select · Drag handles/contour points · Scroll to zoom · Right-drag or Alt+drag to pan</div>
+        <div id="terrain-hint" class="map-hint" hidden>
+          <strong id="height-value"></strong><br>
+          <span id="height-step"></span> · Pfeile bergab ·
+          <span style="color:#90f4c5">bis 2 %</span> /
+          <span style="color:#ffdc75">bis 4 %</span> /
+          <span style="color:#ff9087">über 4 %</span>
+        </div>
+        <div id="map-help" class="map-hint">Click to select · Drag handles/contour points · Scroll to zoom · Right-drag or Alt+drag to pan</div>
       </div>
       <aside class="sidebar">
         <div class="preview-box">

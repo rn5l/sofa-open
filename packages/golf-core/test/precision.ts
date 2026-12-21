@@ -3,7 +3,7 @@ import { Vector2 } from 'three';
 import {
   CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
   getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
-  launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
+  launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, sampleTerrainNormal, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
 
 // Women tee club distance scaling: reduced on full swings (84-88%), unchanged on short game
@@ -101,6 +101,25 @@ for (const [offset, par, yellow, red] of [
   assert.equal(holes.reduce((sum,h) => sum+h.distanceWomen,0), red);
   for (const h of holes) {
     const pin = getPinPosition(h);
+    // Check the actual collision surface, including bunker lips and pond banks.
+    for (let dx = -22; dx <= 22; dx++) {
+      for (let dz = -22; dz <= 22; dz++) {
+        const x = h.green.x + dx, z = h.green.z + dz;
+        if (sampleHoleTerrain(h, x, z).surface !== 'green') continue;
+        const n = sampleTerrainNormal(h, x, z);
+        assert.ok(Math.hypot(n.nx, n.nz) / n.ny < .03, `${h.name}: slope at ${x},${z}`);
+      }
+    }
+    const ball = createInitialBallState(h, pin.x + 3, pin.z);
+    const origin = ball.pos.clone();
+    const normal = sampleTerrainNormal(h, origin.x, origin.z);
+    ball.vel.set(normal.nx, 0, normal.nz).normalize().multiplyScalar(.8);
+    ball.firstBounceDone = ball.moving = true;
+    const wind = new Vector2();
+    for (let i = 0; i < 180 && ball.moving; i++) {
+      stepBallPhysics(ball, h, wind, 1 / 60, origin, true);
+    }
+    assert.ok(!ball.moving && ball.pos.distanceTo(origin) < 1, h.name + ' slow downhill roll');
     assert.equal(sampleHoleTerrain(h,pin.x,pin.z).surface, 'green', h.name);
     for (const [tee, meters] of [[h.teeMen,h.distanceMen],[h.teeWomen,h.distanceWomen]] as const) {
       assert.equal(sampleHoleTerrain(h,tee.x,tee.z).surface, 'tee', h.name);

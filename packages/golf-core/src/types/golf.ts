@@ -216,6 +216,8 @@ export interface GreenSpec {
   rz: number;
   rotation?: number;
   elevation: number;
+  /** Fraction of the measured terrain retained beneath a graded green (0..1). */
+  terrainWeight?: number;
   /** Subtle green tilt in X/Z for realistic putting breaks */
   slopeX: number;
   slopeZ: number;

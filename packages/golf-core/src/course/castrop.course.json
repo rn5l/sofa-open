@@ -91,7 +91,8 @@
         "rx": 11.16,
         "rz": 10.36,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.009,
         "slopeZ": 0,
         "pinOffset": {
@@ -369,7 +370,8 @@
         "rx": 11.96,
         "rz": 10.36,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.004862720752813257,
         "slopeZ": 0.010097651817694758,
         "pinOffset": {
@@ -673,7 +675,8 @@
         "rx": 8.77,
         "rz": 14.35,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0037453215289242813,
         "slopeZ": 0.010911569121908181,
         "pinOffset": {
@@ -1016,7 +1019,8 @@
         "rx": 9.57,
         "rz": 11.96,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.008909932469404008,
         "slopeZ": 0.0016934400967184066,
         "pinOffset": {
@@ -1271,7 +1275,8 @@
         "rx": 12.75,
         "rz": 8.77,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.005882792587772507,
         "slopeZ": -0.009081629943695138,
         "pinOffset": {
@@ -1482,7 +1487,8 @@
         "rx": 11.96,
         "rz": 8.77,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.002552959669169036,
         "slopeZ": -0.011507091295957662,
         "pinOffset": {
@@ -1790,7 +1796,8 @@
         "rx": 13.55,
         "rz": 15.14,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.008641532579853294,
         "slopeZ": -0.00335298597838711,
         "pinOffset": {
@@ -2448,7 +2455,8 @@
         "rx": 13.55,
         "rz": 10.36,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.006785120289089741,
         "slopeZ": 0.00788383918462547,
         "pinOffset": {
@@ -2667,7 +2675,8 @@
         "rx": 13.55,
         "rz": 11.16,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0013095003042775217,
         "slopeZ": 0.011872298959480582,
         "pinOffset": {
@@ -3006,7 +3015,8 @@
         "rx": 11.96,
         "rz": 9.57,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.009,
         "slopeZ": 0,
         "pinOffset": {
@@ -3456,7 +3466,8 @@
         "rx": 13.55,
         "rz": 10.36,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.004862720752813257,
         "slopeZ": 0.010097651817694758,
         "pinOffset": {
@@ -3804,7 +3815,8 @@
         "rx": 12.75,
         "rz": 9.57,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0037453215289242813,
         "slopeZ": 0.010911569121908181,
         "pinOffset": {
@@ -4228,7 +4240,8 @@
         "rx": 12.75,
         "rz": 12.75,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.008909932469404008,
         "slopeZ": 0.0016934400967184066,
         "pinOffset": {
@@ -4418,7 +4431,8 @@
         "rx": 11.96,
         "rz": 9.57,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.005882792587772507,
         "slopeZ": -0.009081629943695138,
         "pinOffset": {
@@ -4690,7 +4704,8 @@
         "rx": 9.57,
         "rz": 14.35,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.002552959669169036,
         "slopeZ": -0.011507091295957662,
         "pinOffset": {
@@ -4904,7 +4919,8 @@
         "rx": 11.96,
         "rz": 11.96,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.008641532579853294,
         "slopeZ": -0.00335298597838711,
         "pinOffset": {
@@ -5237,7 +5253,8 @@
         "rx": 11.96,
         "rz": 11.96,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.006785120289089741,
         "slopeZ": 0.00788383918462547,
         "pinOffset": {
@@ -5520,7 +5537,8 @@
         "rx": 14.35,
         "rz": 9.57,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0013095003042775217,
         "slopeZ": 0.011872298959480582,
         "pinOffset": {
@@ -5947,7 +5965,8 @@
         "rx": 16.74,
         "rz": 14.35,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.009,
         "slopeZ": 0,
         "pinOffset": {
@@ -6284,7 +6303,8 @@
         "rx": 15.94,
         "rz": 13.55,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.004862720752813257,
         "slopeZ": 0.010097651817694758,
         "pinOffset": {
@@ -6656,7 +6676,8 @@
         "rx": 15.94,
         "rz": 14.35,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0037453215289242813,
         "slopeZ": 0.010911569121908181,
         "pinOffset": {
@@ -6958,7 +6979,8 @@
         "rx": 21.52,
         "rz": 9.57,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.008909932469404008,
         "slopeZ": 0.0016934400967184066,
         "pinOffset": {
@@ -7201,7 +7223,8 @@
         "rx": 16.74,
         "rz": 11.16,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.005882792587772507,
         "slopeZ": -0.009081629943695138,
         "pinOffset": {
@@ -7529,7 +7552,8 @@
         "rx": 8.77,
         "rz": 18.33,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.002552959669169036,
         "slopeZ": -0.011507091295957662,
         "pinOffset": {
@@ -7804,7 +7828,8 @@
         "rx": 15.94,
         "rz": 12.75,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.008641532579853294,
         "slopeZ": -0.00335298597838711,
         "pinOffset": {
@@ -8212,7 +8237,8 @@
         "rx": 11.96,
         "rz": 15.14,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": 0.006785120289089741,
         "slopeZ": 0.00788383918462547,
         "pinOffset": {
@@ -8527,7 +8553,8 @@
         "rx": 11.16,
         "rz": 18.33,
         "rotation": 0,
-        "elevation": 0.4,
+        "elevation": 0.1,
+        "terrainWeight": 0.04,
         "slopeX": -0.0013095003042775217,
         "slopeZ": 0.011872298959480582,
         "pinOffset": {

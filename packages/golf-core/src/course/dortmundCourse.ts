@@ -737,7 +737,8 @@ function evalBunkerBowlDelta(
  * and hole/green interior elevationNodes cleanly into one continuous surface.
  */
 export function sampleMacroTerrainHeight(x: number, z: number): number {
-  let height = sampleBaseUndulationHeight(x, z);
+  const baseHeight = sampleBaseUndulationHeight(x, z);
+  let height = baseHeight;
   const env = activeCourse.environment;
   const isCoastal = env?.backdrop === 'coastal-links';
   const hasHeightmap = Boolean(activeCourse.heightmap);
@@ -773,7 +774,24 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
     // Green surface + tilt + interior elevationNodes (tiers, crowns, false fronts)
     const g = h.green;
     const gDist = ellipseDist(x, z, g.x, g.z, Math.max(6, g.rx), Math.max(6, g.rz), g.rotation ?? 0);
-    if (hasHeightmap) {
+    if (hasHeightmap && g.terrainWeight !== undefined) {
+      // Grade only the DEM component. Retain the bunker cuts, terrain edits
+      // and green pins, with a smooth transition beyond the actual fringe.
+      const apron = 22;
+      const radius = Math.max(g.rx, g.rz);
+      if (Math.abs(x - g.x) < radius * 2 + apron && Math.abs(z - g.z) < radius * 2 + apron) {
+        const distance = g.contour && g.contour.length >= 3
+          ? -sdPolygonExact(x, z, getCachedSmoothContour(g.contour))
+          : (gDist - 1) * Math.min(g.rx, g.rz);
+        const t = Math.min(1, 1 - (distance - 1) / apron);
+        if (t > 0) {
+          const center = sampleBaseUndulationHeight(g.x, g.z);
+          const tilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
+          const weight = Math.max(0, Math.min(1, g.terrainWeight));
+          height += t * t * (3 - 2 * t) * (g.elevation + tilt + (center - baseHeight) * (1 - weight));
+        }
+      }
+    } else if (hasHeightmap) {
       if (gDist < 1.35) {
         const blend = Math.max(0, 1 - Math.max(0, gDist - 0.9) / 0.45);
         const smooth = blend * blend * (3 - 2 * blend);

@@ -8,6 +8,7 @@ import {
   invalidateCoastlineCache,
   invalidateContourCache,
   sampleMacroTerrainHeight,
+  sampleTerrainNormal,
   sampleOrganicContour,
   setActiveCourse,
   setActiveCourseData,
@@ -297,7 +298,11 @@ class CourseEditorApp {
 
   private loadActiveCourseIntoEditor(courseId: string): void {
     setActiveCourse(courseId);
-    this.course = JSON.parse(this.savedCourses.get(courseId) ?? JSON.stringify(getActiveCourse())) as CourseDefinition;
+    // The DEM lives in a separate file. Keep its original reference across
+    // edits instead of serializing it into every undo step and saved course.
+    const active = getActiveCourse();
+    this.course = JSON.parse(this.savedCourses.get(courseId) ?? JSON.stringify({ ...active, heightmap: undefined }));
+    this.course.heightmap = active.heightmap;
     setActiveCourseData(this.course);
     if (this.courseSelect) this.courseSelect.value = this.course.id;
 
@@ -337,7 +342,7 @@ class CourseEditorApp {
 
     this.courseBuilder.rebuild('tv');
     this.selectHole(0);
-    this.lastEdit = this.savedEdit = JSON.stringify(this.course);
+    this.lastEdit = this.savedEdit = JSON.stringify({ ...this.course, heightmap: undefined });
     this.savedCourses.set(this.course.id, this.savedEdit);
     this.undoStack = [];
     this.redoStack = [];
@@ -457,7 +462,7 @@ class CourseEditorApp {
     if (previous === undefined) return;
     to.push(this.lastEdit);
     this.lastEdit = previous;
-    this.course = JSON.parse(previous) as CourseDefinition;
+    this.course = { ...JSON.parse(previous), heightmap: this.course.heightmap };
     this.selection = null;
     this.previewFocus = null;
     this.sync3DAndUI(direction === 'undo' ? 'Undone' : 'Redone');
@@ -540,7 +545,7 @@ class CourseEditorApp {
       const list = this.getElevationList(scope);
       const node: ElevationNode =
         scope === 'green'
-          ? { x: Number((h.green.x + 2).toFixed(1)), z: Number((h.green.z - 2).toFixed(1)), deltaY: 0.45, radius: 9, shape: 'smooth' }
+          ? { x: Number((h.green.x + 2).toFixed(1)), z: Number((h.green.z - 2).toFixed(1)), deltaY: 0.05, radius: 9, shape: 'smooth' }
           : {
               x: Number(((h.teeMen.x + h.green.x) * 0.5).toFixed(1)),
               z: Number(((h.teeMen.z + h.green.z) * 0.5).toFixed(1)),
@@ -553,11 +558,25 @@ class CourseEditorApp {
       this.sync3DAndUI(`Added ${scope} elevation pin`);
     });
 
-    const contourBtn = document.getElementById('btn-toggle-contours');
-    contourBtn?.addEventListener('click', () => {
-      this.showContours = !this.showContours;
-      contourBtn.classList.toggle('primary', this.showContours);
+    const contourBtn = document.getElementById('btn-toggle-contours')!;
+    const showHeights = (visible: boolean) => {
+      this.showContours = visible;
+      contourBtn.classList.toggle('primary', visible);
+      contourBtn.setAttribute('aria-pressed', String(visible));
+      document.getElementById('terrain-hint')!.hidden = !visible;
+      document.getElementById('map-help')!.hidden = visible;
       this.drawMap();
+    };
+    contourBtn.addEventListener('click', () => showHeights(!this.showContours));
+    document.getElementById('btn-green-heights')!.addEventListener('click', () => {
+      const g = this.hole.green;
+      this.camX = g.x;
+      this.camZ = g.z;
+      this.zoom = Math.min(18, this.mapCanvas.width / (g.rx * 3.2), this.mapCanvas.height / (g.rz * 3.2));
+      this.selection = { kind: 'green' };
+      this.previewFocus = g;
+      this.renderInspector();
+      showHeights(true);
     });
 
     document.getElementById('btn-add-bunker')!.addEventListener('click', () => {
@@ -653,7 +672,7 @@ class CourseEditorApp {
     });
 
     document.getElementById('btn-export')!.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(this.course, null, 2) + '\n'], {
+      const blob = new Blob([JSON.stringify({ ...this.course, heightmap: undefined }, null, 2) + '\n'], {
         type: 'application/json'
       });
       const a = document.createElement('a');
@@ -671,6 +690,9 @@ class CourseEditorApp {
     let lastSx = 0;
     let lastSy = 0;
 
+    this.mapCanvas.addEventListener('pointerleave', () => {
+      if (this.showContours) this.showMeasurement(getPinPosition(this.hole), 'Fahne');
+    });
     this.mapCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.mapCanvas.addEventListener('wheel', (e) => {
@@ -719,6 +741,9 @@ class CourseEditorApp {
         return;
       }
 
+      if (this.showContours && e.target === this.mapCanvas && !draggingSelection) {
+        this.showMeasurement(this.screenToWorld(sx, sy), 'Zeiger');
+      }
       if (!draggingSelection || !this.selection) return;
       const worldPt = this.screenToWorld(sx, sy);
       const h = this.hole;
@@ -1033,7 +1058,7 @@ class CourseEditorApp {
   }
 
   private sync3DAndUI(statusMsg: string): void {
-    const current = JSON.stringify(this.course);
+    const current = JSON.stringify({ ...this.course, heightmap: undefined });
     if (current !== this.lastEdit) {
       this.undoStack.push(this.lastEdit);
       if (this.undoStack.length > 100) this.undoStack.shift();
@@ -1048,38 +1073,88 @@ class CourseEditorApp {
     this.renderInspector();
   }
 
+  private measurement({ x, z }: Vec2): string {
+    const ref = this.course.heightmap?.refElevationNhn;
+    const elevation = sampleMacroTerrainHeight(x, z) + (ref ?? 0);
+    const n = sampleTerrainNormal(this.hole, x, z);
+    const grade = 100 * Math.hypot(n.nx, n.nz) / n.ny;
+    return `${elevation.toFixed(2)} m${ref == null ? '' : ' NHN'} · ${grade.toFixed(2)} % Gefälle`;
+  }
+
+  private showMeasurement(at: Vec2, label: string): void {
+    document.getElementById('height-value')!.textContent = label + ' · ' + this.measurement(at);
+  }
+
   private drawTopographicContours(): void {
     const { width, height } = this.mapCanvas;
     const ctx = this.ctx;
-    const stepPx = 10;
-    const cols = Math.ceil(width / stepPx) + 1;
-    const rows = Math.ceil(height / stepPx) + 1;
-    const grid = new Float32Array(cols * rows);
+    const step = 12;
+    const cols = Math.ceil(width / step) + 1;
+    const rows = Math.ceil(height / step) + 1;
+    const grid = new Float64Array(cols * rows);
+    const interval = this.zoom > 8 ? .1 : this.zoom > 2.2 ? .5 : 2;
+    this.showMeasurement(getPinPosition(this.hole), 'Fahne');
+    document.getElementById('height-step')!.textContent = `Höhenlinien alle ${interval} m`;
+    const ref = this.course.heightmap?.refElevationNhn ?? 0;
     for (let r = 0; r < rows; r++) {
-      const sy = r * stepPx;
       for (let c = 0; c < cols; c++) {
-        const w = this.screenToWorld(c * stepPx, sy);
-        grid[r * cols + c] = sampleMacroTerrainHeight(w.x, w.z);
+        const w = this.screenToWorld(c * step, r * step);
+        grid[r * cols + c] = sampleMacroTerrainHeight(w.x, w.z) + ref;
       }
     }
-    const interval = this.zoom > 2.2 ? 0.5 : 2.0;
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let r = 0; r < rows - 1; r++) {
-      for (let c = 0; c < cols - 1; c++) {
-        const v0 = grid[r * cols + c];
-        const v1 = grid[r * cols + c + 1];
-        const v2 = grid[(r + 1) * cols + c];
-        const b0 = Math.floor(v0 / interval);
-        if (Math.floor(v1 / interval) !== b0 || Math.floor(v2 / interval) !== b0) {
-          ctx.moveTo(c * stepPx, r * stepPx);
-          ctx.lineTo((c + 0.8) * stepPx, (r + 0.8) * stepPx);
+    // Interpolate isolines on two triangles per grid cell.
+    const triangle = (x: number, y: number, size: number, a: number, b: number, c: number) => {
+      const top = Math.max(a, b, c);
+      for (let i = Math.floor(Math.min(a, b, c) / interval) + 1; i * interval <= top; i++) {
+        const level = i * interval;
+        const ab = (a < level) !== (b < level);
+        const ac = (a < level) !== (c < level);
+        if (ab) ctx.moveTo(x + size * (level - a) / (b - a), y);
+        if (ac) {
+          const sy = y + size * (level - a) / (c - a);
+          if (ab) ctx.lineTo(x, sy);
+          else ctx.moveTo(x, sy);
+        }
+        if (ab !== ac) {
+          const u = (level - b) / (c - b);
+          ctx.lineTo(x + size * (1 - u), y + size * u);
         }
       }
+    };
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const k = r * cols + c;
+        const x = c * step, y = r * step;
+        triangle(x, y, step, grid[k], grid[k+1], grid[k+cols]);
+        triangle(x+step, y+step, -step, grid[k+cols+1], grid[k+cols], grid[k+1]);
+      }
     }
+    ctx.strokeStyle = 'rgba(255,255,255,.52)';
+    ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.shadowColor = '#001014';
+    ctx.shadowBlur = 3;
+    ctx.lineWidth = 2;
+    for (let r = 2; r < rows - 1; r += 4) {
+      for (let c = 2; c < cols - 1; c += 4) {
+        const k = r * cols + c;
+        const dx = grid[k - 1] - grid[k + 1];
+        const dz = grid[k - cols] - grid[k + cols];
+        const grade = Math.hypot(dx, dz) * this.zoom * 50 / step;
+        if (grade < .1) continue;
+        ctx.save();
+        ctx.translate(c * step, r * step);
+        ctx.rotate(Math.atan2(dz, dx));
+        ctx.strokeStyle = grade <= 2 ? '#90f4c5' : grade <= 4 ? '#ffdc75' : '#ff9087';
+        ctx.beginPath();
+        ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
+        ctx.moveTo(2, -4); ctx.lineTo(7, 0); ctx.lineTo(2, 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -1821,7 +1896,7 @@ class CourseEditorApp {
       if (node) {
         title.textContent = `Height Pin (${sel.scope} #${sel.index + 1})`;
         addPosition(node);
-        addNumber('Delta Y (m)', node.deltaY, 0.15, (v) => (node.deltaY = v));
+        addNumber('Höhe ± (m)', node.deltaY, sel.scope === 'green' ? 0.01 : 0.1, (v) => (node.deltaY = v));
         addNumber('Radius (m)', node.radius, 2, (v) => (node.radius = Math.max(2, v)));
         const shapeRow = document.createElement('label');
         shapeRow.className = 'field';
@@ -1852,11 +1927,32 @@ class CourseEditorApp {
         ? `Hole ${h.number} Green (${h.green.contour.length} pts)`
         : `Hole ${h.number} Green`;
       addZonePosition(h.green);
-      addNumber('Elevation (m)', h.green.elevation, 0.1, (v) => (h.green.elevation = v));
+      const reading = document.createElement('strong');
+      reading.textContent = 'Fahne · ' + this.measurement(getPinPosition(h));
+      this.inspectorEl.appendChild(reading);
+      if (this.course.heightmap && h.green.terrainWeight === undefined) {
+        const grade = document.createElement('button');
+        grade.textContent = 'Grün glätten und Höhe bearbeiten';
+        grade.onclick = () => {
+          h.green.terrainWeight = .04;
+          h.green.elevation = .1;
+          this.sync3DAndUI('Grün geglättet');
+        };
+        this.inspectorEl.appendChild(grade);
+      } else {
+        addNumber('Anhebung (m)', h.green.elevation, .01, v => h.green.elevation = v);
+        if (this.course.heightmap) {
+          addNumber('Restrelief (%)', Number((100 * h.green.terrainWeight!).toFixed(2)), 1,
+            v => h.green.terrainWeight = Math.max(0, Math.min(1, v / 100)));
+          const tip = document.createElement('small');
+          tip.textContent = '0 % ergibt eine geneigte Ebene, 100 % erhält das Gelände. Höhenpunkte wirken zusätzlich.';
+          this.inspectorEl.appendChild(tip);
+        }
+      }
       addNumber('Radius X (m)', h.green.rx, 0.5, (v) => (h.green.rx = Math.max(4, v)));
       addNumber('Radius Z (m)', h.green.rz, 0.5, (v) => (h.green.rz = Math.max(4, v)));
-      addNumber('Slope X', h.green.slopeX, 0.002, (v) => (h.green.slopeX = v));
-      addNumber('Slope Z', h.green.slopeZ, 0.002, (v) => (h.green.slopeZ = v));
+      addNumber('Anstieg Ost (%)', Number((100 * h.green.slopeX).toFixed(3)), .1, v => h.green.slopeX = v / 100);
+      addNumber('Anstieg Süd (%)', Number((100 * h.green.slopeZ).toFixed(3)), .1, v => h.green.slopeZ = v / 100);
       const row = document.createElement('div');
       row.className = 'btn-row';
       if (!h.green.contour) {

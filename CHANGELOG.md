@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Grüngefälle und Höhen im Editor](plans/review/2026-12-21-gruenhoehen.md)
+
+- [golf-core] 27 Castrop-Grüns mit dosiertem Restrelief, unveränderter Reibung und weichem Geländeübergang. Höchstes gemessenes Gefälle auf dem 1-m-Raster 2,59 %.
+- [web] Höhenlinien, farbige Gefällepfeile, Zeiger- und Fahnenmessung sowie editierbare Grünneigung und Höhenpunkte. Höhenraster bleibt separat.
+- Browserprüfung auf B2, Web- und Receiver-Build sowie npm run test:golf mit 27 Rolltests, 108 Carry-Fällen und 6 Webtests bestanden. TV-Test offen.
+
 ## 2026-12-21 — [Castrop-Rauxel nach Satellitenbild](plans/review/2026-12-21-castrop-konturen.md)
 
 - [golf-core] Alle 27 Bahnen überarbeitet, C7 gedreht, 32 Fairwayflächen, 75 Sandkonturen und 1.255 Gehölze. Zwischengespeicherte Begrenzungsrahmen für geglättete Polygone.
