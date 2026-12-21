@@ -363,3 +363,79 @@ test('Round validation rejects mismatched courses, incomplete rosters and invali
   assert.equal(valid({...save, players: [{...player, tee: 'men'}]}), true);
   assert.equal(valid({...save, players: [{...player, tee: 'women'}]}), true);
 });
+
+test('TourGolfer switches male/female meshes and keeps lower polo white on player colors', () => {
+  const { buildSync } = require('esbuild');
+  const result = buildSync({
+    entryPoints: [require.resolve('../src/avatar/tour/TourGolfer.ts')],
+    bundle: true, platform: 'node', write: false
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(result.outputFiles[0].text, { module: mod, require });
+  const baseConfig = {
+    preset: 'tour',
+    gender: 'male',
+    heightScale: 1,
+    headScale: 1,
+    torsoWidth: 1,
+    shoulderWidth: 1,
+    armThickness: 1,
+    stanceLeanDeg: 22,
+    style: 'solid',
+    shorts: false,
+    colors: {
+      shirt: '#30c4c4',
+      panel: '#f7fbff',
+      pants: '#334869',
+      cap: '#ff7022',
+      skin: '#ffc394',
+      hair: '#412622',
+      glove: '#fffaf4',
+      shoes: '#fffaf4'
+    }
+  };
+  for (const quality of ['high', 'medium', 'tv']) {
+    const golfer = new mod.exports.TourGolfer(baseConfig, quality);
+    assert.equal(golfer.legs.long.visible, true);
+    assert.equal(golfer.legs.short.visible, false);
+    assert.equal(golfer.legs.trousersTop.visible, true);
+    assert.equal(golfer.legs.skirt.visible, false);
+    assert.equal(golfer.legs.maleHead.visible, true);
+    assert.equal(golfer.legs.femaleHead.visible, false);
+    assert.equal(golfer.legs.maleTorso.visible, true);
+    assert.equal(golfer.legs.femaleTorso.visible, false);
+
+    golfer.configure({
+      ...baseConfig,
+      gender: 'female',
+      colors: { ...baseConfig.colors, shirt: '#f472b6', cap: '#f472b6' }
+    });
+    assert.equal(golfer.legs.long.visible, false);
+    assert.equal(golfer.legs.short.visible, false);
+    assert.equal(golfer.legs.trousersTop.visible, false);
+    assert.equal(golfer.legs.skirt.visible, true);
+    assert.equal(golfer.legs.maleHead.visible, false);
+    assert.equal(golfer.legs.femaleHead.visible, true);
+    assert.equal(golfer.legs.maleTorso.visible, false);
+    assert.equal(golfer.legs.femaleTorso.visible, true);
+    assert.equal('#' + golfer.colors.polo.color.getHexString(), '#f472b6');
+    assert.equal('#' + golfer.colors.cap.color.getHexString(), '#f472b6');
+    assert.equal('#' + golfer.colors.body.color.getHexString(), '#f7fbff');
+
+    const checkFinite = () => {
+      golfer.root.updateMatrixWorld(true);
+      const pos = golfer.legs.shirt.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        assert.ok(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)));
+      }
+      const grip = golfer.grip(golfer.club.pivot.position.clone());
+      assert.ok(Number.isFinite(grip.x) && Number.isFinite(grip.y) && Number.isFinite(grip.z));
+    };
+    for (const phase of [-1, 0, 0.14, 1]) {
+      golfer.pose(phase, 0);
+      checkFinite();
+    }
+    golfer.reference();
+    checkFinite();
+  }
+});

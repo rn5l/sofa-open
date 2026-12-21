@@ -148,9 +148,25 @@ class AvatarEditorApp {
       });
     }
 
+    const genderSel = document.getElementById('ctl-gender') as HTMLSelectElement | null;
+    if (genderSel) {
+      genderSel.addEventListener('change', () => {
+        this.config.gender = genderSel.value === 'female' ? 'female' : 'male';
+        this.config.skirt = undefined;
+        this.applyAndRefresh();
+        this.syncInputsFromConfig();
+      });
+    }
+
     const length = document.getElementById('ctl-length') as HTMLSelectElement;
     length.onchange = () => {
-      this.config.shorts = length.value === 'short';
+      if (length.value === 'skirt') {
+        this.config.skirt = true;
+        this.config.shorts = false;
+      } else {
+        this.config.skirt = false;
+        this.config.shorts = length.value === 'short';
+      }
       this.applyAndRefresh();
     };
     document.getElementById('tour-front')!.onclick = () => {
@@ -249,7 +265,10 @@ class AvatarEditorApp {
       const el = document.getElementById(id) as HTMLInputElement | null;
       if (el && c) el.value = c;
     };
-    (document.getElementById('ctl-length') as HTMLSelectElement).value = this.config.shorts ? 'short' : 'long';
+    const genderEl = document.getElementById('ctl-gender') as HTMLSelectElement | null;
+    if (genderEl) genderEl.value = this.config.gender === 'female' ? 'female' : 'male';
+    const showSkirt = this.config.skirt ?? this.config.gender === 'female';
+    (document.getElementById('ctl-length') as HTMLSelectElement).value = showSkirt ? 'skirt' : this.config.shorts ? 'short' : 'long';
     for (const control of document.querySelectorAll<HTMLElement>('[data-tour]')) {
       control.style.display = this.config.preset === 'tour' ? '' : 'none';
     }

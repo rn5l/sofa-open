@@ -4,6 +4,15 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Weiblicher Avatar & Spielerfarbe nur auf Oberteil + Kappe](plans/review/2026-12-21-avatar-frau-trikot.md)
+
+- [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Umschaltbare weibliche Geometrie ohne Rebuild/Draw-Call-Mehrkosten (Pferdeschwanz mit farblich passendem Haargummi, volleres Nackenhaar, feinere Brauen, Wimpernakzente, rosiger Mund, dezente Brustkontur mit Knöpfen, Falten-Skort mit weißem Saumstreifen und Knöchelsocken sowie schlankere Proportionen); `pleatedLoft`-Ringreihenfolge auf unten→oben korrigiert, damit die Vorderseite des Rocks sauber nach außen zeigt.
+- [web] `GolferAvatar.ts`: `gender` (`male`/`female`), `skirt` und `effectiveHeightScale()` (`0.94×` bei `female`, konsistent für Skalierung, Standposition und Ball-Alignment); GLB-/Fallback-Avatar passt Proportionen an und ergänzt Pferdeschwanz + Haargummi an der Kappe.
+- [web] `main.ts`: `applyPlayerAvatar()` leitet `gender` aus dem Spieler-Abschlag (`tee === 'women'`) ab und färbt bei Spielerfarben nur noch das **obere Poloshirt** (`shirt`) und die **Kappe** (`cap`), sodass das untere Shirt-Panel (`panel`) und die Ärmelbündchen weiß bleiben.
+- [web] `avatar-editor.html` & `avatarEditor.ts`: Neue Auswahl `Gender` (`Male`/`Female`) und `Bottoms` inkl. `Skort`.
+- [web] Unit-Test in `apps/web/test/cast.test.cjs` für Herren/Damen-Umschaltung, Zweifarbigkeit und endliche Vertex-/Grip-Positionen über `high`, `medium` und `tv`.
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, 7/7 Webtests), `RECEIVER_ONLY=1 npm run build` (`693,91 kB` gzip), `npm run build` und Browser-Sichtprüfung auf `avatar-editor.html` & `play.html` (ohne Konsolenfehler). TV-Cast-Sichtprüfung mit gemischtem Flight offen.
+
 ## 2026-12-21 — [Grüngefälle und Höhen im Editor](plans/review/2026-12-21-gruenhoehen.md)
 
 - [golf-core] 27 Castrop-Grüns mit dosiertem Restrelief, unveränderter Reibung und weichem Geländeübergang. Höchstes gemessenes Gefälle auf dem 1-m-Raster 2,59 %.

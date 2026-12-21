@@ -9,9 +9,11 @@ import { getClothNormalMap } from '../scene/ProceduralPBRTextures';
 import savedAvatarConfig from './avatarConfig.json';
 
 export type AvatarPresetId = 'tour' | 'switch-clean' | 'clubhouse' | 'universal-base' | 'blender-stylized' | 'wii-classic' | 'sunlit-sporty' | 'minimal-silhouette';
+export type AvatarGender = 'male' | 'female';
 
 export interface AvatarConfig {
   preset: AvatarPresetId;
+  gender?: AvatarGender;
   heightScale: number;
   headScale: number;
   torsoWidth: number;
@@ -20,6 +22,7 @@ export interface AvatarConfig {
   stanceLeanDeg: number;
   style: AvatarStyle;
   shorts?: boolean;
+  skirt?: boolean;
   visor?: boolean;
   colors: {
     shirt: string;
@@ -198,8 +201,10 @@ function normalizeConfig(raw: Partial<AvatarConfig> | undefined): AvatarConfig {
     shoulderWidth: raw.shoulderWidth ?? presetCfg.shoulderWidth,
     armThickness: raw.armThickness ?? presetCfg.armThickness,
     stanceLeanDeg: raw.stanceLeanDeg ?? presetCfg.stanceLeanDeg,
+    gender: raw.gender ?? presetCfg.gender ?? 'male',
     style: raw.style ?? presetCfg.style,
     shorts: raw.shorts ?? presetCfg.shorts ?? false,
+    skirt: raw.skirt ?? presetCfg.skirt,
     visor: raw.visor ?? presetCfg.visor ?? false,
     colors: {
       ...presetCfg.colors,
@@ -786,11 +791,15 @@ export class GolferAvatar {
     return cloneAvatarConfig(this.config);
   }
 
+  private effectiveHeightScale(): number {
+    return this.config.heightScale * (this.config.gender === 'female' ? 0.94 : 1);
+  }
+
   public applyConfig(next: AvatarConfig): void {
     const prev = this.config;
     this.config = normalizeConfig(next);
     if (this.tour && this.config.preset === 'tour') {
-      this.body.scale.setScalar(this.config.heightScale);
+      this.body.scale.setScalar(this.effectiveHeightScale());
       this.tour.configure(this.config);
       this.applyPose(this.lastPhase, this.lastFace);
       return;
@@ -798,6 +807,7 @@ export class GolferAvatar {
     const needsRebuild =
       !this.glbRig ||
       prev.preset !== this.config.preset ||
+      prev.gender !== this.config.gender ||
       prev.shorts !== this.config.shorts ||
       prev.style !== this.config.style ||
       prev.visor !== this.config.visor;
@@ -811,15 +821,16 @@ export class GolferAvatar {
 
   private applyGlbProportionsAndColors(): void {
     const c = this.config;
-    this.body.scale.setScalar(c.heightScale);
+    this.body.scale.setScalar(this.effectiveHeightScale());
     const rig = this.glbRig;
     if (!rig) return;
 
     const b = rig.bones;
-    const tw = c.torsoWidth;
-    const sw = c.shoulderWidth;
-    const at = c.armThickness;
-    const hs = c.headScale;
+    const isFemale = c.gender === 'female';
+    const tw = c.torsoWidth * (isFemale ? 0.90 : 1);
+    const sw = c.shoulderWidth * (isFemale ? 0.88 : 1);
+    const at = c.armThickness * (isFemale ? 0.86 : 1);
+    const hs = c.headScale * (isFemale ? 1.03 : 1);
 
     b.get('Hips')?.scale.set(tw, 1, tw);
     b.get('Abdomen')?.scale.set(tw, 1, tw);
@@ -917,7 +928,7 @@ export class GolferAvatar {
     this.clubGroup.clear();
     this.glbRig = null;
 
-    this.body.scale.setScalar(this.config.heightScale);
+    this.body.scale.setScalar(this.effectiveHeightScale());
     this.tour = null;
     this.shaftVisual = undefined;
     if (this.config.preset === 'tour') {
@@ -1103,7 +1114,7 @@ export class GolferAvatar {
     const headBone = bones.get('Head');
     const headAttach = new THREE.Group();
     if (headBone && !isMinimal && !baseMesh) {
-      this.buildHeadwear(headAttach, true, capMat);
+      this.buildHeadwear(headAttach, true, capMat, hairMat);
       headBone.add(headAttach);
     }
 
@@ -1141,10 +1152,12 @@ export class GolferAvatar {
   private buildHeadwear(
     target: THREE.Object3D,
     forGlb: boolean,
-    sharedCapMat?: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial
+    sharedCapMat?: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
+    sharedHairMat?: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial
   ): void {
     const c = this.config;
     const capMat = sharedCapMat ?? this.createMat(c.colors.cap, { cloth: true, roughness: 0.56 });
+    const hairMat = sharedHairMat ?? this.createMat(c.colors.hair ?? '#3e2d20', { roughness: 0.72 });
     const s = forGlb ? 0.01 : 1.0; // Head bone sits inside 100x scaled armature in GLB!
     const g = new THREE.Group();
     g.scale.setScalar(s);
@@ -1193,6 +1206,22 @@ export class GolferAvatar {
       brim.position.set(0, 0.032, 0.072);
       brim.rotation.x = 0.14;
       g.add(crown, brim);
+    }
+    if (c.gender === 'female') {
+      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), capMat);
+      tie.scale.set(1.15, 0.9, 0.85);
+      tie.position.set(0, 0.036, -0.132);
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.036, -0.134),
+        new THREE.Vector3(0, 0.018, -0.175),
+        new THREE.Vector3(0, -0.045, -0.190),
+        new THREE.Vector3(0, -0.125, -0.172)
+      ]);
+      const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.030, 10, false), hairMat);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), hairMat);
+      tip.scale.set(0.85, 1.3, 0.85);
+      tip.position.set(0, -0.132, -0.170);
+      g.add(tie, tail, tip);
     }
     g.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
@@ -1243,7 +1272,7 @@ export class GolferAvatar {
       );
       hairBack.position.set(0, 0.015, -0.01);
       this.headGroup.add(hairBack);
-      this.buildHeadwear(this.headGroup, false);
+      this.buildHeadwear(this.headGroup, false, undefined, hairMat);
     }
 
     for (const kneeBone of [this.fallbackBones.kneeL, this.fallbackBones.kneeR]) {
@@ -1441,7 +1470,7 @@ export class GolferAvatar {
     const dirZ = Math.cos(aimYawRad);
     const sideX = dirZ;
     const sideZ = -dirX;
-    const stanceOffset = (this.tour ? ballDistance : this.activeClub?.isPutter ? 0.64 : 0.76) * this.config.heightScale;
+    const stanceOffset = (this.tour ? ballDistance : this.activeClub?.isPutter ? 0.64 : 0.76) * this.effectiveHeightScale();
     return {
       x: ballPos.x + sideX * stanceOffset,
       z: ballPos.z + sideZ * stanceOffset
@@ -1456,7 +1485,7 @@ export class GolferAvatar {
         ? Math.max(baseY - 0.25, Math.min(baseY + 0.35, stanceGroundY))
         : baseY;
 
-    if (this.tour) this.tour.groundDelta = (baseY - groundedY + teeHeight) / this.config.heightScale;
+    if (this.tour) this.tour.groundDelta = (baseY - groundedY + teeHeight) / this.effectiveHeightScale();
     this.root.position.set(stance.x, groundedY, stance.z);
     this.root.rotation.set(0, aimYawRad - Math.PI * 0.5, 0);
   }

@@ -36,8 +36,16 @@ export class TourGolfer {
   public configure(config: AvatarConfig) {
     const c = this.colors,
       colors = config.colors;
-    this.legs.long.visible = !config.shorts;
-    this.legs.short.visible = !!config.shorts;
+    const isFemale = config.gender === 'female';
+    const showSkirt = config.skirt ?? isFemale;
+    this.legs.skirt.visible = showSkirt;
+    this.legs.trousersTop.visible = !showSkirt;
+    this.legs.long.visible = !showSkirt && !config.shorts;
+    this.legs.short.visible = !showSkirt && !!config.shorts;
+    this.legs.maleHead.visible = !isFemale;
+    this.legs.femaleHead.visible = isFemale;
+    this.legs.maleTorso.visible = !isFemale;
+    this.legs.femaleTorso.visible = isFemale;
     c.cap.color.set(colors.cap);
     c.trim.color.copy(c.cap.color).multiplyScalar(0.52);
     c.polo.color.set(colors.shirt);
@@ -49,12 +57,14 @@ export class TourGolfer {
     c.rose.color.copy(c.skin.color).multiply(new THREE.Color('#dfaa96'));
     c.glove.color.set(colors.glove);
     c.shoes.color.set(colors.shoes);
+    const torsoW = config.torsoWidth * (isFemale ? 0.89 : 1);
+    const headS = config.headScale * (isFemale ? 1.02 : 1);
     this.lean = THREE.MathUtils.degToRad(config.stanceLeanDeg);
     this.width = config.shoulderWidth;
-    this.thickness = config.armThickness;
-    this.torso.scale.x = config.torsoWidth;
-    this.head.scale.setScalar(config.headScale);
-    this.head.scale.x /= config.torsoWidth;
+    this.thickness = config.armThickness * (isFemale ? 0.86 : 1);
+    this.torso.scale.x = torsoW;
+    this.head.scale.setScalar(headS);
+    this.head.scale.x /= torsoW;
     this.setStyle(config.style);
   }
   public grip(target: THREE.Vector3) {
@@ -88,7 +98,7 @@ export class TourGolfer {
     this.club.pivot.visible = false;
     this.arms.forEach(({ bend: shapeArm, palm }, i) => {
       const s = i === 0 ? 1 : -1;
-      const shoulder = new THREE.Vector3(s * 0.18 * this.width, 1.305, 0);
+      const shoulder = new THREE.Vector3(s * 0.18 * this.width * this.torso.scale.x, 1.305, 0);
       const elbow = new THREE.Vector3(s * 0.45, 1.305, 0);
       const wrist = new THREE.Vector3(s * 0.665, 1.305, 0);
       shapeArm(shoulder, elbow, wrist, this.thickness);

@@ -62,6 +62,61 @@ export function loft(g: Group, m: Mat, rings: Ring[], n = 24) {
   geo.computeVertexNormals();
   return mesh(g, m, geo);
 }
+type SweepStation = [y: number, z: number, rx: number, rz: number];
+function sweepYZ(g: Group, m: Mat, stations: SweepStation[], n = 18) {
+  const segs = m.userData.quality === 'tv' ? Math.min(n, 10) : m.userData.quality === 'medium' ? Math.min(n, 14) : n;
+  const coords: number[] = [],
+    indices: number[] = [];
+  stations.forEach(([y, z, rx, rz], j) => {
+    const prev = stations[Math.max(0, j - 1)];
+    const next = stations[Math.min(stations.length - 1, j + 1)];
+    const ty = next[0] - prev[0];
+    const tz = next[1] - prev[1];
+    const len = Math.hypot(ty, tz) || 1;
+    const ny = -tz / len;
+    const nz = ty / len;
+    for (let i = 0; i < segs; i++) {
+      const angle = (i * 2 * Math.PI) / segs;
+      const c = rz * Math.cos(angle);
+      coords.push(rx * Math.sin(angle), y + c * ny, z + c * nz);
+      const k = j * segs + i,
+        l = j * segs + ((i + 1) % segs);
+      if (j) indices.push(k - segs, l - segs, k, k, l - segs, l);
+    }
+  });
+  const end = coords.length / 3 - segs;
+  for (let i = 1; i < segs - 1; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1);
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(coords, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return mesh(g, m, geo);
+}
+type PleatedRing = [y: number, rx: number, rz: number, zOff: number, pleatAmp: number];
+function pleatedLoft(g: Group, m: Mat, rings: PleatedRing[], n = 36, pleats = 10, capped = true) {
+  const segs = m.userData.quality === 'tv' ? Math.min(n, 24) : m.userData.quality === 'medium' ? Math.min(n, 32) : n;
+  const coords: number[] = [],
+    indices: number[] = [];
+  rings.forEach(([y, rx, rz, zOff, pleatAmp], j) => {
+    for (let i = 0; i < segs; i++) {
+      const angle = (i * 2 * Math.PI) / segs;
+      const wave = 1 + pleatAmp * Math.cos(angle * pleats);
+      coords.push(rx * wave * Math.sin(angle), y, zOff + rz * wave * Math.cos(angle));
+      const k = j * segs + i,
+        l = j * segs + ((i + 1) % segs);
+      if (j) indices.push(k - segs, l - segs, k, k, l - segs, l);
+    }
+  });
+  if (capped) {
+    const end = coords.length / 3 - segs;
+    for (let i = 1; i < segs - 1; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(coords, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return mesh(g, m, geo);
+}
 // Batch rigid details while preserving independently moving joints and fabric colors.
 export function batch(g: Group) {
   const sets = new Map<Mat, Mesh[]>();
@@ -112,6 +167,8 @@ export function palette() {
 export type Colors = ReturnType<typeof palette>;
 
 function face(h: Group, c: Colors) {
+  const maleHead = part(h);
+  const femaleHead = part(h);
   loft(
     h,
     c.skin,
@@ -128,10 +185,30 @@ function face(h: Group, c: Colors) {
     40,
   );
   oval(h, c.hair, 0, 0.026, -0.036, 0.17, 0.176, 0.16);
+  // Fuller nape hair, hair tie, and curved ponytail tucked out of the cap opening.
+  oval(femaleHead, c.hair, 0, -0.024, -0.086, 0.148, 0.106, 0.112);
+  oval(femaleHead, c.cap, 0, 0.068, -0.202, 0.032, 0.026, 0.022);
+  sweepYZ(femaleHead, c.hair, [
+    [0.072, -0.192, 0.022, 0.022],
+    [0.078, -0.228, 0.036, 0.032],
+    [0.048, -0.268, 0.056, 0.048],
+    [-0.015, -0.282, 0.058, 0.048],
+    [-0.088, -0.274, 0.048, 0.040],
+    [-0.152, -0.256, 0.032, 0.028],
+    [-0.202, -0.240, 0.012, 0.011],
+  ]);
   for (const s of [-1, 1]) {
     oval(h, c.skin, s * 0.157, -0.04, 0, 0.036, 0.053, 0.031);
     oval(h, c.rose, s * 0.17, -0.039, 0.021, 0.015, 0.029, 0.009);
     oval(h, c.hair, s * 0.151, 0.02, 0.026, 0.019, 0.075, 0.061).rotation.x = 0.25;
+    line(
+      femaleHead,
+      c.hair,
+      0.018,
+      [s * 0.136, 0.058, 0.046],
+      [s * 0.148, 0.008, 0.036],
+      [s * 0.142, -0.042, 0.026],
+    );
     const eye = part(h, s * 0.068, -0.024, 0.141);
     eye.rotation.y = s * 0.405;
     oval(eye, c.hair, 0, 0.005, 0, 0.037, 0.046, 0.014);
@@ -140,10 +217,17 @@ function face(h: Group, c: Colors) {
     oval(eye, c.dark, -s * 0.003, 0.004, 0.016, 0.018, 0.028, 0.007);
     oval(eye, c.white, -0.009, 0.017, 0.023, 0.006, 0.007, 0.003);
     oval(eye, c.white, 0.007, -0.009, 0.023, 0.0025, 0.0025, 0.001);
-    line(eye, c.hair, 0.006, [-s * 0.037, 0.061, 0.007], [0, 0.071, 0.009], [s * 0.036, 0.061, -0.002]);
+    const maleEye = part(maleHead, s * 0.068, -0.024, 0.141);
+    maleEye.rotation.y = s * 0.405;
+    line(maleEye, c.hair, 0.006, [-s * 0.037, 0.061, 0.007], [0, 0.071, 0.009], [s * 0.036, 0.061, -0.002]);
+    const femaleEye = part(femaleHead, s * 0.068, -0.024, 0.141);
+    femaleEye.rotation.y = s * 0.405;
+    line(femaleEye, c.hair, 0.0042, [-s * 0.036, 0.063, 0.007], [0, 0.073, 0.009], [s * 0.035, 0.063, -0.002]);
+    line(femaleEye, c.dark, 0.0028, [-s * 0.031, 0.030, 0.010], [0, 0.041, 0.013], [s * 0.034, 0.032, 0.008]);
   }
   oval(h, c.skin, 0, -0.071, 0.153, 0.016, 0.014, 0.017);
-  line(h, c.hair, 0.0026, [-0.041, -0.108, 0.15], [0, -0.116, 0.153], [0.041, -0.108, 0.15]);
+  line(maleHead, c.hair, 0.0026, [-0.041, -0.108, 0.15], [0, -0.116, 0.153], [0.041, -0.108, 0.15]);
+  line(femaleHead, c.rose, 0.0042, [-0.036, -0.107, 0.15], [0, -0.115, 0.154], [0.036, -0.107, 0.15]);
   loft(
     h,
     c.cap,
@@ -183,26 +267,54 @@ function face(h: Group, c: Colors) {
     for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) - 4.5 * p.getX(j) ** 2 - 1.6 * p.getZ(j));
     brim.geometry.computeVertexNormals();
   }
+  return { maleHead, femaleHead };
 }
 
 export function dress(root: Group, torso: Group, head: Group, c: Colors) {
   const long = part(root),
-    short = part(root);
-  loft(root, c.pants, [
+    short = part(root),
+    skirt = part(root),
+    trousersTop = part(root);
+  loft(trousersTop, c.pants, [
     [0.775, 0.069, 0.069],
     [0.828, 0.16, 0.118],
     [0.9, 0.17, 0.126],
     [0.944, 0.161, 0.116],
   ]);
-  loft(root, c.belt, [
+  loft(trousersTop, c.belt, [
     [0.905, 0.172, 0.129],
     [0.947, 0.165, 0.122],
   ]);
-  oval(root, c.steel, 0, 0.925, 0.126, 0.039, 0.022, 0.006);
+  oval(trousersTop, c.steel, 0, 0.925, 0.126, 0.039, 0.022, 0.006);
+  // Narrower waistband and pleated A-line skort enclosing the flexed upper legs.
+  loft(skirt, c.belt, [
+    [0.916, 0.168, 0.125],
+    [0.946, 0.163, 0.120],
+  ]);
+  oval(skirt, c.steel, 0, 0.931, 0.124, 0.028, 0.016, 0.005);
+  pleatedLoft(skirt, c.pants, [
+    [0.520, 0.252, 0.150, 0.090, 0.042],
+    [0.575, 0.244, 0.148, 0.078, 0.038],
+    [0.670, 0.228, 0.146, 0.050, 0.030],
+    [0.780, 0.205, 0.144, 0.022, 0.015],
+    [0.880, 0.178, 0.132, 0.005, 0],
+    [0.944, 0.160, 0.118, 0.000, 0],
+  ]);
+  pleatedLoft(
+    skirt,
+    c.white,
+    [
+      [0.528, 0.253, 0.151, 0.088, 0.041],
+      [0.542, 0.250, 0.150, 0.086, 0.040],
+    ],
+    36,
+    10,
+    false,
+  );
   for (const s of [-1, 1]) {
     const x = s * 0.175;
     loft(
-      root,
+      trousersTop,
       c.pants,
       [
         [0.901, 0.01, 0.01, 0.105, s * 0.103],
@@ -211,7 +323,7 @@ export function dress(root: Group, torso: Group, head: Group, c: Colors) {
       10,
     );
     line(
-      root,
+      trousersTop,
       c.belt,
       0.0018,
       [s * 0.123, 0.899, 0.085],
@@ -252,6 +364,21 @@ export function dress(root: Group, torso: Group, head: Group, c: Colors) {
       [0.065, 0.047, 0.05, 0.044],
       [0.161, 0.046, 0.055, 0.044],
       [0.171, 0.048, 0.056, 0.044],
+    ]);
+    const skirtLeg = part(skirt, x);
+    loft(skirtLeg, c.skin, [
+      [0.09, 0.034, 0.040, 0.044],
+      [0.19, 0.037, 0.044, 0.044],
+      [0.295, 0.051, 0.060, 0.056, -s * 0.012],
+      [0.359, 0.048, 0.055, 0.083, -s * 0.024],
+      [0.441, 0.048, 0.053, 0.12, -s * 0.034],
+      [0.487, 0.053, 0.058, 0.125, -s * 0.038],
+      [0.56, 0.060, 0.064, 0.088, -s * 0.05],
+    ]);
+    loft(skirtLeg, c.white, [
+      [0.065, 0.042, 0.045, 0.044],
+      [0.132, 0.041, 0.047, 0.044],
+      [0.142, 0.043, 0.049, 0.044],
     ]);
     const shoe = part(root, x, 0, 0.05);
     shoe.rotation.y = s * 0.16;
@@ -321,8 +448,10 @@ export function dress(root: Group, torso: Group, head: Group, c: Colors) {
     );
     oval(torso, c.white, 0, 0.36 + s * 0.017, 0.136, 0.007, 0.007, 0.004);
   }
+  const maleTorso = part(torso);
+  const femaleTorso = part(torso);
   line(
-    torso,
+    maleTorso,
     c.seam,
     0.0018,
     [0.046, 0.298, 0.128],
@@ -332,6 +461,28 @@ export function dress(root: Group, torso: Group, head: Group, c: Colors) {
     [0.113, 0.298, 0.106],
     [0.046, 0.298, 0.128],
   );
-  face(head, c);
-  return { long, short, shirt, rest: shirt.geometry.attributes.position.clone() };
+  // Subtle blended athletic chest contour (replaces protruding spheres).
+  loft(femaleTorso, c.polo, [
+    [0.265, 0.166, 0.124, 0.006],
+    [0.295, 0.174, 0.130, 0.013],
+    [0.340, 0.176, 0.134, 0.016],
+    [0.382, 0.174, 0.124, 0.010],
+    [0.418, 0.156, 0.108, 0.002],
+  ]);
+  for (const s of [-1, 1]) {
+    oval(femaleTorso, c.white, 0, 0.36 + s * 0.017, s > 0 ? 0.139 : 0.149, 0.007, 0.007, 0.004);
+  }
+  const { maleHead, femaleHead } = face(head, c);
+  return {
+    long,
+    short,
+    skirt,
+    trousersTop,
+    maleHead,
+    femaleHead,
+    maleTorso,
+    femaleTorso,
+    shirt,
+    rest: shirt.geometry.attributes.position.clone(),
+  };
 }

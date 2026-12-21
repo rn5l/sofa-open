@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import savedGolfer from './avatar/avatarConfig.json';
-import { AVATAR_PRESETS, GolferAvatar, type AvatarConfig } from './avatar/GolferAvatar';
+import { AVATAR_PRESETS, GolferAvatar, type AvatarConfig, type AvatarGender } from './avatar/GolferAvatar';
 import { SoundEngine } from './audio/SoundEngine';
 import {
   CLUB_BAG,
@@ -169,6 +169,7 @@ class GolfGameApp {
   private practiceResultShown = false;
   private avatarBaseConfig!: AvatarConfig;
   private avatarOutfitColor: string | null = null;
+  private avatarGender: AvatarGender = 'male';
   private readonly result = document.getElementById('shot-result')!;
   private readonly resultDistance = document.getElementById('shot-result-distance')!;
   private readonly resultCarryRoll = document.getElementById('shot-result-carry-roll')!;
@@ -1108,13 +1109,19 @@ class GolfGameApp {
 
   private applyPlayerAvatar(force = false): void {
     const state = this.holeStates[this.currentTurnIdx];
-    const color = (this.players.length > 1 || this.customColors.length) && state ? this.players[state.playerIdx]?.color ?? null : null;
-    if (!force && color === this.avatarOutfitColor) return;
+    const activePlayer = state ? this.players[state.playerIdx] : undefined;
+    const color = (this.players.length > 1 || this.customColors.length) && activePlayer ? activePlayer.color ?? null : null;
+    const tee: TeeBoxCategory = activePlayer?.tee ?? this.teeCategory;
+    const gender: AvatarGender = tee === 'women' ? 'female' : 'male';
+    if (!force && color === this.avatarOutfitColor && gender === this.avatarGender) return;
     this.avatarOutfitColor = color;
+    this.avatarGender = gender;
     const base = this.avatarBaseConfig;
     this.avatar.applyConfig(color ? {
-      ...base, colors: { ...base.colors, shirt: color, panel: color, cap: color }
-    } : base);
+      ...base,
+      gender,
+      colors: { ...base.colors, shirt: color, cap: color }
+    } : { ...base, gender });
   }
 
   private prepareNextTurn(): void {
