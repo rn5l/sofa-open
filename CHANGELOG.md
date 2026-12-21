@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Wangenröte entfernt, Haarfarbe/Dunkelblond & Tour Pro als nahtloser Comic-SkinnedMesh](plans/review/2026-12-21-avatar-pro-comic-skinned.md)
+
+- [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Wangenröte entfernt; `c.brow` automatisch etwas dunkler als die Haarfarbe (`0,68×`), damit auch helle/blonde Haarfarben klare Augenbrauen behalten. `Tour · Classic Polo` bleibt überall Standard und erster Eintrag.
+- [web] `GolferAvatar.ts`, `main.ts`, `avatar-editor.html`, `avatarEditor.ts`: Haarfarbe im Editor anpassbar (`#col-hair`), **Dunkelblond (`#a6824e`)** als Standard für Damen (wechselt automatisch beim Geschlechtswechsel, solange keine eigene Farbe gesetzt ist).
+- [web] `TourProGolfer.ts` (`Tour Pro · Seamless Comic`) komplett als **nahtlos verschweißtes `SkinnedMesh`** mit den beliebten Comic-Proportionen neu aufgebaut: geteilte Rand-Normalen für harte, nahtlose Farbkanten (weiß/farbig am Polo, Ärmelbündchen, Haut), 17-Knochen-Skelett mit echter Hüftdrehung, Gewichtsverlagerung, fußfixierter 2-Knochen-Knie-IK, Fersenabheben des hinteren Fußes im Finish und mitschwingendem Pferdeschwanz. Deutlich weniger Meshes (`29`–`42` statt `60`–`76`; `Performance`: `6.294`–`8.580 tris`).
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`708,81 kB` gzip), `npm run build` und Browser-Sichtprüfung (Address, Face-on, Top, Impact, Finish, Grip close-up, T-Pose, Dunkelblond, Cap/Visor/No Cap, High/Performance; ohne Konsolenfehler). TV-Cast-Sichtprüfung offen.
+
 ## 2026-12-21 — [Weiblichere Silhouette, Kopfbedeckungs-Wahl, Performance-Preview & Tour Pro Next-Gen](plans/review/2026-12-21-avatar-pro-frau-kopfbedeckung.md)
 
 - [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Klar erkennbare weibliche Silhouette auch in langer Hose/identischer Farbe (Sanduhr-Tailierung via eigenem `femaleShirt` + `femaleUpperPolo`, schmalere Schultern, gerundete Hüften in `femaleTrousersTop`, weicheres Herz-Kinn, Wimpern, Wangenröte, Ohrstecker, längeres gewelltes Haar & Scrunchie-Schleife). Neue Kopfbedeckungs-Optionen `cap` / `visor` / `none` mit voller ausgearbeiteter Frisur für beide Geschlechter.

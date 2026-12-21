@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import savedGolfer from './avatar/avatarConfig.json';
-import { AVATAR_PRESETS, GolferAvatar, type AvatarConfig, type AvatarGender } from './avatar/GolferAvatar';
+import { AVATAR_PRESETS, DEFAULT_FEMALE_HAIR, DEFAULT_MALE_HAIR, GolferAvatar, type AvatarConfig, type AvatarGender } from './avatar/GolferAvatar';
 import { SoundEngine } from './audio/SoundEngine';
 import {
   CLUB_BAG,
@@ -1122,11 +1122,20 @@ class GolfGameApp {
     this.avatarOutfitColor = color;
     this.avatarGender = gender;
     const base = this.avatarBaseConfig;
+    const baseHair = base.colors.hair;
+    const hair =
+      gender === 'female' && (!baseHair || baseHair.toLowerCase() === DEFAULT_MALE_HAIR)
+        ? DEFAULT_FEMALE_HAIR
+        : baseHair;
     this.avatar.applyConfig(color ? {
       ...base,
       gender,
-      colors: { ...base.colors, shirt: color, cap: color }
-    } : { ...base, gender });
+      colors: { ...base.colors, shirt: color, cap: color, ...(hair ? { hair } : {}) }
+    } : {
+      ...base,
+      gender,
+      colors: { ...base.colors, ...(hair ? { hair } : {}) }
+    });
   }
 
   private prepareNextTurn(): void {

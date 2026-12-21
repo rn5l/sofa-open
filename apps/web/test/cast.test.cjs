@@ -463,7 +463,7 @@ test('TourGolfer switches male/female meshes and keeps lower polo white on playe
   }
 });
 
-test('TourProGolfer supports quality tiers, headwear, female build, and two-tone colors', () => {
+test('TourProGolfer builds seamless skinned comic rig with hair color, headwear, and dynamic swing', () => {
   const { buildSync } = require('esbuild');
   const result = buildSync({
     entryPoints: [require.resolve('../src/avatar/tour/TourProGolfer.ts')],
@@ -480,7 +480,7 @@ test('TourProGolfer supports quality tiers, headwear, female build, and two-tone
     torsoWidth: 1,
     shoulderWidth: 1,
     armThickness: 1,
-    stanceLeanDeg: 21,
+    stanceLeanDeg: 22,
     style: 'solid',
     shorts: false,
     colors: {
@@ -488,50 +488,48 @@ test('TourProGolfer supports quality tiers, headwear, female build, and two-tone
       panel: '#f7fbff',
       pants: '#2c3f5e',
       cap: '#ff7022',
-      skin: '#f6bd93',
-      hair: '#3f261e',
-      glove: '#fcfbfa',
-      shoes: '#fbfaf7'
+      skin: '#ffc394',
+      hair: '#412622',
+      glove: '#fffaf4',
+      shoes: '#fffaf4'
     }
   };
   for (const quality of ['high', 'medium', 'tv']) {
     const pro = new mod.exports.TourProGolfer(baseConfig, quality);
-    assert.equal(pro.body.long.visible, true);
-    assert.equal(pro.body.femaleLong.visible, false);
-    assert.equal(pro.club.maleHands.visible, true);
-    assert.equal(pro.club.femaleHands.visible, false);
-    assert.equal(pro.body.capGroup.visible, true);
+    assert.equal(pro.bottomMode, 'long');
+    assert.equal(pro.headDetails.capGroup.visible, true);
+    assert.equal(pro.headDetails.hairCrown.visible, false);
 
     pro.configure({
       ...baseConfig,
       gender: 'female',
       headwear: 'none',
-      colors: { ...baseConfig.colors, shirt: '#ec4899', cap: '#ec4899' }
+      colors: { ...baseConfig.colors, shirt: '#ec4899', cap: '#ec4899', hair: '#a6824e' }
     });
-    assert.equal(pro.body.skirt.visible, true);
-    assert.equal(pro.body.femaleShirtWrap.visible, true);
-    assert.equal(pro.body.femaleHead.visible, true);
-    assert.equal(pro.body.femaleShoes.visible, true);
-    assert.equal(pro.club.femaleHands.visible, true);
-    assert.equal(pro.body.capGroup.visible, false);
-    assert.equal(pro.body.visorGroup.visible, false);
-    assert.equal(pro.body.hairCrownFemale.visible, true);
+    assert.equal(pro.isFemale, true);
+    assert.equal(pro.bottomMode, 'skirt');
+    assert.equal(pro.headDetails.capGroup.visible, false);
+    assert.equal(pro.headDetails.visorGroup.visible, false);
+    assert.equal(pro.headDetails.hairCrown.visible, true);
     assert.equal('#' + pro.colors.polo.color.getHexString(), '#ec4899');
     assert.equal('#' + pro.colors.cap.color.getHexString(), '#ec4899');
     assert.equal('#' + pro.colors.body.color.getHexString(), '#f7fbff');
+    assert.equal('#' + pro.colors.hair.color.getHexString(), '#a6824e');
+    assert.ok(pro.colors.brow.color.r < pro.colors.hair.color.r);
 
     pro.configure({ ...baseConfig, gender: 'female', skirt: false, headwear: 'visor' });
-    assert.equal(pro.body.femaleLong.visible, true);
-    assert.equal(pro.body.femaleTrousersTop.visible, true);
-    assert.equal(pro.body.visorGroup.visible, true);
-    assert.equal(pro.body.hairCrownFemale.visible, true);
+    assert.equal(pro.bottomMode, 'long');
+    assert.equal(pro.headDetails.visorGroup.visible, true);
+    assert.equal(pro.headDetails.hairCrown.visible, true);
 
     for (const phase of [-1, 0, 0.14, 1]) {
       pro.pose(phase, 0);
       pro.root.updateMatrixWorld(true);
       const grip = pro.grip(pro.club.pivot.position.clone());
       assert.ok(Number.isFinite(grip.x) && Number.isFinite(grip.y) && Number.isFinite(grip.z));
+      assert.ok(Number.isFinite(pro.rig.hips.position.x) && Number.isFinite(pro.rig.hips.position.y));
     }
+    assert.ok(pro.rig.hips.rotation.y > 0.5, 'hips turn forward toward target at finish');
     pro.reference();
   }
 });

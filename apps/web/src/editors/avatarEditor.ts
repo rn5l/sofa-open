@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CLUB_BAG } from '@golf2/golf-core';
 import {
   AVATAR_PRESETS,
+  DEFAULT_FEMALE_HAIR,
+  DEFAULT_MALE_HAIR,
   GolferAvatar,
   type AvatarConfig,
   type AvatarPresetId
@@ -181,7 +183,12 @@ class AvatarEditorApp {
     const genderSel = document.getElementById('ctl-gender') as HTMLSelectElement | null;
     if (genderSel) {
       genderSel.addEventListener('change', () => {
-        this.config.gender = genderSel.value === 'female' ? 'female' : 'male';
+        const nextGender = genderSel.value === 'female' ? 'female' : 'male';
+        const curHair = (this.config.colors.hair ?? '').toLowerCase();
+        if (!curHair || curHair === DEFAULT_MALE_HAIR || curHair === DEFAULT_FEMALE_HAIR) {
+          this.config.colors.hair = nextGender === 'female' ? DEFAULT_FEMALE_HAIR : DEFAULT_MALE_HAIR;
+        }
+        this.config.gender = nextGender;
         this.config.skirt = undefined;
         this.applyAndRefresh();
         this.syncInputsFromConfig();
@@ -215,6 +222,7 @@ class AvatarEditorApp {
       ['col-pants', 'pants'],
       ['col-cap', 'cap'],
       ['col-skin', 'skin'],
+      ['col-hair', 'hair'],
       ['col-shoes', 'shoes']
     ];
     for (const [id, key] of colorKeys) {
@@ -315,6 +323,7 @@ class AvatarEditorApp {
     setColor('col-pants', this.config.colors.pants);
     setColor('col-cap', this.config.colors.cap);
     setColor('col-skin', this.config.colors.skin);
+    setColor('col-hair', this.config.colors.hair ?? (this.config.gender === 'female' ? DEFAULT_FEMALE_HAIR : DEFAULT_MALE_HAIR));
     setColor('col-shoes', this.config.colors.shoes);
   }
 

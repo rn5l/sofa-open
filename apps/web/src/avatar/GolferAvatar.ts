@@ -9,9 +9,12 @@ import { CLUB_BAG, type AvatarStyle, type ClubSpec, type GameQuality } from '@go
 import { getClothNormalMap } from '../scene/ProceduralPBRTextures';
 import savedAvatarConfig from './avatarConfig.json';
 
-export type AvatarPresetId = 'tour-pro' | 'tour' | 'switch-clean' | 'clubhouse' | 'universal-base' | 'blender-stylized' | 'wii-classic' | 'sunlit-sporty' | 'minimal-silhouette';
+export type AvatarPresetId = 'tour' | 'tour-pro' | 'switch-clean' | 'clubhouse' | 'universal-base' | 'blender-stylized' | 'wii-classic' | 'sunlit-sporty' | 'minimal-silhouette';
 export type AvatarGender = 'male' | 'female';
 export type AvatarHeadwear = 'cap' | 'visor' | 'none';
+
+export const DEFAULT_MALE_HAIR = '#412622';
+export const DEFAULT_FEMALE_HAIR = '#a6824e';
 
 export interface AvatarConfig {
   preset: AvatarPresetId;
@@ -55,7 +58,7 @@ export const AVATAR_PRESETS: Record<AvatarPresetId, AvatarConfig> = {
     torsoWidth: 1,
     shoulderWidth: 1,
     armThickness: 1,
-    stanceLeanDeg: 21,
+    stanceLeanDeg: 22,
     style: 'solid',
     shorts: false,
     headwear: 'cap',
@@ -64,10 +67,10 @@ export const AVATAR_PRESETS: Record<AvatarPresetId, AvatarConfig> = {
       panel: '#f7fbff',
       pants: '#2c3f5e',
       cap: '#ff7022',
-      skin: '#f6bd93',
-      hair: '#3f261e',
-      glove: '#fcfbfa',
-      shoes: '#fbfaf7'
+      skin: '#ffc394',
+      hair: DEFAULT_MALE_HAIR,
+      glove: '#fffaf4',
+      shoes: '#fffaf4'
     }
   },
   tour: {

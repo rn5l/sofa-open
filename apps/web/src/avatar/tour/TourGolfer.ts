@@ -62,7 +62,8 @@ export class TourGolfer {
     c.seam.color.copy(c.polo.color).multiplyScalar(0.46);
     c.body.color.set(colors.panel ?? '#f7fbff');
     c.pants.color.set(colors.pants);
-    c.hair.color.set(colors.hair ?? '#412622');
+    c.hair.color.set(colors.hair ?? (isFemale ? '#a6824e' : '#412622'));
+    c.brow.color.copy(c.hair.color).multiplyScalar(0.68);
     c.skin.color.set(colors.skin);
     c.rose.color.copy(c.skin.color).multiply(new THREE.Color('#dfaa96'));
     c.glove.color.set(colors.glove);

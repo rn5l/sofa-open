@@ -4,6 +4,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  Object3D,
   SphereGeometry,
   TubeGeometry,
   CatmullRomCurve3,
@@ -14,7 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 type Point = [number, number, number];
 type Ring = [height: number, widthRadius: number, depthRadius: number, forward?: number, lateral?: number];
 export type Mat = MeshStandardMaterial | import('three').MeshLambertMaterial;
-export function part(parent: Group, x = 0, y = 0, z = 0) {
+export function part(parent: Object3D, x = 0, y = 0, z = 0) {
   const g = new Group();
   g.position.set(x, y, z);
   parent.add(g);
@@ -148,6 +149,7 @@ export function palette() {
     skin: paint('#ffc394'),
     rose: paint('#da805e'),
     hair: paint('#412622'),
+    brow: paint('#2d1b18'),
     dark: paint('#21171a'),
     shoes: paint('#fffaf4'),
     glove: paint('#fffaf4'),
@@ -263,8 +265,6 @@ function face(h: Group, c: Colors) {
     oval(h, c.rose, s * 0.167, -0.039, 0.020, 0.014, 0.027, 0.008);
     // Subtle pearl stud earrings on the female earlobes.
     oval(femaleHead, c.white, s * 0.161, -0.082, 0.008, 0.012, 0.012, 0.012);
-    // Soft rosy cheek blush.
-    oval(femaleHead, c.rose, s * 0.098, -0.084, 0.118, 0.030, 0.017, 0.009).rotation.y = s * 0.62;
     oval(maleHead, c.hair, s * 0.151, 0.02, 0.026, 0.019, 0.075, 0.061).rotation.x = 0.25;
     // Soft face-framing hair locks tucked cleanly in front of the ears (no earlobe sliver).
     line(
@@ -285,11 +285,11 @@ function face(h: Group, c: Colors) {
     oval(eye, c.white, 0.007, -0.009, 0.023, 0.0025, 0.0025, 0.001);
     const maleEye = part(maleHead, s * 0.068, -0.024, 0.141);
     maleEye.rotation.y = s * 0.405;
-    line(maleEye, c.hair, 0.0065, [-s * 0.037, 0.061, 0.007], [0, 0.071, 0.009], [s * 0.036, 0.061, -0.002]);
+    line(maleEye, c.brow, 0.0065, [-s * 0.037, 0.061, 0.007], [0, 0.071, 0.009], [s * 0.036, 0.061, -0.002]);
     const femaleEye = part(femaleHead, s * 0.068, -0.024, 0.141);
     femaleEye.rotation.y = s * 0.405;
     // Higher arched refined brow + delicate upper lash wing.
-    line(femaleEye, c.hair, 0.0038, [-s * 0.036, 0.062, 0.007], [s * 0.004, 0.076, 0.009], [s * 0.035, 0.060, -0.002]);
+    line(femaleEye, c.brow, 0.0038, [-s * 0.036, 0.062, 0.007], [s * 0.004, 0.076, 0.009], [s * 0.035, 0.060, -0.002]);
     line(femaleEye, c.dark, 0.0034, [-s * 0.031, 0.028, 0.010], [0, 0.043, 0.013], [s * 0.039, 0.038, 0.006]);
     line(femaleEye, c.dark, 0.0026, [s * 0.030, 0.030, 0.009], [s * 0.044, 0.043, 0.003]);
   }
