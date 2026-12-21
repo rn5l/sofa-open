@@ -7,10 +7,17 @@ export interface PlayerRoundState {
   scores: Array<number | null>;
 }
 
-// The nine-hole course already uses the odd indices of an 18-hole card.
+export function holeLabel(hole: HoleDefinition): string {
+  return hole.name?.match(/^[ABC][1-9]\b/)?.[0] ?? String(hole.number);
+}
+
 export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): number {
   // The A+C card assigns even indices to C, also when playing C first.
   const ca = holes.length === 18 && holes[0].number === 19 && holes[9].number === 1;
+  // Nonstandard starts span three loops. Rank the 18 existing indices,
+  // breaking ties in play order so every handicap stroke is assigned once.
+  const mixed = holes.length === 18 && holes[0].number % 9 !== 1 &&
+    /^[ABC][1-9]$/.test(holeLabel(holes[0]));
   const full = Math.floor(player.handicap / 18);
   const remainder = player.handicap % 18;
   return player.scores.reduce<number>((points, strokes, i) => {
@@ -18,7 +25,11 @@ export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): n
     if (strokes == null || !hole) return points;
     // Pair each odd stroke index with the following even one on the second lap.
     const repeat = i >= 9 && holes[i - 9].number === hole.number;
-    const allowance = full + Number(hole.strokeIndex + Number(repeat || (ca && i < 9)) <= remainder);
+    const index = mixed
+      ? 1 + holes.reduce((rank, h, j) => rank + Number(h.strokeIndex < hole.strokeIndex ||
+          (h.strokeIndex === hole.strokeIndex && j < i)), 0)
+      : hole.strokeIndex + Number(repeat || (ca && i < 9));
+    const allowance = full + Number(index <= remainder);
     return points + Math.max(0, 2 + hole.par + allowance - strokes);
   }, 0);
 }
@@ -62,7 +73,7 @@ function renderNineSection(
   );
 
   const headCells = holesSlice
-    .map((h, i) => `<th${offset + i === activeHoleIdx ? ' style="color:#38d375"' : ''}>${h.number}</th>`)
+    .map((h, i) => `<th${offset + i === activeHoleIdx ? ' style="color:#38d375"' : ''}>${holeLabel(h)}</th>`)
     .join('');
   const distCells = holesSlice
     .map((h) => `<td>${teeCategory === 'women' ? h.distanceWomen : h.distanceMen}</td>`)

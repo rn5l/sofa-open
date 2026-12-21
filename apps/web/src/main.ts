@@ -57,6 +57,7 @@ import { MinimapRenderer } from './ui/MinimapRenderer';
 import {
   formatRelativeToPar,
   getScoreLabel,
+  holeLabel,
   renderScorecardTable,
   type PlayerRoundState,
   stableford
@@ -988,18 +989,10 @@ class GolfGameApp {
     const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement | null;
     if (holeSel) {
       holeSel.innerHTML = '';
-      if (course.id === 'castrop') {
-        holeSel.add(new Option('A1 · A–B (18 Löcher)', '1'));
-        holeSel.add(new Option('B1 · B–C (18 Löcher)', '10'));
-        holeSel.add(new Option('C1 · C–A (18 Löcher)', '19'));
-        holeSel.value = String(getActiveCourse().id === course.id ? this.roundHoles[0].number : 1);
-        if (holeSel.selectedIndex < 0) holeSel.selectedIndex = 0;
-        return;
-      }
       for (const h of course.holes) {
-        holeSel.add(new Option(`Loch ${h.number} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
+        holeSel.add(new Option(`Loch ${holeLabel(h)} — Par ${h.par} (${h.distanceMen} m)`, String(h.number)));
       }
-      holeSel.value = String(Math.min(course.holes.length, Math.max(1, this.activeHoleIdx + 1)));
+      holeSel.value = String(getActiveCourse().id === course.id ? this.activeHole.number : 1);
     }
   }
 
@@ -1015,7 +1008,6 @@ class GolfGameApp {
     window.clearTimeout(this.pendingResetTimer);
     if (getActiveCourse().id === 'castrop') {
       length ??= 18;
-      if (length === 18) startHoleIdx = Math.floor(startHoleIdx / 9) * 9;
     }
     this.customRound = length !== undefined;
     this.roundHoles = length
@@ -1092,7 +1084,7 @@ class GolfGameApp {
     this.prepareNextTurn();
     this.snapCameraImmediate();
     this.requestShadowMapUpdate();
-    this.showCallout(`LOCH ${hole.number} • PAR ${hole.par}`, 'default', 1800);
+    this.showCallout(`LOCH ${holeLabel(hole)} • PAR ${hole.par}`, 'default', 1800);
   }
 
   private applyBaseAvatarConfig(config: AvatarConfig): void {
@@ -1686,7 +1678,7 @@ class GolfGameApp {
     });
 
     document.getElementById('hc-result-label')!.textContent = this.playerCount === 1 ? label : 'LOCH BEENDET';
-    document.getElementById('hc-title')!.textContent = `Loch ${hole.number} beendet`;
+    document.getElementById('hc-title')!.textContent = `Loch ${holeLabel(hole)} beendet`;
     document.getElementById('hc-summary')!.textContent =
       this.playerCount === 1
         ? `${strokes} Schläge · Gesamt ${formatRelativeToPar(totalDiff)}`
@@ -1726,10 +1718,10 @@ class GolfGameApp {
     const progress = this.customRound ? ` · ${this.activeHoleIdx + 1}/${this.roundHoles.length}` : '';
     const holePillText = document.getElementById('hud-hole-pill-text');
     if (holePillText) {
-      holePillText.textContent = `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m${progress}`;
+      holePillText.textContent = `LOCH ${holeLabel(hole)} · PAR ${hole.par} · ${holeDist} m${progress}`;
     }
     const numEl = document.getElementById('hud-hole-num');
-    if (numEl) numEl.textContent = String(hole.number);
+    if (numEl) numEl.textContent = holeLabel(hole);
     const parEl = document.getElementById('hud-hole-par');
     if (parEl) parEl.textContent = String(hole.par);
     const distEl = document.getElementById('hud-hole-dist');

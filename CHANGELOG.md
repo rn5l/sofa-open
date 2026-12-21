@@ -4,6 +4,11 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Freie Startlochwahl in Castrop](plans/review/2026-12-21-castrop-startloch.md)
+
+- [mobile] [web] [protocol] Alle 27 Startlöcher in Castrop-Rauxel (`A1`–`C9`) sind für jede Rundenlänge wählbar; `holeLabel()` einheitlich in Web-HUD, Scorecard, Controller und Fortsetzen-Karte. Gemischte 18er-Runden über drei Schleifen ordnen die 18 Vorgaben stabil nach Schwierigkeitsrang (bei Gleichstand Spielreihenfolge).
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Fehler, 6 Webtests inkl. aller 27 Startlöcher), `npm run build`, `flutter analyze` (keine Befunde) und `flutter test` (37/37). TV-Runde ab B2 offen.
+
 ## 2026-12-21 — [Castrop-Rauxel Feinschliff: GCPs, Satelliten-Bahnen, Assets & Wald](plans/review/2026-12-21-castrop-feinschliff.md)
 
 - [tools] Neues reproduzierbares Skript `tools/refine_castrop_course.py` und exakt nachkalibrierte 6-Punkt-GCPs in `tools/dgm1/castrop.gcp.json` (`RMSE = 1,247 m`, Verifikations-Kontaktblatt geprüft).

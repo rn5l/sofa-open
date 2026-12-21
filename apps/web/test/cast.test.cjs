@@ -288,7 +288,8 @@ test('Net Stableford uses stroke indices and completed holes only', () => {
     mod.exports.stableford({handicap, scores}, holes);
   assert.equal(mod.exports.stableford({handicap: 17, scores: Array(18).fill(4)}, holes.concat(holes)), 53);
   const castrop = require('../../../packages/golf-core/src/course/castrop.course.json').holes;
-  for (const offset of [0, 9, 18]) {
+  for (let offset = 0; offset < 27; offset++) {
+    assert.equal(mod.exports.holeLabel(castrop[offset]), 'ABC'[Math.floor(offset / 9)] + (offset % 9 + 1));
     const round = castrop.concat(castrop).slice(offset, offset + 18);
     for (let handicap = 0; handicap <= 18; handicap++) {
       assert.equal(mod.exports.stableford({handicap, scores: round.map(h => h.par)}, round), 36 + handicap);
@@ -328,6 +329,14 @@ test('Round validation rejects mismatched courses, incomplete rosters and invali
     assert.equal(sequence[17].number, last);
     const checkpoint = {...save, course: 'castrop', hole: sequence[9].number,
       roundStart: start, roundLength: 18, roundHole: 10,
+      players: [{...player, scores: Array(18).fill(3)}]};
+    assert.equal(mod.exports.validSave(checkpoint, 'castrop', 27), true);
+  }
+  for (let start = 1; start <= 27; start++) {
+    const sequence = mod.exports.roundSequence(castrop, start, 18);
+    assert.equal(sequence[0].number, start);
+    const checkpoint = {...save, course: 'castrop', hole: (start + 16) % 27 + 1,
+      roundStart: start, roundLength: 18, roundHole: 18,
       players: [{...player, scores: Array(18).fill(3)}]};
     assert.equal(mod.exports.validSave(checkpoint, 'castrop', 27), true);
   }

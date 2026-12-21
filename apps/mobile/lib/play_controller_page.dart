@@ -85,8 +85,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     (id: 'castrop', name: 'Golfclub Castrop-Rauxel', holes: 27, par: 107),
   ];
   var _course = _courses.first;
-  bool get _castrop18 => _course.id == 'castrop' && _roundLength == 18;
-  static const _pairs = ['A–B', 'B–C', 'C–A'];
+  static String _holeLabel(int number, bool castrop) {
+    if (!castrop || number < 1 || number > 27) return '$number';
+    return '${'ABC'[(number - 1) ~/ 9]}${(number - 1) % 9 + 1}';
+  }
 
   int _clubIdx = 0;
   double _aimOffsetDeg = 0;
@@ -798,7 +800,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   ),
                   child: Text(
                     cast.playerCount > 1
-                        ? 'LOCH ${cast.hole} BEENDET'
+                        ? 'LOCH ${_holeLabel(cast.hole, cast.courseHoleCount == 27)} BEENDET'
                         : (cast.lastScoreLabel ?? 'LOCH BEENDET'),
                     style: const TextStyle(
                       fontSize: 13,
@@ -810,7 +812,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               ),
               const SizedBox(height: 12),
               Text(
-                'Loch ${cast.hole} · Par ${cast.par}',
+                'Loch ${_holeLabel(cast.hole, cast.courseHoleCount == 27)} · Par ${cast.par}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 22,
@@ -1363,7 +1365,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         ),
                         title: const Text('Runde fortsetzen'),
                         subtitle: Text(
-                          '${_courses.firstWhere((c) => c.id == saved['course']).name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler'
+                          '${_courses.firstWhere((c) => c.id == saved['course']).name} · Loch ${_holeLabel(saved['hole'] as int, saved['course'] == 'castrop')} · ${(saved['players'] as List).length} Spieler'
                           '${saved['roundLength'] == null ? '' : ' · ${saved['roundHole']}/${saved['roundLength']}'}',
                         ),
                         trailing: Icon(
@@ -1470,18 +1472,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                             labelText: 'Startloch',
                           ),
                           items: [
-                            for (
-                              int i = 1;
-                              i <= _course.holes;
-                              i += _castrop18 ? 9 : 1
-                            )
+                            for (int i = 1; i <= _course.holes; i++)
                               DropdownMenuItem(
                                 value: i,
-                                child: Text(
-                                  _castrop18
-                                      ? '$i · ${_pairs[(i - 1) ~/ 9]}'
-                                      : 'Loch $i',
-                                ),
+                                child: Text('Loch ${_holeLabel(i, _course.id == 'castrop')}'),
                               ),
                           ],
                           onChanged: (v) => setState(() => _selectedHole = v!),
@@ -1509,13 +1503,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     onSelectionChanged: waiting
                         ? null
                         : (values) {
-                            setState(() {
-                              _roundLength = values.single;
-                              if (_castrop18) {
-                                _selectedHole =
-                                    1 + 9 * ((_selectedHole - 1) ~/ 9);
-                              }
-                            });
+                            setState(() => _roundLength = values.single);
                             widget.prefs?.setInt(
                               'play-round-length',
                               _roundLength,
@@ -1887,7 +1875,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                               ),
                               child: Column(
                                 children: [
-                                  Text('${tv.courseHoleAt(i)}', style: small),
+                                  Text(_holeLabel(tv.courseHoleAt(i), tv.courseHoleCount == 27), style: small),
                                   Text(
                                     i < player.scores.length &&
                                             player.scores[i] != null
@@ -2265,7 +2253,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            'Loch ${cast.hole}  ·  Par ${cast.par}',
+            'Loch ${_holeLabel(cast.hole, cast.courseHoleCount == 27)}  ·  Par ${cast.par}',
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
           actions: [
