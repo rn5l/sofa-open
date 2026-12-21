@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Wege und Sommerwald](plans/review/2026-12-21-sommerwald.md)
+
+- [web] Offene Wege zeichnen, Punkte und Breite bearbeiten, löschen und rückgängig machen. Castrops Waldflächen erhalten instanzierte Baumkronen und Unterwuchs.
+- [golf-core] Kies und Asphalt auf Rough beeinflussen Rückprall, Spin und Rollwiderstand sowie die Vorschau. Schlägerwahl und Protokoll bleiben unverändert.
+- Golf-Tests inklusive Materialvergleich und 30/60 FPS, Receiver- und Web-Build sowie Editor-Test und Waldansicht B3 im Browser erfolgreich. Cast-TV offen.
+
 ## 2026-12-21 — [Tour Pro 360°-Feinschliff, Geschlechter-Outfits & Default-Umstellung](plans/review/2026-12-21-tour-pro-polish-default-deploy.md)
 
 - [web] `TourProGolfer.ts`: 360°-Audit-Fixes (durchgehende, nahtlose Hinterkopf-Haarkuppel ohne Querfalte; tieferer, sauber verjüngter Herren-Nackenansatz; enger anliegender Visor über tiefergesetztem Scrunchie; breiterer hinterer Skort-Bund ohne Becken-Durchstich; bündigere Ärmelbündchen; höheres, weiter über die Schulter gewickeltes `Finish`; `+2,6 cm` Driver-/Ball-Abstand bei `Address`).

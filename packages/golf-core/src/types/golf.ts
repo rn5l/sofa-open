@@ -129,7 +129,7 @@ export interface CourseOverlayCalibration {
 }
 
 export interface CourseEnvironmentSpec {
-  /** Visual centre lines with widths in metres. Underlying lies stay playable. */
+  /** Centre lines in metres. Widths from 6 m use asphalt, narrower paths use gravel. */
   paths?: { width: number; points: Vec2[] }[];
   backdrop: 'racecourse-park' | 'coastal-links' | 'parkland-hills';
   bounds: CourseBounds;

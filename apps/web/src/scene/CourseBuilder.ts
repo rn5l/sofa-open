@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { summerWood, type WoodlandSite } from './SummerWood';
 import { dortmundGrandstand, PaintedParts } from './CourseArchitecture';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
@@ -2444,10 +2445,27 @@ export class CourseBuilder {
     const maxZoneDistSq = 150 * 150;
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
+    const woodland: WoodlandSite[] = [];
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
+      if (getActiveCourse().id === 'castrop' && sz.surface === 'deep_rough' && sz.id.startsWith('wald-')) {
+        // Jitter a world-aligned lattice. Cull individual sites so even a
+        // large forest with its centre far from the hole has a visible edge.
+        const reach = isFast ? 175 : 320;
+        const spacing = isFast ? 9 : 7;
+        for (let i = Math.floor((stats.cx - stats.rx) / spacing); i * spacing < stats.cx + stats.rx; i++) {
+          for (let j = Math.floor((stats.cz - stats.rz) / spacing); j * spacing < stats.cz + stats.rz; j++) {
+            const random = mulberry32((i * 73856093) ^ (j * 19349663));
+            const x = (i + .2 + random() * .6) * spacing;
+            const z = (j + .2 + random() * .6) * spacing;
+            if (this.distanceToHoleCorridorSq(x, z, route) > reach * reach || !pointInPolygon(x, z, smooth)) continue;
+            woodland.push({ x, z, y: this.sampleRenderedHeight(x, z), seed: random() });
+          }
+        }
+        continue;
+      }
       if (isFast && this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) > maxZoneDistSq) {
         continue;
       }
@@ -2482,6 +2500,7 @@ export class CourseBuilder {
       }
     }
 
+    if (woodland.length) this.activeHoleGroup.add(summerWood(woodland, !isFast));
     if (tufts.length === 0) return;
     const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
     const tuftMat = isFast

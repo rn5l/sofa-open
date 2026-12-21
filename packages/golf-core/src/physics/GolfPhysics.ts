@@ -398,7 +398,35 @@ function applyTreeCollisions(
   }
 }
 
-function isPlayableTurf(surface: SurfaceType): boolean {
+// Paths overlay rough in the terrain shader. Keep the underlying lie for
+// club selection and the Cast protocol, and resolve contact per physics step.
+type Contact = SurfaceType | 'gravel' | 'asphalt';
+
+export function hitsPath(path: { width: number; points: { x: number; z: number }[] },
+  x: number, z: number, minRadius = 0): boolean {
+  const radius = Math.max(path.width / 2, minRadius);
+  for (let i = 1; i < path.points.length; i++) {
+    const a = path.points[i - 1], b = path.points[i];
+    if (x < Math.min(a.x, b.x) - radius || x > Math.max(a.x, b.x) + radius ||
+        z < Math.min(a.z, b.z) - radius || z > Math.max(a.z, b.z) + radius) continue;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    if ((x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2 <= radius * radius) return true;
+  }
+  return false;
+}
+
+function contact(surface: SurfaceType, pos: THREE.Vector3): Contact {
+  const paths = getActiveCourse().environment?.paths;
+  if (surface === 'rough' && paths) {
+    for (let i = paths.length - 1; i >= 0; i--) {
+      if (hitsPath(paths[i], pos.x, pos.z)) return paths[i].width >= 6 ? 'asphalt' : 'gravel';
+    }
+  }
+  return surface;
+}
+
+function isPlayableTurf(surface: Contact): boolean {
   return surface === 'green' || surface === 'fringe' || surface === 'fairway' || surface === 'tee';
 }
 
@@ -411,7 +439,7 @@ function computePostBounceHorizSpeed(
   vHoriz: number,
   impactSpeed: number,
   spinRpm: number,
-  surface: SurfaceType,
+  surface: Contact,
   spinMode: SpinMode
 ): number {
   const surfaceGrip = getSurfaceSpinGrip(surface);
@@ -482,7 +510,7 @@ export function stepBallPhysics(
       state.vel.z += normal.nz * GRAVITY * 0.71 * subDt;
 
       const friction =
-        getSurfaceFriction(terrain.surface) * getSpinRollFrictionMult(terrain.surface, state.spinMode);
+        getSurfaceFriction(contact(terrain.surface, state.pos)) * getSpinRollFrictionMult(terrain.surface, state.spinMode);
       const speedXZ = Math.hypot(state.vel.x, state.vel.z);
       if (speedXZ > 0.001) {
         const drop = Math.min(speedXZ, friction * subDt);
@@ -530,7 +558,8 @@ export function stepBallPhysics(
         }
 
         const impactSpeed = Math.max(Math.abs(state.vel.y), Math.abs(Math.min(0, dot)));
-        const restitution = getSurfaceRestitution(postTerrain.surface);
+        const ground = contact(postTerrain.surface, state.pos);
+        const restitution = getSurfaceRestitution(ground);
 
         state.pos.y = postGroundY;
         if (dot < 0) {
@@ -549,7 +578,7 @@ export function stepBallPhysics(
             vHoriz,
             impactSpeed,
             spinRpm,
-            postTerrain.surface,
+            ground,
             state.spinMode
           );
           state.vel.x = hx * nextHoriz;
@@ -627,7 +656,7 @@ export function stepBallPhysics(
     if (state.pos.y <= postGroundY + 0.02 && rollSpeed < 0.08 && Math.abs(state.vel.y) < 0.1) {
       const normal = sampleTerrainNormal(hole, state.pos.x, state.pos.z);
       const slopePull = Math.hypot(normal.nx, normal.nz) * GRAVITY * 0.71;
-      const surfFriction = getSurfaceFriction(postTerrain.surface);
+      const surfFriction = getSurfaceFriction(contact(postTerrain.surface, state.pos));
       if (slopePull < surfFriction * 0.92 || rollSpeed < 0.035) {
         state.vel.set(0, 0, 0);
         state.moving = false;
@@ -640,8 +669,10 @@ export function stepBallPhysics(
   return events;
 }
 
-function getSurfaceRestitution(surface: SurfaceType): number {
+function getSurfaceRestitution(surface: Contact): number {
   switch (surface) {
+    case 'asphalt': return .43;
+    case 'gravel': return .36;
     case 'green':
     case 'fringe':
       return 0.27;
@@ -659,8 +690,10 @@ function getSurfaceRestitution(surface: SurfaceType): number {
   }
 }
 
-function getSurfaceSpinGrip(surface: SurfaceType): number {
+function getSurfaceSpinGrip(surface: Contact): number {
   switch (surface) {
+    case 'asphalt': return .16;
+    case 'gravel': return .24;
     case 'green':
       return 1.0;
     case 'fringe':
@@ -679,8 +712,10 @@ function getSurfaceSpinGrip(surface: SurfaceType): number {
   }
 }
 
-function getSurfaceBounceDamp(surface: SurfaceType): number {
+function getSurfaceBounceDamp(surface: Contact): number {
   switch (surface) {
+    case 'asphalt': return .81;
+    case 'gravel': return .74;
     case 'bunker':
       return 0.18;
     case 'rough':
@@ -699,8 +734,10 @@ function getSurfaceBounceDamp(surface: SurfaceType): number {
   }
 }
 
-function getSurfaceFriction(surface: SurfaceType): number {
+function getSurfaceFriction(surface: Contact): number {
   switch (surface) {
+    case 'asphalt': return 2.1;
+    case 'gravel': return 3.1;
     case 'green':
       return 0.78;
     case 'fringe':
@@ -746,7 +783,7 @@ export function computeAimGuidePoints(
       vel.z += normal.nz * GRAVITY * 1.15 * stepDt;
       const spd = Math.hypot(vel.x, vel.z);
       if (spd < 0.12) break;
-      const fric = getSurfaceFriction(t.surface);
+      const fric = getSurfaceFriction(contact(t.surface, pos));
       const scale = Math.max(0, spd - fric * stepDt) / spd;
       vel.x *= scale;
       vel.z *= scale;
@@ -976,16 +1013,17 @@ export function computeFastShotEstimate(
     const vHoriz = Math.hypot(vel.x, vel.z);
     const impactSpeed = Math.abs(vel.y);
     const spinRpm = (Math.hypot(angVel.x, angVel.z) * 60) / (2 * Math.PI);
-    const restitution = getSurfaceRestitution(landTerrain.surface);
+    const ground = contact(landTerrain.surface, carryPos);
+    const restitution = getSurfaceRestitution(ground);
     const friction =
-      getSurfaceFriction(landTerrain.surface) *
+      getSurfaceFriction(ground) *
       getSpinRollFrictionMult(landTerrain.surface, effSpin);
 
     let nextHoriz = computePostBounceHorizSpeed(
       vHoriz,
       impactSpeed,
       spinRpm,
-      landTerrain.surface,
+      ground,
       effSpin
     );
 
@@ -996,7 +1034,7 @@ export function computeFastShotEstimate(
         nextHoriz,
         reboundVy,
         spinRpm * 0.32,
-        landTerrain.surface,
+        ground,
         effSpin
       );
     }

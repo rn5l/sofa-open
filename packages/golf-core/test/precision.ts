@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
   canPlayClub, swingLimit, CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
-  getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
+  hitsPath, getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
   launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, sampleTerrainNormal, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
 
@@ -108,6 +108,41 @@ assert.ok(
 );
 assert.equal(castrop.environment?.referenceOverlays?.length, 2);
 assert.equal(castrop.environment?.paths?.length, 18);
+// Compare identical impacts and rolls at one position on Dortmunder Straße.
+const originalPaths = castrop.environment!.paths!;
+const roadPoint = originalPaths[0].points[4];
+function pathTrial(width: number, fps: number) {
+  const { x, z } = roadPoint;
+  const hole = castrop.holes[0];
+  const path = { width, points: [{ x: x - 10, z }, { x: x + 10, z }] };
+  castrop.environment!.paths = width ? [path] : [];
+  const ball = createInitialBallState(hole, x, z);
+  const start = ball.pos.clone();
+  const calm = new Vector2();
+  ball.moving = true;
+  ball.vel.y = -7;
+  stepBallPhysics(ball, hole, calm, 1 / 180, start, true);
+  const roll = createInitialBallState(hole, x, z);
+  roll.firstBounceDone = roll.moving = true;
+  roll.vel.x = 4;
+  for (let i = 0; i < fps * 5 && roll.moving; i++) {
+    stepBallPhysics(roll, hole, calm, 1 / fps, start, true);
+  }
+  assert.ok(!roll.moving);
+  return { rebound: ball.vel.y, distance: Math.hypot(roll.pos.x - x, roll.pos.z - z) };
+}
+try {
+  const grass = pathTrial(0, 60), gravel = pathTrial(3, 60), asphalt = pathTrial(7, 60);
+  assert.ok(grass.rebound < gravel.rebound && gravel.rebound < asphalt.rebound);
+  assert.ok(grass.distance < gravel.distance && gravel.distance < asphalt.distance);
+  assert.deepEqual(pathTrial(7, 30), asphalt);
+  const line = { width: 3, points: [{ x: 0, z: 0 }, { x: 10, z: 0 }] };
+  assert.ok(hitsPath(line, 5, 1.49) && !hitsPath(line, 5, 1.51));
+  assert.ok(hitsPath(line, 11, 0) && !hitsPath(line, 12, 0));
+} finally {
+  castrop.environment!.paths = originalPaths;
+}
+
 // Independent landmarks in the editor reference, including the C7 return
 // to the southwest and the two separate landing strips on C8.
 const satellite = castrop.environment!.referenceOverlays!.find(o => o.id === 'satellite')!;

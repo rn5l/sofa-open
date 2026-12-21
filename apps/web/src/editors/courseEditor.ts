@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  hitsPath,
   getActiveCourse,
   getAvailableCourses,
   getOvalPoint,
@@ -30,6 +31,7 @@ type Selection =
   | { kind: 'obStrip'; index: number }
   | { kind: 'parkOuterOval' | 'perimeterTrees' | 'reference' }
   | { kind: 'coastline'; polyIndex: number; pointIndex?: number; beach?: boolean }
+  | { kind: 'path'; index: number; pointIndex?: number }
   | { kind: 'sharedZone'; index: number; pointIndex?: number }
   | { kind: 'elevationNode'; scope: 'course' | 'hole' | 'green'; index: number }
   | { kind: 'teeMen' }
@@ -143,6 +145,17 @@ function updateBoundsFromContour(zone: BunkerZone | WaterZone | GreenSpec): void
 }
 
 class CourseEditorApp {
+  private pathDraft?: Vec2[];
+
+  private updateDraft(points?: Vec2[]): void {
+    this.pathDraft = points;
+    document.getElementById('path-tools')!.hidden = !points;
+    document.getElementById('draw-path')!.hidden = !!points;
+    document.querySelector<HTMLButtonElement>('#path-finish')!.disabled = !points || points.length < 2;
+    document.querySelector<HTMLButtonElement>('#path-back')!.disabled = !points?.length;
+    this.drawMap();
+  }
+
   private course!: CourseDefinition;
   private holeIdx = 0;
   private selection: Selection = { kind: 'green' };
@@ -297,6 +310,7 @@ class CourseEditorApp {
   }
 
   private loadActiveCourseIntoEditor(courseId: string): void {
+    if (this.pathDraft) this.updateDraft();
     setActiveCourse(courseId);
     // The DEM lives in a separate file. Keep its original reference across
     // edits instead of serializing it into every undo step and saved course.
@@ -383,6 +397,7 @@ class CourseEditorApp {
   }
 
   private selectHole(idx: number): void {
+    if (this.pathDraft) this.updateDraft();
     this.holeIdx = Math.max(0, Math.min(this.course.holes.length - 1, idx));
     this.holeSelect.value = String(this.holeIdx);
     const h = this.hole;
@@ -456,6 +471,7 @@ class CourseEditorApp {
   }
 
   private restoreEdit(direction: 'undo' | 'redo'): void {
+    if (this.pathDraft) this.updateDraft();
     const from = direction === 'undo' ? this.undoStack : this.redoStack;
     const to = direction === 'undo' ? this.redoStack : this.undoStack;
     const previous = from.pop();
@@ -625,6 +641,18 @@ class CourseEditorApp {
       this.sync3DAndUI('Added bush');
     });
 
+    document.getElementById('draw-path')!.onclick = () => this.updateDraft([]);
+    document.getElementById('path-cancel')!.onclick = () => this.updateDraft();
+    document.getElementById('path-back')!.onclick = () => this.updateDraft(this.pathDraft?.slice(0, -1));
+    document.getElementById('path-finish')!.onclick = () => {
+      const points = this.pathDraft;
+      if (!points || points.length < 2) return;
+      const paths = this.course.environment!.paths ??= [];
+      this.selection = { kind: 'path', index: paths.push({ width: 3, points }) - 1 };
+      this.updateDraft();
+      this.sync3DAndUI('Weg angelegt');
+    };
+
     document.getElementById('btn-add-deep-rough')?.addEventListener('click', () => {
       if (!this.course.sharedZones) this.course.sharedZones = [];
       const cx = Number(this.camX.toFixed(1));
@@ -714,6 +742,14 @@ class CourseEditorApp {
         return;
       }
 
+      if (this.pathDraft) {
+        const point = this.screenToWorld(sx, sy);
+        const last = this.pathDraft[this.pathDraft.length - 1];
+        if (!last || Math.hypot(last.x - point.x, last.z - point.z) >= .25) {
+          this.updateDraft([...this.pathDraft, point]);
+        }
+        return;
+      }
       const hit = this.hitTest(sx, sy);
       if (hit) {
         this.selection = hit;
@@ -833,6 +869,13 @@ class CourseEditorApp {
           }
           invalidateContourCache(poly);
         }
+      } else if (sel.kind === 'path') {
+        const points = this.course.environment!.paths![sel.index].points;
+        if (sel.pointIndex !== undefined) points[sel.pointIndex] = worldPt;
+        else for (const point of points) {
+          point.x += dxPx / this.zoom;
+          point.z += dyPx / this.zoom;
+        }
       } else if (sel.kind === 'sharedZone' && this.course.sharedZones) {
         const sz = this.course.sharedZones[sel.index];
         if (sz && sz.contour.length >= 3) {
@@ -910,6 +953,12 @@ class CourseEditorApp {
       return Math.hypot(p.sx - sx, p.sy - sy);
     };
 
+    const paths = this.course.environment?.paths ?? [];
+    if (this.selection?.kind === 'path') {
+      const { index } = this.selection;
+      const pointIndex = paths[index]?.points.findIndex(p => hitDist(p.x, p.z) < 10) ?? -1;
+      if (pointIndex >= 0) return { kind: 'path', index, pointIndex };
+    }
     // Elevation pins (green, hole, course)
     for (const scope of ['green', 'hole', 'course'] as const) {
       const list = scope === 'course' ? this.course.elevationNodes : scope === 'hole' ? h.elevationNodes : h.green.elevationNodes;
@@ -1029,6 +1078,10 @@ class CourseEditorApp {
       if (hitDist(cTrees[ti].x, cTrees[ti].z) < 10) return { kind: 'courseTree', index: ti };
     }
 
+    const pt = this.screenToWorld(sx, sy);
+    for (let index = paths.length - 1; index >= 0; index--) {
+      if (hitsPath(paths[index], pt.x, pt.z, 6 / this.zoom)) return { kind: 'path', index };
+    }
     return null;
   }
 
@@ -1443,6 +1496,18 @@ class CourseEditorApp {
     };
 
     const sel = this.selection;
+    const line = this.pathDraft ?? (sel?.kind === 'path' ? env?.paths?.[sel.index]?.points : undefined);
+    if (line) {
+      ctx.beginPath();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      for (const p of line) {
+        const { sx, sy } = this.worldToScreen(p.x, p.z);
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+      line.forEach((p, i) => drawDot(p.x, p.z, '#fef3c7', 5, sel?.kind === 'path' && sel.pointIndex === i));
+    }
     const plotOval = (shape: { centerX: number; centerZ: number; straightHalfLen: number }, radius: number, color: string) => {
       ctx.beginPath();
       for (let i = 0; i <= 192; i++) {
@@ -1617,6 +1682,9 @@ class CourseEditorApp {
       selection: { kind: 'tree', index }, center }));
 
     const course: Feature[] = [];
+    this.course.environment?.paths?.forEach((path, index) => course.push({
+      label: 'Weg ' + (index + 1), selection: { kind: 'path', index }, center: getPolyCenter(path.points)
+    }));
     this.course.sharedZones?.forEach((zone, index) => course.push({
       label: zone.id, selection: { kind: 'sharedZone', index }, center: getPolyCenter(zone.contour)
     }));
@@ -1835,6 +1903,21 @@ class CourseEditorApp {
       addNumber('Scale X', overlay.scaleX, .005, value => { overlay.scaleX = Math.max(.001, value); });
       addNumber('Scale Z', overlay.scaleZ, .005, value => { overlay.scaleZ = Math.max(.001, value); });
       addNumber('Rotation (degrees)', overlay.rotationRad * 180 / Math.PI, .1, value => { overlay.rotationRad = value * Math.PI / 180; });
+    } else if (sel.kind === 'path' && this.course.environment?.paths) {
+      const paths = this.course.environment.paths;
+      const path = paths[sel.index];
+      title.textContent = 'Weg ' + (sel.index + 1) + (path.width >= 6 ? ' · Asphalt' : ' · Kies');
+      addNumber('Breite (m)', path.width, .25, value => { path.width = Math.max(1, Math.min(20, value)); });
+      addPolygonPosition(path.points, () => {});
+      addContourControls(path.points, sel, () => {}, false);
+      const remove = document.createElement('button');
+      remove.textContent = 'Weg löschen';
+      remove.onclick = () => {
+        paths.splice(sel.index, 1);
+        this.selection = null;
+        this.sync3DAndUI('Weg gelöscht');
+      };
+      this.inspectorEl.appendChild(remove);
     } else if (sel.kind === 'sharedZone' && this.course.sharedZones?.[sel.index]) {
       const sz = this.course.sharedZones[sel.index];
       title.textContent = `${sz.surface === 'deep_rough' ? 'Deep Rough (OB)' : sz.surface} (${sz.contour.length} pts)`;
