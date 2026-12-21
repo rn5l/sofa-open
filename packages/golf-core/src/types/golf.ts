@@ -129,6 +129,8 @@ export interface CourseOverlayCalibration {
 }
 
 export interface CourseEnvironmentSpec {
+  /** Visual centre lines with widths in metres. Underlying lies stay playable. */
+  paths?: { width: number; points: Vec2[] }[];
   backdrop: 'racecourse-park' | 'coastal-links' | 'parkland-hills';
   bounds: CourseBounds;
   baseElevation: number;

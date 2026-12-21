@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop · Abschläge, Wald und Wege](plans/review/2026-12-21-castrop-wald.md)
+
+- [golf-core] Abschläge am Luftbild korrigiert und entlang der Spielrichtung eingeebnet. 23 Waldflächen als Deep Rough, 1.717 statt 1.255 Gehölze. Scorekartenlängen unverändert.
+- [web] [tools] 18 Straßen- und Wegzüge im Editor, in der Gelände-Textur und im Kartenvergleich. Die Wege ändern die Ballphysik nicht.
+- Geprüft mit Generatorvergleich, Golf-Tests inkl. 54 Abschlägen, Receiver- und Web-Build. Sicht- und Leistungstest am Cast-TV offen.
+
 ## 2026-12-21 — [Weiblicher Avatar & Spielerfarbe nur auf Oberteil + Kappe](plans/review/2026-12-21-avatar-frau-trikot.md)
 
 - [web] `TourGolfer` (`model.ts`, `TourGolfer.ts`): Umschaltbare weibliche Geometrie ohne Rebuild/Draw-Call-Mehrkosten (Pferdeschwanz mit farblich passendem Haargummi, volleres Nackenhaar, feinere Brauen, Wimpernakzente, rosiger Mund, dezente Brustkontur mit Knöpfen, Falten-Skort mit weißem Saumstreifen und Knöchelsocken sowie schlankere Proportionen); `pleatedLoft`-Ringreihenfolge auf unten→oben korrigiert, damit die Vorderseite des Rocks sauber nach außen zeigt.

@@ -39,15 +39,15 @@ TRACES = {
          '1333,480 1338,469 1354,467 1364,473 1361,489 1348,497 1336,492'],
         '1338,514'),
     'A3': (
-        '1395,583 1614,645 1770,662 1910,626 2007,711',
+        '1395,591 1614,645 1770,662 1910,626 2007,711',
         ['1588,650 1603,633 1638,644 1680,652 1767,648 1812,644 1873,622 1919,612 1940,620 1966,649 1988,704 1972,724 1941,713 1914,660 1890,652 1827,678 1776,687 1695,694 1645,685 1598,669'],
         '1871,669 1895,670 1914,677 2004,682 2023,725'),
     'A4': (
-        '2157,907 2132,741 2050,561 2035,489',
+        '2152,892 2140,734 2044,561 2035,489',
         ['2035,506 2048,499 2059,527 2073,554 2089,582 2107,616 2120,651 2144,708 2143,738 2131,757 2115,744 2106,704 2088,658 2061,613 2040,561'],
         '2025,514 2097,692'),
     'A5': (
-        '1847,480 1687,459 1518,425 1478,420',
+        '1850,489 1719,476 1546,416 1478,420',
         ['1491,419 1523,406 1564,411 1619,426 1678,443 1729,457 1738,479 1726,487 1653,479 1604,464 1556,452 1516,441 1495,432'],
         '1471,441'),
     'A6': (
@@ -55,7 +55,7 @@ TRACES = {
         ['1544,361 1555,347 1599,354 1664,371 1716,383 1767,401 1781,417 1771,434 1744,434 1681,417 1621,400 1572,389 1548,380'],
         '1797,430 1817,404'),
     'A7': (
-        '1741,332 1554,290 1392,239 1234,165 1148,133',
+        '1741,342 1554,290 1392,239 1234,165 1148,133',
         ['1160,133 1179,142 1207,136 1244,150 1325,186 1391,209 1456,240 1515,269 1582,278 1594,294 1587,308 1550,307 1493,288 1435,286 1392,265 1334,243 1291,223 1235,184 1180,157 1161,148'],
         '1124,131 1190,120 1229,195 1256,211 1440,227 1470,234 1500,247 1530,261 1555,263 1394,286 1492,302'),
     'A8': (
@@ -67,7 +67,7 @@ TRACES = {
         ['1016,227 1028,212 1045,215 1050,229 1041,264 1030,343 1014,379 984,456 971,479 952,480 943,462 950,434 978,394 992,342 1001,275'],
         '949,508'),
     'B1': (
-        '910,583 1060,717 1199,836 1286,899',
+        '922,575 1060,717 1199,836 1286,899',
         ['977,633 986,620 1007,624 1062,666 1117,720 1167,763 1221,807 1215,843 1226,864 1240,862 1249,844 1264,835 1271,850 1268,867 1252,877 1234,885 1206,871 1180,848 1122,804 1090,773 1070,735 1023,705'],
         '1045,729 1109,799 1232,836 1252,896 1292,870'),
     'B2': (
@@ -79,11 +79,11 @@ TRACES = {
         ['1684,856 1719,842 1754,818 1811,816 1882,819 1927,827 1976,851 2044,873 2042,897 2011,905 1973,888 1939,861 1914,865 1868,841 1837,852 1740,862 1689,866'],
         '1823,875 1856,853 1880,869 1940,871 2039,908 2068,890 2086,886'),
     'B4': (
-        '2218,1073 2209,979 2222,922',
+        '2215,1074 2209,979 2222,922',
         ['2199,1047 2197,1000 2194,959 2207,953 2222,955 2226,976 2217,1022 2220,1045'],
         '2204,943 2239,949'),
     'B5': (
-        '2087,845 2009,798 1943,782',
+        '2077,855 2011,792 1943,782',
         ['1970,795 1986,786 2028,799 2050,816 2041,831 2010,824 1982,811'],
         '1964,773'),
     'B6': (
@@ -104,7 +104,7 @@ TRACES = {
         ['1040,516 1054,507 1090,522 1121,554 1142,589 1134,610 1104,620 1092,578 1070,544 1048,536'],
         '1024,559 1061,568 1117,709'),
     'C1': (
-        '505,803 363,979 279,1040 187,1091',
+        '505,814 396,958 320,1016 277,1046 187,1091',
         ['207,1074 219,1055 263,1033 317,1016 335,1000 344,977 376,947 405,918 427,918 436,930 409,964 375,999 333,1026 286,1064 247,1074 214,1086'],
         '321,996 243,1087 205,1104'),
     'C2': (
@@ -121,7 +121,7 @@ TRACES = {
         ['303,1579 318,1570 338,1588 344,1612 329,1627 311,1616'],
         '365,1634'),
     'C5': (
-        '426,1643 648,1627 799,1597 1012,1592',
+        '426,1655 648,1627 799,1597 1012,1592',
         ['555,1645 567,1633 607,1628 685,1617 764,1594 838,1582 927,1570 984,1586 973,1599 931,1606 837,1616 777,1620 711,1638 610,1657 568,1658'],
         '724,1643 989,1609'),
     'C6': (
@@ -129,7 +129,7 @@ TRACES = {
         ['983,1491 934,1464 901,1436 884,1395 877,1345 845,1280 838,1245 859,1213 870,1214 866,1247 877,1273 906,1328 919,1377 936,1417 983,1451 1008,1477 1004,1493'],
         ''),
     'C7': (
-        '819,1180 806,1391 788,1466 674,1510 475,1569',
+        '811,1180 806,1391 788,1466 674,1510 475,1569',
         ['787,1313 801,1295 820,1301 826,1321 815,1383 811,1423 788,1427 785,1412 796,1372',
          '491,1564 498,1544 559,1528 630,1505 671,1489 707,1466 736,1462 750,1481 737,1498 680,1519 626,1537 549,1561 519,1570'],
         '776,1439 741,1448 499,1576'),
@@ -324,6 +324,15 @@ def fit_mowing_edge(vertices, contrast, key):
     return (cv.approxPolyDP(curve, 2.5, True)[:, 0] + origin).tolist()
 
 
+# Some forward tees sit on a separate clearing. Fit their own bearing
+# to the first waypoint while retaining both scorecard yardages.
+FORWARD_TEES = {
+    'A3': (1456, 598), 'A4': (2152, 844), 'A5': (1810, 489),
+    'B4': (2237, 1061), 'B5': (2075, 828), 'B9': (1191, 765),
+    'C1': (467, 864), 'C5': (534, 1646), 'C7': (808, 1249),
+}
+
+
 def trace_holes(image, holes):
     b, g, r = cv.split(image.astype('int16'))
     sand = components((r > 171) & (r >= g - 2) & (g > b + 6))
@@ -341,6 +350,8 @@ def trace_holes(image, holes):
         cup = line[-1]
         path = [px_to_world(*p) for p in line]
         for tee, length in [('teeMen', 'distanceMen'), ('teeWomen', 'distanceWomen')]:
+            if tee == 'teeWomen' and key in FORWARD_TEES:
+                path[0] = px_to_world(*FORWARD_TEES[key])
             x, z = fit_tee_to_distance(path, h[length])
             h[tee] = dict(x=x, z=z)
         path[0] = (h['teeMen']['x'], h['teeMen']['z'])
@@ -357,6 +368,29 @@ def trace_holes(image, holes):
               h['green']['rx'], h['green']['rz'], len(h['bunkers']))
 
 
+# Centre lines visible on the reference. Widths are estimates in metres.
+PATHS = [
+    (9, '590,213 683,356 789,486 862,608 959,787 1048,894 1212,1034 1318,1124'),
+    (7, '105,1030 307,891 625,674 813,546'),
+    (4, '816,599 844,648 886,752 911,796'),
+    (3, '831,620 863,613 922,737 938,767 886,790 843,802'),
+    (3, '819,655 870,800 862,888 840,974 805,1073 732,1158'),
+    (3, '859,533 931,565 990,602 1067,643 1100,653 1129,651 1264,574 1317,570 1426,578 1564,599 1641,603 1714,618 1838,591 1887,562 1935,575 2019,613'),
+    (3, '1030,0 1105,194 1187,416 1237,506 1295,615 1409,796 1451,915 1463,986 1516,1033 1621,1059 1697,1077 1913,1049 1960,1004 2013,971 2127,959 2226,873 2345,858'),
+    (3.5, '1220,1036 1290,950 1367,854 1410,800 1518,768 1572,728 1615,766 1665,794 1833,794 1890,801 1967,824 2058,854 2080,868 2095,870 2107,895 2118,961'),
+    (2, '1452,926 1526,914 1553,901 1572,860 1664,816 1665,794'),
+    (2, '1038,42 1119,14 1178,18 1244,55 1318,59 1408,91 1500,175 1627,231 1678,276 1761,313 1827,355 1907,383 1984,471 2019,613 2081,798 2095,870 2118,961'),
+    (2.5, '1984,471 2059,444 2119,570 2197,728 2305,864'),
+    (2, '2059,444 2084,303 2069,37'),
+    (2, '1208,1024 1113,1055 1046,1066 950,1035 899,981 850,959'),
+    (2.5, '109,1186 218,1159 303,1110 399,1091 536,1071 578,1148 670,1235 724,1167'),
+    (2.5, '670,1235 583,1314 512,1384 451,1471 414,1586'),
+    (3, '242,1687 203,1513 220,1501 310,1501 348,1569 407,1597 486,1611 662,1564 835,1518 965,1518 1013,1536 1112,1587 1190,1610 1204,1668'),
+    (2, '107,1186 109,1254 309,1263 308,1501'),
+    (2, '850,959 913,1044 951,1100 976,1186 980,1260 1036,1343 1110,1405 1280,1554 1426,1638'),
+]
+
+
 def woodland(image, course):
     """Sample individual dark crowns and continuous stands, avoiding roads and town."""
     b, g, r = cv.split(image.astype('float32'))
@@ -366,15 +400,14 @@ def woodland(image, course):
     mask = np.zeros(g.shape, 'uint8')
     # Exclude buildings, fields and the major roads outside the play area.
     margins = [
-        '849,516 1010,58 1090,2 1591,2 1941,142 2120,346 2220,746 2340,851 2340,1085 2185,1085 2111,959 1730,1064 1430,1051 1150,939',
+        '849,516 1010,58 1090,2 2039,2 2053,324 2120,346 2220,746 2340,851 2340,1085 2185,1085 2111,959 1730,1064 1430,1051 1150,939',
         '55,1094 540,690 803,568 1040,873 1070,995 865,1022 967,1240 1184,1570 1180,1661 565,1721 232,1718 163,1382 224,1260 27,1244',
     ]
     for margin in margins:
         cv.fillPoly(mask, [np.array(points(margin))], 1)
-    for road in ['822,508 917,582 1140,902 1292,1025', '897,526 1134,636 1270,567 1361,555',
-                 '838,596 867,703 921,805', '1360,548 1428,723 1495,861 1516,935',
-                 '431,1571 467,1401 549,1300 653,1222 737,1114']:
-        cv.polylines(mask, [np.array(points(road))], False, 0, 10)
+    for path in course['environment']['paths']:
+        line = np.array(list(map(pixel, path['points'])))
+        cv.polylines(mask, [line], False, 0, round(path['width'] / SC) + 10)
     for region in ['835,666 871,669 962,784 914,836 875,776',
                    '1375,692 1494,707 1593,763 1588,844 1467,861']:
         cv.fillPoly(mask, [np.array(points(region))], 0)
@@ -389,7 +422,9 @@ def woodland(image, course):
         # Clear the carry as well, including gaps between mown patches.
         cv.polylines(mask, [np.array(list(map(pixel, h['fairwayPath'])))], False, 0, 26)
         for t in ['teeMen', 'teeWomen']:
-            cv.circle(mask, pixel(h[t]), 17, 0, -1)
+            start = pixel(h[t])
+            cv.circle(mask, start, 20, 0, -1)
+            cv.line(mask, start, pixel(h['fairwayPath'][1]), 0, 30)
         for zone in [h['green'], *h['water'], *h['bunkers']]:
             protect(polygon(zone), 14)
     for zone in course['sharedZones']:
@@ -397,8 +432,31 @@ def woodland(image, course):
     for st in course['structures']:
         cv.circle(mask, pixel(st), 22, 0, -1)
 
-    # Best-supported crown first. Local suppression preserves small isolated
-    # groups between fairways without exceeding the previous TV tree budget.
+    # Only continuous canopy well away from play qualifies as deep rough.
+    cover = cv.blur(canopy.astype('float32'), (37, 37))
+    dense = mask & (cover > .61)
+    dense = cv.morphologyEx(dense, cv.MORPH_OPEN, cv.getStructuringElement(cv.MORPH_ELLIPSE, (31, 31)))
+    # Keep the southern boundary strip playable and trace the northern wood
+    # separately where the aerial image cuts off the canopy.
+    spacing_mask = dense.copy()
+    dense[1615:] = 0
+    dense[:355, 1300:] = 0
+    north = points("1385,24 1560,26 1710,65 1844,34 1998,33 2017,183 2002,354 1938,356 1841,313 1712,258 1590,171 1517,151")
+    course["sharedZones"].append(dict(id="wald-nord", surface="deep_rough", contour=poly_world(north)))
+    for c in components(cv.erode(dense, np.ones((13, 13), "uint8"))):
+        if cv.contourArea(c) < 1550:
+            continue
+        outline = cv.approxPolyDP(c, 4, True)[:, 0]
+        if len(outline) < 5:
+            continue
+        x, y, _, _ = cv.boundingRect(c)
+        zone = dict(id=f'wald-{x}-{y}', surface='deep_rough', contour=poly_world(outline.tolist()))
+        # Reject any smoothed boundary that encloses a protected clearing.
+        inside = cv.fillPoly(np.zeros_like(mask), [smooth(zone)], 1)
+        if not cv.countNonZero(inside & (1-mask)):
+            course['sharedZones'].append(zone)
+
+    # Narrow the crown spacing only in dense stands.
     density = cv.blur(canopy.astype('float32'), (9, 9))
     rng = np.random.default_rng(27)
     ys, xs = np.where((mask == 1) & canopy & (density > .42))
@@ -410,12 +468,12 @@ def woodland(image, course):
         if mask[y, x] and canopy[y, x]:
             wx, wz = px_to_world(x, y)
             trees.append(dict(x=wx, z=wz, kind='deciduous', scale=.85))
-            cv.circle(mask, (x, y), 27, 0, -1)
+            cv.circle(mask, (x, y), 20 if spacing_mask[y, x] else 27, 0, -1)
     for i in np.argsort(-scores):
         x, y = int(xs[i]), int(ys[i])
         if not mask[y, x]:
             continue
-        cv.circle(mask, (x, y), 27, 0, -1)
+        cv.circle(mask, (x, y), 20 if spacing_mask[y, x] else 27, 0, -1)
         wx, wz = px_to_world(x, y)
         kind = 'bush' if density[y, x] < .55 else rng.choice(['pine', 'deciduous', 'deciduous'])
         trees.append(dict(x=wx, z=wz, kind=str(kind), scale=round(rng.uniform(.72, 1.16), 2)))
@@ -439,7 +497,12 @@ def inspect(image, course):
     OUT.mkdir(parents=True, exist_ok=True)
     view = image.copy()
     for zone in course['sharedZones']:
+        if zone['surface'] == 'deep_rough':
+            cv.polylines(view, [smooth(zone)], True, (62, 207, 123), 2, cv.LINE_AA)
+            continue
         cv.polylines(view, [smooth(zone)], True, (255, 170, 95), 1, cv.LINE_AA)
+    for path in course['environment'].get('paths', []):
+        cv.polylines(view, [np.array(list(map(pixel, path['points'])))], False, (180, 203, 220), 1, cv.LINE_AA)
     for tree in course['trees']:
         cv.circle(view, pixel(tree), 3, (87, 190, 94), 1, cv.LINE_AA)
     for h in course['holes']:
@@ -491,6 +554,7 @@ def main():
         return
     trace_holes(image, course['holes'])
     course['structures'], course['sharedZones'] = build_assets()
+    course['environment']['paths'] = [dict(width=w, points=poly_world(points(line))) for w, line in PATHS]
     course['trees'] = woodland(image, course)
     inspect(image, course)
     print(len(course['trees']), 'trees,', sum(len(h['bunkers']) for h in course['holes']), 'bunkers')

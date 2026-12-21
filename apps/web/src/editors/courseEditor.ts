@@ -1397,6 +1397,21 @@ class CourseEditorApp {
       ctx.restore();
     };
 
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (const path of this.course.environment?.paths ?? []) {
+      ctx.lineWidth = Math.max(1, path.width * this.zoom);
+      ctx.strokeStyle = path.width >= 6 ? '#939699' : '#c7bca4';
+      ctx.beginPath();
+      path.points.forEach((point, i) => {
+        const { sx, sy } = this.worldToScreen(point.x, point.z);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+
     for (const h of this.course.holes) {
       if (h.number !== this.hole.number) drawHole(h, false);
     }

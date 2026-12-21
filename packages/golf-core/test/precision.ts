@@ -71,6 +71,7 @@ assert.ok(
   'Castrop should preserve real west-to-east DGM1 drop into the Barbachtal valley'
 );
 assert.equal(castrop.environment?.referenceOverlays?.length, 2);
+assert.equal(castrop.environment?.paths?.length, 18);
 // Independent landmarks in the editor reference, including the C7 return
 // to the southwest and the two separate landing strips on C8.
 const satellite = castrop.environment!.referenceOverlays!.find(o => o.id === 'satellite')!;
@@ -78,7 +79,7 @@ for (const [number, u, v, surface] of [
   [1, 1098, 270, 'green'], [7, 1470, 234, 'bunker'], [9, 902, 460, 'water'],
   [11, 1696, 965, 'green'], [16, 1219, 358, 'bunker'], [17, 1182, 550, 'fairway'],
   [25, 475, 1569, 'green'], [26, 683, 1395, 'fairway'], [26, 748, 1240, 'fairway'],
-  [27, 795, 980, 'water']
+  [27, 795, 980, 'water'], [4, 1790, 159, 'ob'], [12, 1510, 521, 'ob']
 ] as const) {
   const x = satellite.originX + (u - satellite.imgCenterX) * satellite.scaleX;
   const z = satellite.originZ + (v - satellite.imgCenterY) * satellite.scaleZ;
@@ -101,6 +102,27 @@ for (const [offset, par, yellow, red] of [
   assert.equal(holes.reduce((sum,h) => sum+h.distanceWomen,0), red);
   for (const h of holes) {
     const pin = getPinPosition(h);
+    for (const tee of [h.teeMen, h.teeWomen]) {
+      const aim = h.fairwayPath[1];
+      const length = Math.hypot(aim.x - tee.x, aim.z - tee.z);
+      const dx = (aim.x - tee.x) / length, dz = (aim.z - tee.z) / length;
+      const height = sampleMacroTerrainHeight(tee.x, tee.z);
+      for (const along of [-4.4, .7, 5.8]) {
+        for (const across of [-3.5, 0, 3.5]) {
+          const x = tee.x + along * dx - across * dz;
+          const z = tee.z + along * dz + across * dx;
+          assert.equal(sampleHoleTerrain(h, x, z).surface, 'tee', h.name);
+          assert.ok(Math.abs(sampleMacroTerrainHeight(x, z) - height) < .01, h.name + ' tee slope');
+        }
+      }
+      for (const tree of castrop.trees ?? []) {
+        const x = tree.x - tee.x, z = tree.z - tee.z;
+        const along = x * dx + z * dz;
+        if (along >= 0 && along <= Math.min(90, length)) {
+          assert.ok(Math.abs(x * dz - z * dx) > 9, h.name + ' tree in tee corridor');
+        }
+      }
+    }
     // Check the actual collision surface, including bunker lips and pond banks.
     for (let dx = -22; dx <= 22; dx++) {
       for (let dz = -22; dz <= 22; dz++) {

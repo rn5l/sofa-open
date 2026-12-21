@@ -38,6 +38,7 @@ function createDefaultEnvironment(course: Partial<CourseDefinition>): CourseEnvi
     ...(course.environment?.parkOuterOval ? { parkOuterOval: course.environment.parkOuterOval } : {}),
     ...(course.environment?.coastline ? { coastline: course.environment.coastline } : {}),
     ...(course.environment?.perimeterTrees ? { perimeterTrees: course.environment.perimeterTrees } : {}),
+    ...(course.environment?.paths ? { paths: course.environment.paths } : {}),
     ...(course.environment?.referenceOverlays ? { referenceOverlays: course.environment.referenceOverlays } : {})
   };
 }
@@ -731,6 +732,18 @@ function evalBunkerBowlDelta(
   return 0;
 }
 
+// Match the unscaled rounded tee deck in CourseBuilder.roundedTeeSdf.
+function teeDeckDistance(h: HoleDefinition, tee: TeeBox, x: number, z: number): number {
+  const dx = x - tee.x, dz = z - tee.z;
+  if (Math.abs(dx) > 13 || Math.abs(dz) > 13) return 99;
+  const target = h.fairwayPath[1] ?? getPinPosition(h);
+  const tx = target.x - tee.x, tz = target.z - tee.z;
+  const len = Math.hypot(tx, tz) || 1;
+  const a = Math.abs((dx * tx + dz * tz) / len - .7) - 4.4;
+  const b = Math.abs((dz * tx - dx * tz) / len) - 3.3;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 1.1;
+}
+
 /**
  * Smooth macro park height (used for the terrain mesh, Green Grid, camera, and ball physics).
  * Combines base terrain/coastline, course elevationNodes, water basins, bunker bowls, tees, greens,
@@ -817,13 +830,15 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
 
   // Tee leveling pads run after greens so a tee next to a neighbouring green stays flat and embedded.
   for (const h of activeCourse.holes) {
-    for (const [teeBox, rx, rz] of [
-      [h.teeMen, h.teeMen.rx ?? 5.8, h.teeMen.rz ?? 4.8],
-      [h.teeWomen, h.teeWomen.rx ?? 5.4, h.teeWomen.rz ?? 4.4]
-    ] as const) {
-      const td = Math.hypot((x - teeBox.x) / rx, (z - teeBox.z) / rz);
-      if (td < 1.85) {
-        const blend = Math.max(0, 1 - Math.max(0, td - 0.85) / 1.0);
+    for (let i = 0; i < 2; i++) {
+      const teeBox = i === 0 ? h.teeMen : h.teeWomen;
+      const deck = activeCourse.id === 'castrop' && teeBox.rx == null && teeBox.rz == null;
+      const falloff = deck
+        ? (teeDeckDistance(h, teeBox, x, z) - .4) / 4.6
+        : Math.hypot((x - teeBox.x) / (teeBox.rx ?? (i === 0 ? 5.8 : 5.4)),
+            (z - teeBox.z) / (teeBox.rz ?? (i === 0 ? 4.8 : 4.4))) - .85;
+      if (falloff < 1) {
+        const blend = 1 - Math.max(0, falloff);
         const smooth = blend * blend * (3 - 2 * blend);
         const targetTeeY = sampleBaseUndulationHeight(teeBox.x, teeBox.z) + sumCourseAndHoleNodes(teeBox.x, teeBox.z, h);
         height = height * (1 - smooth) + targetTeeY * smooth;
@@ -953,8 +968,11 @@ function classifyWorldSurface(
 
   // Tee boxes across all holes
   for (const h of activeCourse.holes) {
-    for (const tee of [h.teeMen, h.teeWomen]) {
-      const td = Math.hypot((x - tee.x) / (tee.rx ?? 4.8), (z - tee.z) / (tee.rz ?? 3.6));
+    for (let i = 0; i < 2; i++) {
+      const tee = i === 0 ? h.teeMen : h.teeWomen;
+      const td = activeCourse.id === 'castrop' && tee.rx == null && tee.rz == null
+        ? 1 + teeDeckDistance(h, tee, x, z)
+        : Math.hypot((x - tee.x) / (tee.rx ?? 4.8), (z - tee.z) / (tee.rz ?? 3.6));
       if (td <= 1.0) {
         return { height, surface: 'tee', hazardReason: null };
       }

@@ -1437,12 +1437,13 @@ export class CourseBuilder {
   }
 
   private bakeDeepRoughMap(bounds: SplatBounds): THREE.DataTexture {
-    const width = this.quality === 'tv' ? 512 : 1024;
-    const height = this.quality === 'tv' ? 256 : 512;
+    const paths = getActiveCourse().environment?.paths ?? [];
+    const width = (this.quality === 'tv' ? 512 : 1024) * (paths.length ? 2 : 1);
+    const height = paths.length ? width : width / 2;
     const zones = (getActiveCourse().sharedZones ?? []).filter(
       (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
     );
-    if (zones.length === 0) {
+    if (!zones.length && !paths.length) {
       const empty = new Uint8Array(4);
       const tex = new THREE.DataTexture(empty, 1, 1, THREE.RGBAFormat);
       tex.colorSpace = THREE.NoColorSpace;
@@ -1486,9 +1487,29 @@ export class CourseBuilder {
     for (let i = 0; i < width * height; i++) {
       const a = img[i * 4 + 3];
       out[i * 4] = a;
-      out[i * 4 + 1] = a;
-      out[i * 4 + 2] = a;
       out[i * 4 + 3] = 255;
+    }
+
+    // Reuse the cached rough texture. Green stores path coverage, blue asphalt.
+    if (paths.length) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.scale(pxPerMeterX, pxPerMeterZ);
+      ctx.lineJoin = ctx.lineCap = 'round';
+      for (const path of paths) {
+        ctx.lineWidth = path.width;
+        ctx.strokeStyle = path.width >= 6 ? '#fff' : '#000';
+        ctx.beginPath();
+        path.points.forEach((pt, i) => {
+          if (i === 0) ctx.moveTo(pt.x - bounds.minX, pt.z - bounds.minZ);
+          else ctx.lineTo(pt.x - bounds.minX, pt.z - bounds.minZ);
+        });
+        ctx.stroke();
+      }
+      const lines = ctx.getImageData(0, 0, width, height).data;
+      for (let i = 0; i < lines.length; i += 4) {
+        out[i + 1] = lines[i + 3];
+        out[i + 2] = lines[i];
+      }
     }
     const tex = new THREE.DataTexture(out, width, height, THREE.RGBAFormat);
     tex.flipY = false;
@@ -1886,7 +1907,7 @@ export class CourseBuilder {
           float microN = golfFbm(xz * 0.14);
           vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.26, 0.78, macroN));
           roughCol *= (0.96 + 0.055 * microN);
-          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
+          float deepRoughMask = smoothstep(0.18, 0.62, groundMap.r) * inBounds;
           float wildTuft = golfFbm(xz * 0.38);
           vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.16 * wildTuft) + vec3(0.02, 0.03, 0.0) * wildTuft;
           roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
@@ -1896,7 +1917,7 @@ export class CourseBuilder {
           float microN = 0.5 + 0.5 * sin(xz.x * 0.65) * sin(xz.y * 0.65);
           vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.24, 0.78, macroN));
           roughCol *= (0.96 + 0.05 * microN);
-          float deepRoughMask = smoothstep(0.18, 0.62, texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).r) * inBounds;
+          float deepRoughMask = smoothstep(0.18, 0.62, groundMap.r) * inBounds;
           vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
           roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
           `;
@@ -2017,7 +2038,10 @@ export class CourseBuilder {
           float waterBedMask = max(smoothstep(0.20, 0.74, sp.a), sdfWater * inSdf);
 
           // Soft velvety park rough variation + unplayable deep rough islands
+          vec3 groundMap = texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).rgb;
           ${roughAndSandGlsl}
+          vec3 pathCol = mix(vec3(0.51, 0.44, 0.32), vec3(0.19, 0.20, 0.21), groundMap.b);
+          roughCol = mix(roughCol, pathCol * (0.87 + 0.18 * microN), groundMap.g * inBounds);
 
           // Mowed broadcast stripes aligned to the active hole axis (+ crisp tee deck stripes)
           float along = dot(xz, uHoleDir);
