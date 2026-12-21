@@ -137,6 +137,7 @@ class GolfGameApp {
   private playerCount = 1;
   private customColors: string[] = [];
   private customHandicaps: number[] = [];
+  private customTees: TeeBoxCategory[] = [];
   private customPlayerNames: string[] = [];
   private players: PlayerRoundState[] = [];
   // Index into the scorecard, not the physical hole number.
@@ -825,6 +826,8 @@ class GolfGameApp {
 
       this.playerCount = Number(playersSel.value);
       this.teeCategory = teeSel.value as TeeBoxCategory;
+      this.customTees = [];
+      this.playerProfile = { ...this.playerProfile, tee: this.teeCategory };
       this.quality = this.tvMode ? this.quality : qualitySel.value as GameQuality;
       this.sound.enabled = soundChk.checked;
 
@@ -1017,6 +1020,7 @@ class GolfGameApp {
     this.players = save?.players ?? Array.from({ length: this.playerCount }, (_, idx) => ({
       name: this.customPlayerNames[idx]?.trim() || `Spieler ${idx + 1}`,
       handicap: this.customHandicaps[idx] ?? this.playerProfile.handicap,
+      tee: this.customTees[idx] ?? this.teeCategory,
       color: this.customColors[idx] ?? PLAYER_COLORS[idx % PLAYER_COLORS.length],
       scores: holes.map(() => null)
     }));
@@ -1055,10 +1059,12 @@ class GolfGameApp {
       Math.cos(this.windAngleRad) * this.windSpeed
     );
 
-    // Initialize each player's ball on tee
-    this.holeStates = this.players.map((_, idx) => {
-      const ball = createInitialBallState(hole, tee.x, tee.z);
-      const teeHeight = sampleHoleTerrain(hole, tee.x, tee.z, this.teeCategory).height;
+    // Initialize each player's ball on their own tee (men = yellow, women = red)
+    this.holeStates = this.players.map((player, idx) => {
+      const playerTee = player.tee ?? this.teeCategory;
+      const pTee = getTeePosition(hole, playerTee);
+      const ball = createInitialBallState(hole, pTee.x, pTee.z);
+      const teeHeight = sampleHoleTerrain(hole, pTee.x, pTee.z, playerTee).height;
       ball.pos.y = teeHeight + 0.042;
       const saved = save?.balls[idx];
       if (saved) {
@@ -1115,9 +1121,15 @@ class GolfGameApp {
     }
 
     this.currentTurnIdx = bestIdx;
+    const activePlayer = this.players[bestIdx];
+    const activeTee: TeeBoxCategory = activePlayer.tee ?? this.teeCategory;
+    this.teeCategory = activeTee;
+    this.courseBuilder.setTeeCategory(activeTee);
     if (this.customHandicaps.length) {
-      this.playerProfile = { handicap: this.players[bestIdx].handicap };
+      this.playerProfile = { handicap: activePlayer.handicap, tee: activeTee };
       this.syncHandicapUI();
+    } else {
+      this.playerProfile = { ...this.playerProfile, tee: activeTee };
     }
     this.turnId++;
     this.gridOverride = undefined;
@@ -2168,6 +2180,7 @@ class GolfGameApp {
         name: p.name,
         color: p.color,
         handicap: p.handicap,
+        tee: p.tee ?? this.teeCategory,
         stableford: stableford(p, holes),
         holeStrokes: st?.strokes ?? 0,
         holed: Boolean(st?.holedOut),
@@ -2317,6 +2330,8 @@ class GolfGameApp {
           this.customHandicaps = values(msg.playerHandicaps)
             .map(h => typeof h === 'number' && Number.isFinite(h)
               ? Math.max(0, Math.min(54, Math.round(h))) : DEFAULT_PLAYER_PROFILE.handicap);
+          this.customTees = values(msg.playerTees)
+            .map(t => t === 'women' ? 'women' : 'men');
         }
         if (msg.tee === 'men' || msg.tee === 'women') {
           this.teeCategory = msg.tee;
@@ -2333,6 +2348,7 @@ class GolfGameApp {
           if (save) {
             this.playerCount = save.players.length;
             this.customHandicaps = save.players.map(p => p.handicap);
+            this.customTees = save.players.map(p => p.tee ?? save.tee);
             this.customColors = save.players.map(p => p.color);
             this.customPlayerNames = save.players.map(p => p.name);
             this.teeCategory = save.tee;

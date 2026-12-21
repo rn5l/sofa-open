@@ -757,31 +757,6 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
       height += evalBunkerBowlDelta(x, z, b.x, b.z, b.rx, b.rz, b.rotation ?? 0, b.depth ?? 0.65, b.contour);
     }
 
-    // Tee leveling pads: subtle elevated overlook in flat synthetic park; preserve real DGM1 / coastal elevation
-    const tee = h.teeMen;
-    const td = Math.hypot((x - tee.x) / 10.5, (z - tee.z) / 8.5);
-    if (td < 1.85) {
-      const blend = Math.max(0, 1 - Math.max(0, td - 0.72) / 1.13);
-      const smooth = blend * blend * (3 - 2 * blend);
-      const baseAtTee = sampleBaseUndulationHeight(tee.x, tee.z) + sumCourseAndHoleNodes(tee.x, tee.z, h);
-      const targetTeeY = hasHeightmap
-        ? baseAtTee + 0.12
-        : isCoastal
-          ? baseAtTee + 0.35
-          : Math.max(2.15, baseAtTee + 1.45);
-      height = height * (1 - smooth) + targetTeeY * smooth;
-    }
-
-    const teeW = h.teeWomen;
-    const twd = Math.hypot((x - teeW.x) / 5.5, (z - teeW.z) / 4.5);
-    if (twd < 1.3) {
-      const blend = Math.max(0, 1 - Math.max(0, twd - 0.65) / 0.65);
-      const smooth = blend * blend * (3 - 2 * blend);
-      const baseAtWomenTee = sampleBaseUndulationHeight(teeW.x, teeW.z) + sumCourseAndHoleNodes(teeW.x, teeW.z, h);
-      const targetWomenY = hasHeightmap ? baseAtWomenTee + 0.08 : baseAtWomenTee;
-      height = height * (1 - smooth) + targetWomenY * smooth;
-    }
-
     // Green surface + tilt + interior elevationNodes (tiers, crowns, false fronts)
     const g = h.green;
     const gDist = ellipseDist(x, z, g.x, g.z, Math.max(6, g.rx), Math.max(6, g.rz), g.rotation ?? 0);
@@ -805,6 +780,22 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
     if (g.elevationNodes) {
       for (const node of g.elevationNodes) {
         height += evalElevationNode(x, z, node);
+      }
+    }
+  }
+
+  // Tee leveling pads run after greens so a tee next to a neighbouring green stays flat and embedded.
+  for (const h of activeCourse.holes) {
+    for (const [teeBox, rx, rz] of [
+      [h.teeMen, h.teeMen.rx ?? 5.8, h.teeMen.rz ?? 4.8],
+      [h.teeWomen, h.teeWomen.rx ?? 5.4, h.teeWomen.rz ?? 4.4]
+    ] as const) {
+      const td = Math.hypot((x - teeBox.x) / rx, (z - teeBox.z) / rz);
+      if (td < 1.85) {
+        const blend = Math.max(0, 1 - Math.max(0, td - 0.85) / 1.0);
+        const smooth = blend * blend * (3 - 2 * blend);
+        const targetTeeY = sampleBaseUndulationHeight(teeBox.x, teeBox.z) + sumCourseAndHoleNodes(teeBox.x, teeBox.z, h);
+        height = height * (1 - smooth) + targetTeeY * smooth;
       }
     }
   }

@@ -307,12 +307,20 @@ export class MinimapRenderer {
       ctx.fillStyle = m.green;
       ctx.fill();
 
-      // Tee dot
-      const [tx, ty] = toPx(tee.x, tee.z);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(tx, ty, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      // Permanent yellow (men) and red (women) tee dots
+      for (const [tBox, tCol] of [
+        [hole.teeMen, '#eab308'],
+        [hole.teeWomen, '#e13b35']
+      ] as const) {
+        const [tx, ty] = toPx(tBox.x, tBox.z);
+        ctx.fillStyle = tCol;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
 
       this.background.width = pxW;
       this.background.height = pxH;

@@ -32,6 +32,8 @@ export interface TreeCollider {
 export interface PlayerSkillProfile {
   /** Golf handicap index: 0 (Scratch/Pro) .. 54 (Beginner) */
   handicap: number;
+  /** Optional tee/gender category adjusting full-swing club distances */
+  tee?: TeeBoxCategory;
   /** Future-ready: optional per-club nominal distance overrides in meters */
   clubOverrides?: Partial<Record<string, number>>;
 }

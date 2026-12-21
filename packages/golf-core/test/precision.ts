@@ -2,9 +2,23 @@ import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
   CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
-  getActiveCourse, getActiveHoles, getAvailableCourses, getEffectiveClubMaxMeters, getPinPosition,
+  getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
   launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
+
+// Women tee club distance scaling: reduced on full swings (84-88%), unchanged on short game
+for (const [clubId, expectedRatio] of [['driver', 0.84], ['7i', 0.86], ['pw', 0.88]] as const) {
+  const club = CLUB_BAG.find(c => c.id === clubId)!;
+  const menScale = getClubDistanceScale(club, { handicap: 18, tee: 'men' });
+  const womenScale = getClubDistanceScale(club, { handicap: 18, tee: 'women' });
+  assert.ok(Math.abs(womenScale / menScale - expectedRatio) < 1e-6, `${clubId} ratio mismatch`);
+  assert.ok(getScaledClubSpec(club, { handicap: 18, tee: 'women' }).nominalMeters <
+    getScaledClubSpec(club, { handicap: 18, tee: 'men' }).nominalMeters);
+}
+for (const shortId of ['pt', 'chip'] as const) {
+  const club = CLUB_BAG.find(c => c.id === shortId)!;
+  assert.equal(getClubDistanceScale(club, { handicap: 18, tee: 'women' }), 1.0);
+}
 
 setActiveCourse('dortmund');
 const dortmundCourse = getActiveCourse();
@@ -14,6 +28,19 @@ assert.ok(
   sampleMacroTerrainHeight(0, 120) - sampleMacroTerrainHeight(0, -140) > 3.0,
   'Dortmund should preserve real south-to-north DGM1 drop'
 );
+for (const courseId of ['dortmund', 'castrop'] as const) {
+  const c = setActiveCourse(courseId);
+  for (const h of [c.holes[0], c.holes[Math.min(4, c.holes.length - 1)]]) {
+    for (const teeBox of [h.teeMen, h.teeWomen]) {
+      const y0 = sampleMacroTerrainHeight(teeBox.x, teeBox.z);
+      for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        assert.ok(Math.abs(sampleMacroTerrainHeight(teeBox.x + dx, teeBox.z + dz) - y0) < 0.05,
+          `${courseId} hole ${h.number} tee should be flat inside 2 m`);
+      }
+    }
+  }
+}
+setActiveCourse('dortmund');
 const green = getActiveHoles()[0];
 const pin = getPinPosition(green);
 const putter = CLUB_BAG.find(c => c.isPutter)!;

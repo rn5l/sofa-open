@@ -401,6 +401,7 @@ export class CourseBuilder {
   private lastFlagUpdateSec = -1;
 
   private flagClothMesh: THREE.Mesh | null = null;
+  private activeTeeBag: THREE.Group | null = null;
   private greenGridMesh: THREE.Group | null = null;
   private greenGridVisible = false;
   private roughCache?: { course: ReturnType<typeof getActiveCourse>; texture: THREE.DataTexture };
@@ -548,8 +549,36 @@ export class CourseBuilder {
     if (this.teeCategory === tee) return;
     this.teeCategory = tee;
     if (this.activeHole) {
-      this.buildActiveHoleWorld(this.activeHole);
+      this.positionActiveTeeBag(this.activeHole);
     }
+  }
+
+  private computeTeeDirection(tee: Vec2, hole: HoleDefinition): Vec2 {
+    const target = hole.fairwayPath.length >= 2 ? hole.fairwayPath[1] : getPinPosition(hole);
+    const dx = target.x - tee.x;
+    const dz = target.z - tee.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-3) {
+      const pin = getPinPosition(hole);
+      const pdx = pin.x - tee.x;
+      const pdz = pin.z - tee.z;
+      const plen = Math.hypot(pdx, pdz) || 1;
+      return { x: pdx / plen, z: pdz / plen };
+    }
+    return { x: dx / len, z: dz / len };
+  }
+
+  private positionActiveTeeBag(hole: HoleDefinition): void {
+    if (!this.activeTeeBag) return;
+    const tee = getTeePosition(hole, this.teeCategory);
+    const dir = this.computeTeeDirection(tee, hole);
+    const rightX = -dir.z;
+    const rightZ = dir.x;
+    const bx = tee.x - dir.x * 1.85 + rightX * 3.1;
+    const bz = tee.z - dir.z * 1.85 + rightZ * 3.1;
+    const by = this.sampleRenderedHeight(bx, bz);
+    this.activeTeeBag.position.set(bx, by, bz);
+    this.activeTeeBag.rotation.y = Math.atan2(dir.x, dir.z) + 0.42;
   }
 
   public setTheme(theme: StylePackDefinition): void {
@@ -1476,8 +1505,8 @@ export class CourseBuilder {
       minZ = Math.min(minZ, z - p);
       maxZ = Math.max(maxZ, z + p);
     };
-    const tee = getTeePosition(hole, this.teeCategory);
-    grow(tee.x, tee.z, 22);
+    grow(hole.teeMen.x, hole.teeMen.z, 22);
+    grow(hole.teeWomen.x, hole.teeWomen.z, 22);
     for (const pt of hole.fairwayPath) grow(pt.x, pt.z, pt.halfWidth + 24);
     if (hole.fairwayContours) {
       for (const poly of hole.fairwayContours) {
@@ -1711,7 +1740,10 @@ export class CourseBuilder {
     sdfTex: THREE.Texture,
     activeBounds: SplatBounds,
     holeDir: Vec2,
-    activeTee: TeeBox
+    teeMen: TeeBox,
+    menDir: Vec2,
+    teeWomen: TeeBox,
+    womenDir: Vec2
   ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
     const p = this.theme.palette;
     const isTv = this.quality === 'tv';
@@ -1741,11 +1773,22 @@ export class CourseBuilder {
       },
       uHoleDir: { value: new THREE.Vector2(holeDir.x, holeDir.z) },
       uHolePerp: { value: new THREE.Vector2(-holeDir.z, holeDir.x) },
-      uTeePos: { value: new THREE.Vector2(activeTee.x, activeTee.z) },
-      uTeeRadii: {
+      uTeePosMen: { value: new THREE.Vector2(teeMen.x, teeMen.z) },
+      uTeeDirMen: { value: new THREE.Vector2(menDir.x, menDir.z) },
+      uTeePerpMen: { value: new THREE.Vector2(-menDir.z, menDir.x) },
+      uTeeRadiiMen: {
         value:
-          activeTee.rx !== undefined || activeTee.rz !== undefined
-            ? new THREE.Vector2(activeTee.rx ?? 4.8, activeTee.rz ?? 3.6)
+          teeMen.rx !== undefined || teeMen.rz !== undefined
+            ? new THREE.Vector2(teeMen.rx ?? 4.8, teeMen.rz ?? 3.6)
+            : new THREE.Vector2(0, 0)
+      },
+      uTeePosWomen: { value: new THREE.Vector2(teeWomen.x, teeWomen.z) },
+      uTeeDirWomen: { value: new THREE.Vector2(womenDir.x, womenDir.z) },
+      uTeePerpWomen: { value: new THREE.Vector2(-womenDir.z, womenDir.x) },
+      uTeeRadiiWomen: {
+        value:
+          teeWomen.rx !== undefined || teeWomen.rz !== undefined
+            ? new THREE.Vector2(teeWomen.rx ?? 4.8, teeWomen.rz ?? 3.6)
             : new THREE.Vector2(0, 0)
       },
       uSunDirXZ: {
@@ -1875,8 +1918,14 @@ export class CourseBuilder {
           uniform vec4 uActiveBounds;
           uniform vec2 uHoleDir;
           uniform vec2 uHolePerp;
-          uniform vec2 uTeePos;
-          uniform vec2 uTeeRadii;
+          uniform vec2 uTeePosMen;
+          uniform vec2 uTeeDirMen;
+          uniform vec2 uTeePerpMen;
+          uniform vec2 uTeeRadiiMen;
+          uniform vec2 uTeePosWomen;
+          uniform vec2 uTeeDirWomen;
+          uniform vec2 uTeePerpWomen;
+          uniform vec2 uTeeRadiiWomen;
           uniform vec2 uSunDirXZ;
           uniform float uHasSandyShore;
           uniform vec3 uColSandyShore;
@@ -1941,9 +1990,13 @@ export class CourseBuilder {
           float sdfBunkerLip = smoothstep(0.37, 0.495, sdf.b) * (1.0 - smoothstep(0.515, 0.68, sdf.b));
           float sdfWater = smoothstep(0.495, 0.545, sdf.a);
 
-          float teeSdfVal = uTeeRadii.x > 0.0
-            ? (length((xz - uTeePos) / uTeeRadii) - 1.0) * min(uTeeRadii.x, uTeeRadii.y)
-            : roundedTeeSdf(xz, uTeePos, uHoleDir, uHolePerp);
+          float teeSdfMen = uTeeRadiiMen.x > 0.0
+            ? (length((xz - uTeePosMen) / uTeeRadiiMen) - 1.0) * min(uTeeRadiiMen.x, uTeeRadiiMen.y)
+            : roundedTeeSdf(xz, uTeePosMen, uTeeDirMen, uTeePerpMen);
+          float teeSdfWomen = uTeeRadiiWomen.x > 0.0
+            ? (length((xz - uTeePosWomen) / uTeeRadiiWomen) - 1.0) * min(uTeeRadiiWomen.x, uTeeRadiiWomen.y)
+            : roundedTeeSdf(xz, uTeePosWomen, uTeeDirWomen, uTeePerpWomen);
+          float teeSdfVal = min(teeSdfMen, teeSdfWomen);
           float analyticTeeMask = (1.0 - smoothstep(-0.35, 0.75, teeSdfVal))${bakeMode ? ' * uUseActiveSdf' : ''};
           float teeRimShade = (smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal)))${bakeMode ? ' * uUseActiveSdf' : ''};
           float fairwayMask = max(max(smoothstep(0.18, 0.72, sp.r), sdfFw * inSdf), analyticTeeMask);
@@ -2199,11 +2252,13 @@ export class CourseBuilder {
     this.activeAlbedoTarget = undefined;
     this.grassTileMeshes = [];
     this.flagClothMesh = null;
+    this.activeTeeBag = null;
     this.greenGridMesh = null;
     this.sparkleWaterUniforms = [];
     this.terrainGrid = null;
 
-    const activeTee = getTeePosition(hole, this.teeCategory);
+    const menDir = this.computeTeeDirection(hole.teeMen, hole);
+    const womenDir = this.computeTeeDirection(hole.teeWomen, hole);
     const pin = getPinPosition(hole);
     const worldBounds = getCourseWorldBounds();
     const splatTex = this.bakeFullCourseSplatMap(worldBounds, hole.number);
@@ -2219,8 +2274,8 @@ export class CourseBuilder {
     const activeBounds = this.computeActiveBounds(hole);
     const sdfTex = this.bakeActiveHoleSdfMap(hole, activeBounds);
 
-    const dx = pin.x - activeTee.x;
-    const dz = pin.z - activeTee.z;
+    const dx = pin.x - hole.teeMen.x;
+    const dz = pin.z - hole.teeMen.z;
     const dLen = Math.hypot(dx, dz) || 1;
     const holeDir: Vec2 = { x: dx / dLen, z: dz / dLen };
 
@@ -2276,16 +2331,27 @@ export class CourseBuilder {
       }
     }
 
-    const terrainMat = this.createSplatTerrainMaterial(splatTex, deepRoughTex, worldBounds, sdfTex, activeBounds, holeDir, activeTee);
+    const terrainMat = this.createSplatTerrainMaterial(
+      splatTex,
+      deepRoughTex,
+      worldBounds,
+      sdfTex,
+      activeBounds,
+      holeDir,
+      hole.teeMen,
+      menDir,
+      hole.teeWomen,
+      womenDir
+    );
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     this.activeHoleGroup.add(terrainMesh);
 
-    // Water ponds across all 9 holes (active hole uses planar Reflector / sparkling turquoise; neighboring holes use fast tinted mirrors)
+    // Water ponds across all holes (active hole uses planar Reflector / sparkling turquoise; neighboring holes use fast tinted mirrors)
     this.buildAllWaterPonds(hole);
 
-    // Grounded grass tee markers & bag (no floating slab box!)
-    this.buildTeeDetails(activeTee, holeDir);
+    // Permanent grounded grass tee markers (yellow men / red women) & bag at active tee
+    this.buildTeeDetails(hole);
 
     // Active green cup + flag, distant pins on other 8 holes, and optional green slope grid
     this.buildActivePins(hole);
@@ -2324,9 +2390,8 @@ export class CourseBuilder {
     if (zones.length === 0) return;
 
     const isFast = this.quality !== 'high';
-    const activeTee = getTeePosition(hole, this.teeCategory);
     const pin = getPinPosition(hole);
-    const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
+    const route: Vec2[] = [hole.teeMen, hole.teeWomen, ...hole.fairwayPath, pin];
     const maxZoneDistSq = 150 * 150;
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
@@ -2621,37 +2686,39 @@ export class CourseBuilder {
     }
   }
 
-  private buildTeeDetails(tee: Vec2, holeDir: Vec2): void {
+  private buildTeeDetails(hole: HoleDefinition): void {
     const isNordic = this.theme.id === 'nordic';
     const isTv = this.quality !== 'high';
-    const markerColor = isNordic ? '#ffffff' : this.teeCategory === 'men' ? '#e7e2d4' : '#d65148';
-    const markerMat = this.makeCourseMat({ color: markerColor, roughness: 0.45 });
+    const teeSpecs: Array<{ tee: TeeBox; dir: Vec2; color: string }> = [
+      { tee: hole.teeMen, dir: this.computeTeeDirection(hole.teeMen, hole), color: isNordic ? '#f0d45a' : '#eab308' },
+      { tee: hole.teeWomen, dir: this.computeTeeDirection(hole.teeWomen, hole), color: '#d65148' }
+    ];
 
-    const rightX = -holeDir.z;
-    const rightZ = holeDir.x;
-
-    for (const side of [-2.2, 2.2]) {
-      const mx = tee.x - holeDir.x * 0.45 + rightX * side;
-      const mz = tee.z - holeDir.z * 0.45 + rightZ * side;
-      const my = this.sampleRenderedHeight(mx, mz);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.087, 0.105, 12), markerMat);
-      m.position.set(mx, my + 0.042, mz);
-      m.castShadow = true;
-      this.activeHoleGroup.add(m);
+    for (const spec of teeSpecs) {
+      const markerMat = this.makeCourseMat({ color: spec.color, roughness: 0.45 });
+      const rightX = -spec.dir.z;
+      const rightZ = spec.dir.x;
+      for (const side of [-2.2, 2.2]) {
+        const mx = spec.tee.x - spec.dir.x * 0.45 + rightX * side;
+        const mz = spec.tee.z - spec.dir.z * 0.45 + rightZ * side;
+        const my = this.sampleRenderedHeight(mx, mz);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.087, 0.105, 12), markerMat);
+        m.position.set(mx, my + 0.042, mz);
+        m.castShadow = true;
+        this.activeHoleGroup.add(m);
+      }
     }
 
     if (!isNordic) {
-      const bx = tee.x - holeDir.x * 1.85 + rightX * 3.1;
-      const bz = tee.z - holeDir.z * 1.85 + rightZ * 3.1;
-      const by = this.sampleRenderedHeight(bx, bz);
       const bag = this.createGolfStandBag();
-      bag.position.set(bx, by, bz);
-      bag.rotation.y = Math.atan2(holeDir.x, holeDir.z) + 0.42;
       bag.scale.setScalar(0.84);
+      this.activeTeeBag = bag;
+      this.positionActiveTeeBag(hole);
       this.activeHoleGroup.add(bag);
 
-      // Fine wispy multi-blade grass collar blending tee deck edge naturally into rough (single draw call)
-      const tuftCount = isTv ? 60 : 420;
+      // Fine wispy multi-blade grass collar blending both tee decks naturally into rough (single draw call)
+      const perTee = isTv ? 30 : 210;
+      const tuftCount = perTee * teeSpecs.length;
       const bw = 0.022;
       const bh = 0.15;
       const posArr = new Float32Array([
@@ -2683,31 +2750,36 @@ export class CourseBuilder {
 
       const tuftRnd = mulberry32(4109);
       const dummy = new THREE.Object3D();
-      const centerX = tee.x + holeDir.x * 0.7;
-      const centerZ = tee.z + holeDir.z * 0.7;
-      for (let i = 0; i < tuftCount; i++) {
-        let localFwd: number;
-        let localSide: number;
-        const rimPick = tuftRnd();
-        if (rimPick < 0.5) {
-          localFwd = 5.45 + tuftRnd() * 0.95;
-          localSide = (tuftRnd() - 0.5) * 9.4;
-        } else if (rimPick < 0.75) {
-          localFwd = -3.4 + tuftRnd() * 9.2;
-          localSide = -4.38 - tuftRnd() * 0.85;
-        } else {
-          localFwd = -3.4 + tuftRnd() * 9.2;
-          localSide = 4.38 + tuftRnd() * 0.85;
+      let instanceIdx = 0;
+      for (const spec of teeSpecs) {
+        const rightX = -spec.dir.z;
+        const rightZ = spec.dir.x;
+        const centerX = spec.tee.x + spec.dir.x * 0.7;
+        const centerZ = spec.tee.z + spec.dir.z * 0.7;
+        for (let i = 0; i < perTee; i++) {
+          let localFwd: number;
+          let localSide: number;
+          const rimPick = tuftRnd();
+          if (rimPick < 0.5) {
+            localFwd = 5.45 + tuftRnd() * 0.95;
+            localSide = (tuftRnd() - 0.5) * 9.4;
+          } else if (rimPick < 0.75) {
+            localFwd = -3.4 + tuftRnd() * 9.2;
+            localSide = -4.38 - tuftRnd() * 0.85;
+          } else {
+            localFwd = -3.4 + tuftRnd() * 9.2;
+            localSide = 4.38 + tuftRnd() * 0.85;
+          }
+          const tx = centerX + spec.dir.x * localFwd + rightX * localSide;
+          const tz = centerZ + spec.dir.z * localFwd + rightZ * localSide;
+          const ty = this.sampleRenderedHeight(tx, tz);
+          const s = 0.72 + tuftRnd() * 0.65;
+          dummy.position.set(tx, ty - 0.02, tz);
+          dummy.rotation.set(0, tuftRnd() * Math.PI * 2, 0);
+          dummy.scale.set(s * (0.9 + tuftRnd() * 0.3), s, s * (0.9 + tuftRnd() * 0.3));
+          dummy.updateMatrix();
+          tufts.setMatrixAt(instanceIdx++, dummy.matrix);
         }
-        const tx = centerX + holeDir.x * localFwd + rightX * localSide;
-        const tz = centerZ + holeDir.z * localFwd + rightZ * localSide;
-        const ty = this.sampleRenderedHeight(tx, tz);
-        const s = 0.72 + tuftRnd() * 0.65;
-        dummy.position.set(tx, ty - 0.02, tz);
-        dummy.rotation.set(0, tuftRnd() * Math.PI * 2, 0);
-        dummy.scale.set(s * (0.9 + tuftRnd() * 0.3), s, s * (0.9 + tuftRnd() * 0.3));
-        dummy.updateMatrix();
-        tufts.setMatrixAt(i, dummy.matrix);
       }
       tufts.instanceMatrix.needsUpdate = true;
       this.activeHoleGroup.add(tufts);
@@ -2921,31 +2993,32 @@ export class CourseBuilder {
   }
 
   private buildCourseTrees(hole: HoleDefinition): void {
-    const activeTee = getTeePosition(hole, this.teeCategory);
     const pin = getPinPosition(hole);
     const trees: TreeInstanceInput[] = [];
     const seen = new Set<string>();
 
-    const dx = pin.x - activeTee.x;
-    const dz = pin.z - activeTee.z;
-    const sightLen = Math.hypot(dx, dz) || 1;
-    const dirX = dx / sightLen;
-    const dirZ = dz / sightLen;
+    // Protect sightlines from BOTH men's and women's tees toward the fairway/pin
+    const sightlines = [hole.teeMen, hole.teeWomen].map((t) => {
+      const d = this.computeTeeDirection(t, hole);
+      const len = Math.hypot(pin.x - t.x, pin.z - t.z) || 1;
+      return { tee: t, dirX: d.x, dirZ: d.z, sightLen: len };
+    });
 
     const addTree = (x: number, z: number, height: number, seed: number, kind: TreeInstanceInput['kind']) => {
       const key = `${kind === 'bush' ? 'b' : 't'}_${Math.round(x * 0.45)}_${Math.round(z * 0.45)}`;
       if (seen.has(key)) return;
       seen.add(key);
 
-      // Protect active hole's tee sightline & green from awkward blocker trees
-      const relX = x - activeTee.x;
-      const relZ = z - activeTee.z;
-      const proj = relX * dirX + relZ * dirZ;
-      const perp = Math.abs(-relX * dirZ + relZ * dirX);
-      const sightMax = kind === 'bush' ? 16 : Math.min(54, sightLen * 0.55);
       const perpMin = kind === 'bush' ? 6 : 12;
       const pinClear = kind === 'bush' ? 12 : 18;
-      if (proj > -8 && proj < sightMax && perp < perpMin) return;
+      for (const s of sightlines) {
+        const relX = x - s.tee.x;
+        const relZ = z - s.tee.z;
+        const proj = relX * s.dirX + relZ * s.dirZ;
+        const perp = Math.abs(-relX * s.dirZ + relZ * s.dirX);
+        const sightMax = kind === 'bush' ? 16 : Math.min(54, s.sightLen * 0.55);
+        if (proj > -8 && proj < sightMax && perp < perpMin) return;
+      }
       if (Math.hypot(x - pin.x, z - pin.z) < pinClear) return;
 
       trees.push({
@@ -2997,9 +3070,8 @@ export class CourseBuilder {
 
   private rebuildActiveTrees(hole: HoleDefinition, trees: TreeInstanceInput[]): void {
     disposeGroupResources(this.activeTreesGroup);
-    const activeTee = getTeePosition(hole, this.teeCategory);
     const pin = getPinPosition(hole);
-    const route: Vec2[] = [activeTee, ...hole.fairwayPath, pin];
+    const route: Vec2[] = [hole.teeMen, hole.teeWomen, ...hole.fairwayPath, pin];
     if (this.quality === 'tv' || this.quality === 'medium') {
       // Classify once per hole, keeping the full collision set even for distant trees.
       const radiusSq = (this.quality === 'medium' ? 65 : 55) ** 2;

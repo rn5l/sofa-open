@@ -158,7 +158,12 @@ export function getClubDistanceScale(club: ClubSpec, profile?: PlayerSkillProfil
   }
 
   const weight = club.loftDeg <= 20 ? 1.0 : club.loftDeg <= 40 ? 0.85 : 0.7;
-  return 1 + (baseScale - 1) * weight;
+  const hcpScale = 1 + (baseScale - 1) * weight;
+  if (profile?.tee === 'women') {
+    const womenScale = club.loftDeg <= 20 ? 0.84 : club.loftDeg <= 40 ? 0.86 : 0.88;
+    return hcpScale * womenScale;
+  }
+  return hcpScale;
 }
 
 /**

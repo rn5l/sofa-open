@@ -108,6 +108,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   );
   final _colors = playerPalette.toList();
   final _handicaps = List.filled(playerPalette.length, 18);
+  final _tees = List.filled(playerPalette.length, 'men');
 
   int _lastTrackedHole = 1;
   int _lastTrackedPlayerIdx = 0;
@@ -206,6 +207,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
     final colors = widget.prefs?.getStringList('play-player-colors');
     final handicaps = widget.prefs?.getStringList('play-player-handicaps');
+    final tees = widget.prefs?.getStringList('play-player-tees');
     for (var i = 0; i < playerPalette.length; i++) {
       if (savedNames != null && i < savedNames.length) {
         _playerNames[i] = savedNames[i];
@@ -217,6 +219,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       }
       if (handicaps != null && i < handicaps.length) {
         _handicaps[i] = (int.tryParse(handicaps[i]) ?? 18).clamp(0, 54);
+      }
+      if (tees != null &&
+          i < tees.length &&
+          (tees[i] == 'men' || tees[i] == 'women')) {
+        _tees[i] = tees[i];
+      } else {
+        _tees[i] = _tee;
       }
     }
 
@@ -244,8 +253,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       'play-player-handicaps',
       _handicaps.map((h) => h.toString()).toList(),
     );
+    widget.prefs?.setStringList('play-player-tees', _tees);
     widget.prefs?.setStringList('play-player-names', _playerNames);
-    widget.prefs?.setString('play-tee', _tee);
+    widget.prefs?.setString('play-tee', _tees.first);
   }
 
   void _startRound() {
@@ -261,7 +271,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         playerNames: _activePlayerNames,
         playerColors: _colors.take(_players).toList(),
         playerHandicaps: _handicaps.take(_players).toList(),
-        tee: _tee,
+        playerTees: _tees.take(_players).toList(),
+        tee: _tees.first,
         bench: _benchOverlay,
         theme: _selectedTheme,
       ),
@@ -322,6 +333,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           }
           if (player.handicap != null) {
             _handicaps[i] = player.handicap!.clamp(0, 54);
+          }
+          if (player.tee == 'men' || player.tee == 'women') {
+            _tees[i] = player.tee!;
           }
         }
         final idx = _dortmundClubs.indexWhere((c) => c.id == cast.tvClubId);
@@ -922,7 +936,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                               playerHandicaps: _handicaps
                                   .take(_players)
                                   .toList(),
-                              tee: _tee,
+                              playerTees: _tees.take(_players).toList(),
+                              tee: _tees.first,
                               bench: _benchOverlay,
                               theme: _selectedTheme,
                             ),
@@ -1011,7 +1026,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     if (_players <= 1) return;
     setState(() {
       // Keep the removed profile in the first inactive slot for quick undo.
-      for (final list in <List<dynamic>>[_playerNames, _colors, _handicaps]) {
+      for (final list in <List<dynamic>>[
+        _playerNames,
+        _colors,
+        _handicaps,
+        _tees,
+      ]) {
         final removed = list[index];
         for (int i = index; i < _players - 1; i++) {
           list[i] = list[i + 1];
@@ -1254,98 +1274,173 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     Padding(
                       key: ValueKey('player-$_rosterRevision-$i'),
                       padding: const EdgeInsets.only(top: 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              initialValue: _playerNames[i],
-                              maxLength: 18,
-                              textInputAction: TextInputAction.done,
-                              decoration: InputDecoration(
-                                counterText: '',
-                                filled: true,
-                                fillColor: tile,
-                                prefixIcon: PopupMenuButton<String>(
-                                  tooltip: 'Farbe für Spieler ${i + 1}',
-                                  icon: Icon(
-                                    Icons.circle,
-                                    color: _parseHexColor(_colors[i]),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: tile,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    initialValue: _playerNames[i],
+                                    maxLength: 18,
+                                    textInputAction: TextInputAction.done,
+                                    decoration: InputDecoration(
+                                      counterText: '',
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: ink.withValues(alpha: 0.35),
+                                      prefixIcon: PopupMenuButton<String>(
+                                        tooltip: 'Farbe für Spieler ${i + 1}',
+                                        icon: Icon(
+                                          Icons.circle,
+                                          color: _parseHexColor(_colors[i]),
+                                        ),
+                                        onSelected: (color) =>
+                                            setState(() => _colors[i] = color),
+                                        itemBuilder: (_) => [
+                                          for (final (index, color)
+                                              in playerPalette.indexed)
+                                            PopupMenuItem(
+                                              value: color,
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons.circle,
+                                                    color: _parseHexColor(
+                                                      color,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                  Text(
+                                                    const [
+                                                      'Blau',
+                                                      'Rosa',
+                                                      'Gelb',
+                                                      'Türkis',
+                                                      'Orange',
+                                                      'Violett',
+                                                      'Rot',
+                                                      'Grün',
+                                                    ][index],
+                                                  ),
+                                                  if (_colors[i] == color)
+                                                    const Icon(Icons.check),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      hintText: 'Spieler ${i + 1}',
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide.none,
+                                      ),
+                                    ),
+                                    onChanged: (v) => _playerNames[i] = v,
                                   ),
-                                  onSelected: (color) =>
-                                      setState(() => _colors[i] = color),
-                                  itemBuilder: (_) => [
-                                    for (final (index, color)
-                                        in playerPalette.indexed)
-                                      PopupMenuItem(
-                                        value: color,
-                                        child: Row(
+                                ),
+                                if (_players > 1)
+                                  IconButton(
+                                    tooltip: 'Spieler ${i + 1} entfernen',
+                                    onPressed: () => _removePlayer(i),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      color: muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SegmentedButton<String>(
+                                    showSelectedIcon: false,
+                                    style: const ButtonStyle(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: WidgetStatePropertyAll(
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                      ),
+                                    ),
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: 'men',
+                                        label: Row(
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(
                                               Icons.circle,
-                                              color: _parseHexColor(color),
+                                              size: 10,
+                                              color: Color(0xFFEAB308),
                                             ),
-                                            const SizedBox(width: 10),
-                                            Text(
-                                              const [
-                                                'Blau',
-                                                'Rosa',
-                                                'Gelb',
-                                                'Türkis',
-                                                'Orange',
-                                                'Violett',
-                                                'Rot',
-                                                'Grün',
-                                              ][index],
-                                            ),
-                                            if (_colors[i] == color)
-                                              const Icon(Icons.check),
+                                            SizedBox(width: 6),
+                                            Text('Mann'),
                                           ],
                                         ),
                                       ),
-                                  ],
+                                      ButtonSegment(
+                                        value: 'women',
+                                        label: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.circle,
+                                              size: 10,
+                                              color: Color(0xFFD65148),
+                                            ),
+                                            SizedBox(width: 6),
+                                            Text('Frau'),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    selected: {_tees[i]},
+                                    onSelectionChanged: (values) {
+                                      setState(() {
+                                        _tees[i] = values.single;
+                                        _tee = _tees.first;
+                                      });
+                                      _saveSetup();
+                                    },
+                                  ),
                                 ),
-                                hintText: 'Spieler ${i + 1}',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide.none,
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  width: 76,
+                                  child: DropdownButtonFormField<int>(
+                                    initialValue: _handicaps[i],
+                                    isDense: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'HCP',
+                                    ),
+                                    menuMaxHeight: 310,
+                                    items: [
+                                      for (int h = 0; h <= 54; h++)
+                                        DropdownMenuItem(
+                                          value: h,
+                                          child: Text('$h'),
+                                        ),
+                                    ],
+                                    onChanged: (h) {
+                                      if (h != null) _handicaps[i] = h;
+                                    },
+                                  ),
                                 ),
-                              ),
-                              onChanged: (v) => _playerNames[i] = v,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 72,
-                            child: DropdownButtonFormField<int>(
-                              initialValue: _handicaps[i],
-                              decoration: const InputDecoration(
-                                labelText: 'HCP',
-                              ),
-                              menuMaxHeight: 310,
-                              items: [
-                                for (int h = 0; h <= 54; h++)
-                                  DropdownMenuItem(value: h, child: Text('$h')),
                               ],
-                              onChanged: (h) {
-                                if (h != null) _handicaps[i] = h;
-                              },
                             ),
-                          ),
-                          if (_players > 1)
-                            IconButton(
-                              tooltip: 'Spieler ${i + 1} entfernen',
-                              onPressed: () => _removePlayer(i),
-                              icon: const Icon(
-                                Icons.remove_circle_outline,
-                                color: muted,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   const SizedBox(height: 16),
                   const Text(
-                    'Tippe auf den Farbpunkt für die Trikotfarbe. Das Handicap beeinflusst Schlagweite und Netto-Stableford-Punkte.',
+                    'Tippe auf den Farbpunkt für die Trikotfarbe. Mann (Gelb) oder Frau (Rot) bestimmt Abschlag und Schlägerweiten, das Handicap beeinflusst Weite und Netto-Stableford.',
                     style: small,
                   ),
                   const SizedBox(height: 20),
@@ -1435,7 +1530,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: Text(
-                        _activePlayerNames.join(' · '),
+                        [
+                          for (int i = 0; i < _players; i++)
+                            '${_activePlayerNames[i]} (${_tees[i] == 'women' ? 'Rot' : 'Gelb'})',
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1444,44 +1542,21 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _tee,
-                          decoration: const InputDecoration(
-                            labelText: 'Abschlag',
+                  DropdownButtonFormField<int>(
+                    key: ValueKey((_course.id, _roundLength)),
+                    isExpanded: true,
+                    initialValue: _selectedHole,
+                    decoration: const InputDecoration(labelText: 'Startloch'),
+                    items: [
+                      for (int i = 1; i <= _course.holes; i++)
+                        DropdownMenuItem(
+                          value: i,
+                          child: Text(
+                            'Loch ${_holeLabel(i, _course.id == 'castrop')}',
                           ),
-                          items: const [
-                            DropdownMenuItem(value: 'men', child: Text('Gelb')),
-                            DropdownMenuItem(
-                              value: 'women',
-                              child: Text('Rot'),
-                            ),
-                          ],
-                          onChanged: (v) => setState(() => _tee = v!),
                         ),
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          key: ValueKey((_course.id, _roundLength)),
-                          isExpanded: true,
-                          initialValue: _selectedHole,
-                          decoration: const InputDecoration(
-                            labelText: 'Startloch',
-                          ),
-                          items: [
-                            for (int i = 1; i <= _course.holes; i++)
-                              DropdownMenuItem(
-                                value: i,
-                                child: Text('Loch ${_holeLabel(i, _course.id == 'castrop')}'),
-                              ),
-                          ],
-                          onChanged: (v) => setState(() => _selectedHole = v!),
-                        ),
-                      ),
                     ],
+                    onChanged: (v) => setState(() => _selectedHole = v!),
                   ),
                   const SizedBox(height: 18),
                   const Text('Rundenlänge', style: small),

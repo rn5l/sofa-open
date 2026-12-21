@@ -63,7 +63,8 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `playerNames` | `string[]` | Bis zu 8 Namen (je max. 18 Zeichen) bei `start` |
 | `playerColors` | `string[]` | Optional bei `start`, je Spieler `#RRGGBB` in Namensreihenfolge |
 | `playerHandicaps` | `number[]` | Optional bei `start`, ganzzahlig 0–54 je Spieler für Schlagweite und Netto-Stableford |
-| `tee` | `'men' \| 'women'` | Abschlag (`Gelb` / `Rot`) |
+| `playerTees` | `('men' \| 'women')[]` | Optional bei `start`, Abschlag & Weitenprofil (`Gelb` / `Rot`) je Spieler (Fallback auf `tee`) |
+| `tee` | `'men' \| 'women'` | Standard-Abschlag (`Gelb` / `Rot`), falls `playerTees` nicht gesetzt ist |
 | `theme` | `'golden-hour' \| 'sunlit' \| 'nordic'` | Style Pack |
 | `hud` | `'auto' \| 'clubhouse' \| 'sunlit' \| 'nordic'` | Legacy-Parameter; Desktop und TV verwenden das gemeinsame Sofa-Open-HUD. |
 | `bench` | `boolean` | FPS-/Draw-Overlay (`?bench=1`) |
@@ -96,7 +97,7 @@ Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, L
 
 - Version 1 enthält `{version: 1, course, hole, tee, wind, speed, players, balls}`. `course` ist die Kurs-ID, `hole` beginnt bei 1, Windwinkel in Radiant und Geschwindigkeit in m/s.
 - Bei gewählter Rundenlänge kommen `roundStart` (Platzloch), `roundLength` und `roundHole` (Position ab 1) gemeinsam hinzu. Scores folgen der Spielfolge. Ältere Spielstände ohne diese Felder bleiben gültig.
-- `players[]` enthält Name, Farbe, Handicap und Scorekarte als `{name, color, handicap, scores}`. `balls[]` enthält in derselben Reihenfolge `{x, y, z, surface, strokes, holed}`.
+- `players[]` enthält Name, Farbe, Handicap, optional den Abschlag `tee` (`'men' | 'women'`) und Scorekarte als `{name, color, handicap, tee?, scores}`. `balls[]` enthält in derselben Reihenfolge `{x, y, z, surface, strokes, holed}`.
 - Der Receiver prüft Kurs, Werte und Längen vor dem Laden. Bei gleicher Distanz spielt zuerst, wer am Loch weniger Schläge hat. Bei erneutem Gleichstand gilt die Reihenfolge der Spieler. Das Ziel wird auf die Fahne zurückgesetzt. Der Receiver vergibt seine eigene `turnId`. Der Controller wartet auf die bestätigte Antwort.
 - Beim Start wartet der Controller bis zu 60 Sekunden auf die Szene. Danach fordert er einmal per `resume` einen Snapshot an (15 Sekunden). Er wiederholt keinen Startbefehl.
 

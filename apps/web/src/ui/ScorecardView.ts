@@ -4,6 +4,7 @@ export interface PlayerRoundState {
   name: string;
   color: string;
   handicap: number;
+  tee?: TeeBoxCategory;
   scores: Array<number | null>;
 }
 
@@ -61,23 +62,21 @@ function renderNineSection(
   allHoles: HoleDefinition[]
 ): string {
   const finalSection = includeGrandTotal || allHoles.length <= 9;
+  const hasMen = players.some((p) => (p.tee ?? teeCategory) === 'men');
+  const hasWomen = players.some((p) => (p.tee ?? teeCategory) === 'women');
+  const mixedTees = hasMen && hasWomen;
   const subPar = holesSlice.reduce((sum, h) => sum + h.par, 0);
-  const subDist = holesSlice.reduce(
-    (sum, h) => sum + (teeCategory === 'women' ? h.distanceWomen : h.distanceMen),
-    0
-  );
+  const subDistMen = holesSlice.reduce((sum, h) => sum + h.distanceMen, 0);
+  const subDistWomen = holesSlice.reduce((sum, h) => sum + h.distanceWomen, 0);
   const totalPar = allHoles.reduce((sum, h) => sum + h.par, 0);
-  const totalDist = allHoles.reduce(
-    (sum, h) => sum + (teeCategory === 'women' ? h.distanceWomen : h.distanceMen),
-    0
-  );
+  const totalDistMen = allHoles.reduce((sum, h) => sum + h.distanceMen, 0);
+  const totalDistWomen = allHoles.reduce((sum, h) => sum + h.distanceWomen, 0);
 
   const headCells = holesSlice
     .map((h, i) => `<th${offset + i === activeHoleIdx ? ' style="color:#38d375"' : ''}>${holeLabel(h)}</th>`)
     .join('');
-  const distCells = holesSlice
-    .map((h) => `<td>${teeCategory === 'women' ? h.distanceWomen : h.distanceMen}</td>`)
-    .join('');
+  const distCellsMen = holesSlice.map((h) => `<td>${h.distanceMen}</td>`).join('');
+  const distCellsWomen = holesSlice.map((h) => `<td>${h.distanceWomen}</td>`).join('');
   const parCells = holesSlice.map((h) => `<td>${h.par}</td>`).join('');
 
   const playerRows = players
@@ -107,9 +106,13 @@ function renderNineSection(
         totalCell = `<td><strong>${playedStrokes || '—'}</strong> <small style="opacity:0.75">(${rel})</small></td>`;
       }
 
+      const pTee = p.tee ?? teeCategory;
+      const teeTag = mixedTees
+        ? ` <small style="color:${pTee === 'women' ? '#f87171' : '#facc15'};font-weight:700">${pTee === 'women' ? 'R' : 'G'}</small>`
+        : '';
       return `
         <tr>
-          <td><span style="color:${p.color}">●</span> ${p.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</td>
+          <td><span style="color:${p.color}">●</span> ${p.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}${teeTag}</td>
           ${cells}
           <td><strong>${subStrokes || '—'}</strong></td>
           ${totalCell}
@@ -130,13 +133,27 @@ function renderNineSection(
       </tr>
     </thead>
     <tbody>
+      ${mixedTees ? `
+      <tr>
+        <td>Meter (Gelb)</td>
+        ${distCellsMen}
+        <td><strong>${subDistMen} m</strong></td>
+        ${includeGrandTotal ? `<td><strong>${totalDistMen} m</strong></td>` : ''}
+        ${finalSection ? '<td rowspan="3"></td>' : ''}
+      </tr>
+      <tr>
+        <td>Meter (Rot)</td>
+        ${distCellsWomen}
+        <td><strong>${subDistWomen} m</strong></td>
+        ${includeGrandTotal ? `<td><strong>${totalDistWomen} m</strong></td>` : ''}
+      </tr>` : `
       <tr>
         <td>Meter (${teeCategory === 'women' ? 'Rot' : 'Gelb'})</td>
-        ${distCells}
-        <td><strong>${subDist} m</strong></td>
-        ${includeGrandTotal ? `<td><strong>${totalDist} m</strong></td>` : ''}
+        ${teeCategory === 'women' ? distCellsWomen : distCellsMen}
+        <td><strong>${teeCategory === 'women' ? subDistWomen : subDistMen} m</strong></td>
+        ${includeGrandTotal ? `<td><strong>${teeCategory === 'women' ? totalDistWomen : totalDistMen} m</strong></td>` : ''}
         ${finalSection ? '<td rowspan="2"></td>' : ''}
-      </tr>
+      </tr>`}
       <tr>
         <td>Par</td>
         ${parCells}

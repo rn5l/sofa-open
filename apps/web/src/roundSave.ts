@@ -67,6 +67,7 @@ export function validSave(value: unknown, course: string, holes: number): value 
     const b = s.balls[i];
     return p && typeof p.name === 'string' && p.name.length <= 18 &&
       typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) && integer(p.handicap, 0, 54) &&
+      (p.tee === undefined || p.tee === 'men' || p.tee === 'women') &&
       Array.isArray(p.scores) && p.scores.length === size &&
       p.scores.every(n => n === null || integer(n, 1, 10000)) &&
       b && [b.x, b.y, b.z].every(n => Number.isFinite(n) && Math.abs(n) < 100000) &&

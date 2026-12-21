@@ -1281,4 +1281,70 @@ void main() {
       expect(highStart['fps'], 60);
     },
   );
+
+  testWidgets(
+    'Per-player Mann/Frau selection persists, shifts on remove, and forwards playerTees without overflow on 360x740',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(
+            cast: cast,
+            prefs: prefs,
+            source: () => const Stream<Motion>.empty(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Spieler'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Spieler hinzufügen'));
+      await tester.pumpAndSettle();
+
+      // Switch player 2 to Frau
+      final frauButtons = find.text('Frau');
+      expect(frauButtons, findsNWidgets(2));
+      await tester.tap(frauButtons.last);
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList('play-player-tees')?.take(2).toList(), [
+        'men',
+        'women',
+      ]);
+
+      // No layout overflow on 360x740
+      expect(tester.takeException(), isNull);
+
+      // Go back to Runde and start game -> verify playerTees payload
+      await tester.tap(find.text('Zur Runde'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Rot'), findsOneWidget);
+      await tester.ensureVisible(find.text('Runde starten'));
+      await tester.tap(find.text('Runde starten'));
+      await tester.pump(const Duration(milliseconds: 200));
+      final startPayload = cast.sentPayloads.firstWhere(
+        (p) => p['command'] == 'start',
+      );
+      expect(startPayload['playerTees'], ['men', 'women']);
+      expect(startPayload['tee'], 'men');
+
+      // Re-open Spieler tab and remove player 1 -> player 2 ('women') becomes slot 0
+      cast.syncing = false;
+      await tester.tap(find.text('Spieler'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Spieler 1 entfernen'));
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList('play-player-tees')?.first, 'women');
+    },
+  );
 }

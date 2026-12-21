@@ -124,6 +124,7 @@ class PlayerScoreSummary {
     required this.totalStrokes,
     required this.relPar,
     this.handicap,
+    this.tee,
     this.stableford,
     this.scores = const [],
   });
@@ -135,6 +136,7 @@ class PlayerScoreSummary {
   final int totalStrokes;
   final String relPar;
   final int? handicap;
+  final String? tee;
   final int? stableford;
   final List<int?> scores;
 }
@@ -638,6 +640,7 @@ class CastGameBridge extends ChangeNotifier {
           parsed.add(
             PlayerScoreSummary(
               handicap: (item['handicap'] as num?)?.toInt(),
+              tee: item['tee'] is String ? item['tee'] as String : null,
               stableford: (item['stableford'] as num?)?.toInt(),
               scores: (item['scores'] as List? ?? const [])
                   .map((s) => (s as num?)?.toInt())
@@ -796,6 +799,7 @@ class CastGameBridge extends ChangeNotifier {
     List<String>? playerNames,
     List<String>? playerColors,
     List<int>? playerHandicaps,
+    List<String>? playerTees,
     String tee = 'men',
     bool bench = false,
     String theme = 'sunlit',
@@ -819,7 +823,10 @@ class CastGameBridge extends ChangeNotifier {
       'playerNames': ?playerNames,
       'playerColors': ?playerColors,
       'playerHandicaps': ?playerHandicaps,
-      'tee': tee,
+      'playerTees': ?playerTees,
+      'tee': (playerTees != null && playerTees.isNotEmpty)
+          ? playerTees.first
+          : tee,
       'bench': bench,
       'theme': theme,
       'quality': preset.id,

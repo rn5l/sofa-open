@@ -356,7 +356,10 @@ test('Round validation rejects mismatched courses, incomplete rosters and invali
   }
   for (const change of [{course: 'other'}, {version: 2}, {hole: 10}, {balls: []},
       {balls: [{...ball, x: Infinity}]}, {balls: [{...ball, strokes: 4}]},
-      {players: [{...player, color: 'x'}]}]) {
+      {players: [{...player, color: 'x'}]},
+      {players: [{...player, tee: 'blue'}]}]) {
     assert.equal(valid({...save, ...change}), false);
   }
+  assert.equal(valid({...save, players: [{...player, tee: 'men'}]}), true);
+  assert.equal(valid({...save, players: [{...player, tee: 'women'}]}), true);
 });

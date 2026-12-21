@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Dauerhafte Herren-/Damen-Abschläge, flache Einbettung & Damen-Weiten](plans/review/2026-12-21-abschlaege-pro-spieler.md)
+
+- [golf-core] `PlayerSkillProfile.tee` ergänzt; Damen-Weitenfaktor (`84 %` lang, `86 %` mittel, `88 %` Wedges, `100 %` Kurzspiel) in `clubs.ts`. Beide Abschläge (`teeMen`, `teeWomen`) werden auf allen Plätzen flach und ohne künstliche Überhöhung in einem eigenen Pass nach den Grüns ins Gelände eingebettet.
+- [web] `CourseBuilder.ts` rendert immer **beide** gemähten Abschlagboxen (Dual-Tee-Shader, Gelb/Rot-Marker, geteilter Graskranz ohne Mehrkosten, Sichtlinien-Schutz für beide Tees); `setTeeCategory()` verschiebt nur noch das Golfbag. `MinimapRenderer.ts` zeigt Gelb & Rot. `ScorecardView.ts` blendet bei gemischten Flights beide Meterzeilen ein.
+- [mobile] [protocol] Pro-Spieler-Auswahl `Mann (Gelb)` / `Frau (Rot)` in der Spielerliste (`play-player-tees`, übersteht Entfernen, überlauffrei auf `360×740`), globales `Abschlag`-Dropdown im Runde-Tab entfernt. `playerTees` im `start`-Payload und `tee` je Spieler in `state.players[]` / `checkpoint.players[]` dokumentiert und abgesichert.
+- Geprüft mit `npm run test:golf` (108 Carry-Fälle 30/60 FPS, 0 m Fehler, Damen-Weiten & flache Tees, 6 Webtests), `flutter analyze` (keine Befunde), `flutter test` (38/38), `RECEIVER_ONLY=1 npm run build` (`688 kB` gzip) und anschließendem `npm run build` (inkl. `course-editor.html`). TV-/Handy-Test mit gemischtem Flight offen.
+
 ## 2026-12-21 — [Freie Startlochwahl in Castrop](plans/review/2026-12-21-castrop-startloch.md)
 
 - [mobile] [web] [protocol] Alle 27 Startlöcher in Castrop-Rauxel (`A1`–`C9`) sind für jede Rundenlänge wählbar; `holeLabel()` einheitlich in Web-HUD, Scorecard, Controller und Fortsetzen-Karte. Gemischte 18er-Runden über drei Schleifen ordnen die 18 Vorgaben stabil nach Schwierigkeitsrang (bei Gleichstand Spielreihenfolge).
