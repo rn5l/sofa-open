@@ -243,6 +243,9 @@ export function getOvalPoint(
 }
 
 const contourCache = new WeakMap<Vec2[], Vec2[]>();
+// Only cache bounds for internal, immutable samples. Editor control points
+// are mutable and the spline can extend beyond their bounding box.
+const smoothBounds = new WeakMap<Vec2[], { minX: number; maxX: number; minZ: number; maxZ: number }>();
 
 /** Closed Catmull-Rom spline sampling for smooth organic bunker/water/green/fairway shapes. */
 export function sampleOrganicContour(pts: Vec2[], subdivisionsPerSeg = 4): Vec2[] {
@@ -280,6 +283,14 @@ function getCachedSmoothContour(pts: Vec2[]): Vec2[] {
   let cached = contourCache.get(pts);
   if (!cached) {
     cached = sampleOrganicContour(pts, 4);
+    const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (const p of cached) {
+      bounds.minX = Math.min(bounds.minX, p.x);
+      bounds.minZ = Math.min(bounds.minZ, p.z);
+      bounds.maxX = Math.max(bounds.maxX, p.x);
+      bounds.maxZ = Math.max(bounds.maxZ, p.z);
+    }
+    smoothBounds.set(cached, bounds);
     contourCache.set(pts, cached);
   }
   return cached;
@@ -290,6 +301,8 @@ export function invalidateContourCache(pts?: Vec2[]): void {
 }
 
 export function pointInPolygon(x: number, z: number, poly: Vec2[]): boolean {
+  const b = smoothBounds.get(poly);
+  if (b && (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ)) return false;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const xi = poly[i].x;

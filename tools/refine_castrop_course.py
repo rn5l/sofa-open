@@ -1,39 +1,161 @@
 #!/usr/bin/env python3
-"""Refines Castrop-Rauxel 27-hole course geometry, assets, and woodland from course_satellite.png.
+"""Rebuild Castrop from the editor's 2346 x 1728 satellite reference.
 
-Preserves all scorecard invariants (Par, Stroke Index, distanceMen, distanceWomen < 0.01 m)
-and referenceOverlays, while snapping fairways, greens, bunkers, ponds, structures,
-practice areas, and forest canopy tightly onto the real satellite imagery.
-
-Usage:
-    python3 tools/refine_castrop_course.py
+Requires numpy and opencv-python. Run from the repository root with
+python3 tools/refine_castrop_course.py. This replaces the traced geometry.
+Use --check to compare without writing the course, or --inspect to view
+current editor changes without regenerating the geometry. The inspection sheets
+are always written to tools/dgm1/out/castrop/.
 """
-
 from __future__ import annotations
 
+import argparse
 import json
 import math
-import struct
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
+import cv2 as cv
 import numpy as np
-from scipy.ndimage import binary_dilation, binary_erosion, gaussian_filter, uniform_filter
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import import_dgm1 as dgm  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
+COURSE = ROOT / 'packages/golf-core/src/course/castrop.course.json'
+OUT = ROOT / 'tools/dgm1/out/castrop'
+SC = 55 / 69
+CX, CY = 1173, 864
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-COURSE_PATH = REPO_ROOT / "packages/golf-core/src/course/castrop.course.json"
-SAT_PATH = REPO_ROOT / "design_goal/Golfclub Castro-Rauxel/course_satellite.png"
-OUT_DIR = REPO_ROOT / "tools/dgm1/out"
+# Pixel coordinates (east, south). Each entry has a line of play ending at
+# the cup, a list of separate mowing outlines, and one seed per sand trap.
+# The opening point determines direction, not distance. Short approaches
+# are deliberately disconnected from the tees, especially across roads.
+TRACES = {
+    'A1': (
+        '1025,475 1066,355 1098,270',
+        ['1055,355 1058,319 1074,283 1086,279 1088,291 1094,314 1084,363 1075,375 1061,371'],
+        '1109,296'),
+    'A2': (
+        '1132,187 1268,276 1354,336 1360,403 1358,530',
+        ['1253,275 1261,259 1282,265 1334,296 1366,322 1380,347 1385,395 1379,417 1358,429 1340,416 1337,374 1323,338 1290,308',
+         '1333,480 1338,469 1354,467 1364,473 1361,489 1348,497 1336,492'],
+        '1338,514'),
+    'A3': (
+        '1395,583 1614,645 1770,662 1910,626 2007,711',
+        ['1588,650 1603,633 1638,644 1680,652 1767,648 1812,644 1873,622 1919,612 1940,620 1966,649 1988,704 1972,724 1941,713 1914,660 1890,652 1827,678 1776,687 1695,694 1645,685 1598,669'],
+        '1871,669 1895,670 1914,677 2004,682 2023,725'),
+    'A4': (
+        '2157,907 2132,741 2050,561 2035,489',
+        ['2035,506 2048,499 2059,527 2073,554 2089,582 2107,616 2120,651 2144,708 2143,738 2131,757 2115,744 2106,704 2088,658 2061,613 2040,561'],
+        '2025,514 2097,692'),
+    'A5': (
+        '1847,480 1687,459 1518,425 1478,420',
+        ['1491,419 1523,406 1564,411 1619,426 1678,443 1729,457 1738,479 1726,487 1653,479 1604,464 1556,452 1516,441 1495,432'],
+        '1471,441'),
+    'A6': (
+        '1401,323 1584,366 1734,410 1827,437',
+        ['1544,361 1555,347 1599,354 1664,371 1716,383 1767,401 1781,417 1771,434 1744,434 1681,417 1621,400 1572,389 1548,380'],
+        '1797,430 1817,404'),
+    'A7': (
+        '1741,332 1554,290 1392,239 1234,165 1148,133',
+        ['1160,133 1179,142 1207,136 1244,150 1325,186 1391,209 1456,240 1515,269 1582,278 1594,294 1587,308 1550,307 1493,288 1435,286 1392,265 1334,243 1291,223 1235,184 1180,157 1161,148'],
+        '1124,131 1190,120 1229,195 1256,211 1440,227 1470,234 1500,247 1530,261 1555,263 1394,286 1492,302'),
+    'A8': (
+        '1312,130 1206,85 1148,53',
+        ['1158,63 1177,57 1216,74 1244,90 1241,105 1210,94 1171,82'],
+        '1176,46'),
+    'A9': (
+        '1057,124 1016,321 975,445 928,500',
+        ['1016,227 1028,212 1045,215 1050,229 1041,264 1030,343 1014,379 984,456 971,479 952,480 943,462 950,434 978,394 992,342 1001,275'],
+        '949,508'),
+    'B1': (
+        '910,583 1060,717 1199,836 1286,899',
+        ['977,633 986,620 1007,624 1062,666 1117,720 1167,763 1221,807 1215,843 1226,864 1240,862 1249,844 1264,835 1271,850 1268,867 1252,877 1234,885 1206,871 1180,848 1122,804 1090,773 1070,735 1023,705'],
+        '1045,729 1109,799 1232,836 1252,896 1292,870'),
+    'B2': (
+        '1480,936 1610,963 1696,965',
+        ['1569,968 1582,946 1625,944 1654,951 1667,973 1653,990 1594,987 1573,982'],
+        '1680,948 1724,966 1688,987'),
+    'B3': (
+        '1530,886 1702,850 1871,828 2020,885 2073,913',
+        ['1684,856 1719,842 1754,818 1811,816 1882,819 1927,827 1976,851 2044,873 2042,897 2011,905 1973,888 1939,861 1914,865 1868,841 1837,852 1740,862 1689,866'],
+        '1823,875 1856,853 1880,869 1940,871 2039,908 2068,890 2086,886'),
+    'B4': (
+        '2218,1073 2209,979 2222,922',
+        ['2199,1047 2197,1000 2194,959 2207,953 2222,955 2226,976 2217,1022 2220,1045'],
+        '2204,943 2239,949'),
+    'B5': (
+        '2087,845 2009,798 1943,782',
+        ['1970,795 1986,786 2028,799 2050,816 2041,831 2010,824 1982,811'],
+        '1964,773'),
+    'B6': (
+        '1923,743 1745,751 1642,743 1500,673 1368,627',
+        ['1381,636 1419,637 1461,640 1526,667 1598,706 1683,730 1748,734 1792,732 1803,749 1790,764 1718,767 1655,765 1616,749 1553,722 1490,691 1443,670 1399,656'],
+        '1395,622 1364,657'),
+    'B7': (
+        '1209,548 1237,413 1237,338',
+        ['1216,401 1225,380 1234,373 1242,379 1261,386 1264,410 1249,427 1224,422'],
+        '1219,359 1254,359'),
+    'B8': (
+        '1130,373 1198,580 1243,709 1320,804',
+        ['1163,535 1171,515 1187,514 1196,533 1207,571 1202,598 1181,605 1170,581',
+         '1190,627 1203,612 1224,620 1246,653 1257,677 1260,708 1274,735 1303,750 1314,767 1298,783 1274,782 1240,751 1227,709 1199,665'],
+        '1271,706 1300,793 1292,815'),
+    'B9': (
+        '1228,801 1134,680 1106,594 998,560',
+        ['1040,516 1054,507 1090,522 1121,554 1142,589 1134,610 1104,620 1092,578 1070,544 1048,536'],
+        '1024,559 1061,568 1117,709'),
+    'C1': (
+        '505,803 363,979 279,1040 187,1091',
+        ['207,1074 219,1055 263,1033 317,1016 335,1000 344,977 376,947 405,918 427,918 436,930 409,964 375,999 333,1026 286,1064 247,1074 214,1086'],
+        '321,996 243,1087 205,1104'),
+    'C2': (
+        '135,1198 321,1218 408,1230 541,1191',
+        ['257,1211 273,1197 347,1200 390,1206 420,1228 411,1248 389,1254 324,1240 279,1232',
+         '460,1219 469,1199 493,1197 506,1212 500,1231 476,1237'],
+        '446,1252 509,1181 528,1209'),
+    'C3': (
+        '597,1214 450,1311 365,1341 356,1452 383,1535',
+        ['492,1271 504,1289 470,1322 439,1345 392,1341 368,1354 371,1399 366,1438 381,1485 372,1505 345,1494 339,1451 346,1380 337,1344 351,1324 397,1310 442,1293'],
+        '379,1362 399,1364 396,1489 366,1522'),
+    'C4': (
+        '245,1523 314,1582 358,1652',
+        ['303,1579 318,1570 338,1588 344,1612 329,1627 311,1616'],
+        '365,1634'),
+    'C5': (
+        '426,1643 648,1627 799,1597 1012,1592',
+        ['555,1645 567,1633 607,1628 685,1617 764,1594 838,1582 927,1570 984,1586 973,1599 931,1606 837,1616 777,1620 711,1638 610,1657 568,1658'],
+        '724,1643 989,1609'),
+    'C6': (
+        '1136,1575 935,1429 903,1333 860,1240 874,1195',
+        ['983,1491 934,1464 901,1436 884,1395 877,1345 845,1280 838,1245 859,1213 870,1214 866,1247 877,1273 906,1328 919,1377 936,1417 983,1451 1008,1477 1004,1493'],
+        ''),
+    'C7': (
+        '819,1180 806,1391 788,1466 674,1510 475,1569',
+        ['787,1313 801,1295 820,1301 826,1321 815,1383 811,1423 788,1427 785,1412 796,1372',
+         '491,1564 498,1544 559,1528 630,1505 671,1489 707,1466 736,1462 750,1481 737,1498 680,1519 626,1537 549,1561 519,1570'],
+        '776,1439 741,1448 499,1576'),
+    'C8': (
+        '460,1510 610,1460 710,1384 749,1260 755,1193',
+        ['590,1443 604,1446 626,1423 666,1392 694,1367 712,1363 728,1375 719,1398 659,1440 607,1476 583,1468',
+         '716,1311 736,1257 735,1227 748,1214 764,1225 759,1264 746,1327 728,1336'],
+        '707,1346 741,1367 742,1177 773,1211'),
+    'C9': (
+        '665,1191 728,1008 751,908 787,787',
+        ['705,1042 718,985 725,921 744,887 762,887 768,901 760,945 761,991 749,1034 727,1063 710,1058'],
+        '763,789 808,777'),
+}
 
-# From castrop.course.json referenceOverlays[0] (exact satellite -> course transform)
-SC = 0.7971014492753623
-CX = 1173.0
-CY = 864.0
+# Dark water and adjacent woodland have similar RGB values. Follow the
+# visible banks, using the course sketch to distinguish ponds from shadows.
+PONDS = {
+    'B3': '1753,954 1765,935 1790,928 1829,938 1814,957 1770,971',
+    'C6': '881,1223 896,1177 906,1178 909,1234 902,1272 884,1252',
+    'C7': '820,1298 826,1280 842,1273 849,1290 833,1306',
+    'C9': '770,943 777,913 790,926 816,984 818,1001 801,1013 778,1009',
+}
+
+
+def points(text):
+    return [tuple(map(int, pair.split(','))) for pair in text.split()]
 
 
 def px_to_world(px: float, py: float) -> tuple[float, float]:
@@ -46,133 +168,6 @@ def world_to_px(wx: float, wz: float) -> tuple[float, float]:
 
 def poly_world(pts_px: list[tuple[float, float]]) -> list[dict[str, float]]:
     return [{"x": x, "z": z} for x, z in (px_to_world(px, py) for px, py in pts_px)]
-
-
-def catmull_rom_closed(pts: list[tuple[float, float]], subdiv: int = 2) -> list[tuple[float, float]]:
-    n = len(pts)
-    if n < 3 or subdiv <= 1:
-        return pts
-    out: list[tuple[float, float]] = []
-    for i in range(n):
-        p0 = pts[(i - 1) % n]
-        p1 = pts[i]
-        p2 = pts[(i + 1) % n]
-        p3 = pts[(i + 2) % n]
-        for s in range(subdiv):
-            t = s / subdiv
-            t2 = t * t
-            t3 = t2 * t
-            x = 0.5 * (
-                2 * p1[0]
-                + (-p0[0] + p2[0]) * t
-                + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
-                + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
-            )
-            y = 0.5 * (
-                2 * p1[1]
-                + (-p0[1] + p2[1]) * t
-                + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
-                + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
-            )
-            out.append((x, y))
-    return out
-
-
-def build_fairway_contour(
-    path_w: list[dict[str, float]],
-) -> list[dict[str, float]]:
-    """Build a smooth closed organic fairway contour polygon around a curved fairwayPath."""
-    # Sample dense centerline using simple quadratic corner rounding
-    pts = [(p["x"], p["z"], p["halfWidth"]) for p in path_w]
-    if len(pts) < 2:
-        return []
-    samples: list[tuple[float, float, float]] = []
-    # Start slightly past tee box so tee sits cleanly in its own box, end just short of green
-    total_segs = len(pts) - 1
-    for i in range(total_segs):
-        ax, az, aw = pts[i]
-        bx, bz, bw = pts[i + 1]
-        seg_len = math.hypot(bx - ax, bz - az)
-        steps = max(2, int(round(seg_len / 28.0)))
-        for s in range(steps):
-            if i > 0 and s == 0:
-                continue
-            t = s / steps
-            samples.append((ax + (bx - ax) * t, az + (bz - az) * t, aw + (bw - aw) * t))
-    samples.append(pts[-1])
-
-    # Keep fairway from swallowing the tee (trim first ~14% of first leg) and leave subtle apron before green
-    if len(samples) >= 4:
-        first_x, first_z, first_w = samples[0]
-        sec_x, sec_z, _ = samples[1]
-        dx0, dz0 = sec_x - first_x, sec_z - first_z
-        l0 = math.hypot(dx0, dz0)
-        if l0 > 18.0:
-            shift = min(22.0, l0 * 0.45)
-            samples[0] = (first_x + dx0 / l0 * shift, first_z + dz0 / l0 * shift, max(8.5, first_w))
-
-    # Compute left/right offset rings with subtle organic width taper
-    left: list[tuple[float, float]] = []
-    right: list[tuple[float, float]] = []
-    n = len(samples)
-    for i in range(n):
-        prev_p = samples[max(0, i - 1)]
-        next_p = samples[min(n - 1, i + 1)]
-        tx = next_p[0] - prev_p[0]
-        tz = next_p[1] - prev_p[1]
-        tl = math.hypot(tx, tz) or 1.0
-        nx, nz = -tz / tl, tx / tl
-        u = i / max(1, n - 1)
-        # Taper slightly at tee end and approach end
-        taper = 1.0
-        if u < 0.1:
-            taper = 0.72 + 2.8 * u
-        elif u > 0.9:
-            taper = 0.78 + 2.2 * (1.0 - u)
-        hw = samples[i][2] * taper
-        left.append((samples[i][0] + nx * hw, samples[i][1] + nz * hw))
-        right.append((samples[i][0] - nx * hw, samples[i][1] - nz * hw))
-
-    # Rounded end caps
-    ax, az, aw = samples[0]
-    tx0, tz0 = samples[1][0] - ax, samples[1][1] - az
-    l0 = math.hypot(tx0, tz0) or 1.0
-    start_cap = (ax - tx0 / l0 * aw * 0.45, az - tz0 / l0 * aw * 0.45)
-
-    ex, ez, ew = samples[-1]
-    tx1, tz1 = ex - samples[-2][0], ez - samples[-2][1]
-    l1 = math.hypot(tx1, tz1) or 1.0
-    end_cap = (ex + tx1 / l1 * ew * 0.35, ez + tz1 / l1 * ew * 0.35)
-
-    ring = [start_cap] + left + [end_cap] + list(reversed(right))
-    # Subsample slightly to keep JSON compact (course.ts runs Catmull-Rom 4x at runtime)
-    if len(ring) > 20:
-        keep_idx = sorted(set(int(round(i * (len(ring) - 1) / 17)) for i in range(18)))
-        ring = [ring[k] for k in keep_idx]
-    return [{"x": round(x, 2), "z": round(z, 2)} for x, z in ring]
-
-
-def build_green_contour(
-    gx: float, gz: float, rx: float, rz: float, rot: float, seed: int
-) -> list[dict[str, float]]:
-    cos_r = math.cos(rot)
-    sin_r = math.sin(rot)
-    pts: list[dict[str, float]] = []
-    n = 10
-    p1 = seed * 1.7 + 0.4
-    p2 = seed * 2.3 + 1.1
-    for i in range(n):
-        a = (i / n) * 2.0 * math.pi
-        wobble = 1.0 + 0.08 * math.sin(2 * a + p1) + 0.06 * math.cos(3 * a + p2)
-        lx = math.cos(a) * rx * wobble
-        lz = math.sin(a) * rz * wobble
-        pts.append(
-            {
-                "x": round(gx + lx * cos_r - lz * sin_r, 2),
-                "z": round(gz + lx * sin_r + lz * cos_r, 2),
-            }
-        )
-    return pts
 
 
 def path_length(pts: list[tuple[float, float]]) -> float:
@@ -193,220 +188,6 @@ def fit_tee_to_distance(
     seg0 = math.hypot(dx, dz) or 1.0
     ratio = need_first / seg0
     return (round(x1 + dx * ratio, 4), round(z1 + dz * ratio, 4))
-
-
-def read_sat_rgb(sat_path: Path) -> np.ndarray:
-    tmp_bmp = OUT_DIR / "_sat_refine_tmp.bmp"
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["sips", "-s", "format", "bmp", str(sat_path), "--out", str(tmp_bmp)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    raw = tmp_bmp.read_bytes()
-    tmp_bmp.unlink(missing_ok=True)
-    off = struct.unpack("<I", raw[10:14])[0]
-    w, h = struct.unpack("<ii", raw[18:26])
-    bpp = struct.unpack("<H", raw[28:30])[0]
-    top_down = h < 0
-    h = abs(h)
-    ch = bpp // 8
-    stride = ((w * ch + 3) // 4) * 4
-    arr = np.frombuffer(raw[off : off + stride * h], dtype=np.uint8).reshape((h, stride))
-    arr = arr[:, : w * ch].reshape((h, w, ch))
-    if not top_down:
-        arr = arr[::-1]
-    return arr[:, :, :3][:, :, ::-1].copy()
-
-
-# ---------------------------------------------------------------------------
-# All 27 holes carefully digitized from quad_a.png / quad_b.png / quad_c.png
-# (pixel coordinates on 2346x1728 course_satellite.png)
-# Format per hole:
-#   route: list of (px, py, halfWidth_m) from men's tee along mowed fairway to green center
-#   green: (rx_m, rz_m, rot_rad)
-#   bunkers: list of (px, py, rx_m, rz_m, rot_rad)
-#   water: list of (px, py, rx_m, rz_m, rot_rad)
-# ---------------------------------------------------------------------------
-HOLE_SPECS: dict[int, dict[str, Any]] = {
-    # --- Schleife A · Barbachtal (1..9) ---
-    1: {  # A1 Par 3 167/140m (SW -> NE)
-        "route": [(955, 488, 6), (1026, 395, 11), (1092, 285, 11)],
-        "green": (11.5, 15.0, 0.45),
-        "bunkers": [(1082, 280, 4.5, 8.0, 0.4), (1106, 268, 4.0, 6.5, 0.3)],
-        "water": [],
-    },
-    2: {  # A2 Par 4 360/315m (NW -> SE bending south along fairway to green)
-        "route": [(1160, 212, 6), (1265, 275, 16), (1362, 370, 15), (1355, 515, 12)],
-        "green": (12.0, 14.0, 0.1),
-        "bunkers": [(1342, 515, 4.8, 8.5, 0.15), (1245, 315, 5.5, 4.0, 0.5)],
-        "water": [],
-    },
-    3: {  # A3 Par 5 513/474m (W -> E curving around woodland edge to green)
-        "route": [(1412, 608, 6), (1545, 648, 17), (1715, 668, 17), (1880, 640, 16), (1998, 706, 12)],
-        "green": (14.5, 11.5, -0.35),
-        "bunkers": [(1878, 668, 5.0, 9.0, 0.2), (1910, 666, 4.5, 7.5, 0.2), (2005, 692, 5.5, 10.0, -0.4)],
-        "water": [],
-    },
-    4: {  # A4 Par 4 348/307m (SE -> NW along eastern forest ravine)
-        "route": [(2162, 872, 6), (2112, 680, 15), (2034, 480, 11)],
-        "green": (11.0, 14.5, -0.3),
-        "bunkers": [(2048, 496, 4.5, 7.0, -0.3)],
-        "water": [],
-    },
-    5: {  # A5 Par 4 317/278m (E -> W along middle-north meadow)
-        "route": [(1840, 420, 6), (1680, 412, 16), (1471, 422, 11)],
-        "green": (14.0, 11.0, 0.1),
-        "bunkers": [(1474, 442, 7.0, 4.2, 0.15)],
-        "water": [],
-    },
-    6: {  # A6 Par 4 350/269m (W -> E parallel north of A5)
-        "route": [(1385, 315, 6), (1560, 355, 16), (1725, 385, 15), (1808, 434, 12)],
-        "green": (13.0, 12.0, 0.2),
-        "bunkers": [(1518, 286, 8.0, 4.5, 0.35), (1792, 412, 7.0, 4.2, 0.4), (1822, 445, 5.5, 4.0, -0.4)],
-        "water": [],
-    },
-    7: {  # A7 Par 5 506/443m (E -> WNW along long northern fairway with bunker chain)
-        "route": [(1760, 340, 6), (1560, 275, 17), (1355, 200, 17), (1145, 130, 11)],
-        "green": (12.5, 13.5, 0.35),
-        "bunkers": [
-            (1532, 232, 10.0, 4.8, 0.35),
-            (1476, 222, 9.0, 4.5, 0.35),
-            (1388, 202, 10.0, 4.6, 0.35),
-            (1265, 178, 8.0, 4.5, 0.4),
-            (1132, 115, 6.0, 4.0, 0.4),
-        ],
-        "water": [],
-    },
-    8: {  # A8 Par 3 141/113m (E -> W on northernmost plateau)
-        "route": [(1302, 92, 6), (1220, 74, 10), (1137, 53, 11)],
-        "green": (12.5, 11.5, 0.2),
-        "bunkers": [(1175, 45, 7.0, 4.0, 0.2), (1112, 58, 5.0, 3.8, 0.3)],
-        "water": [],
-    },
-    9: {  # A9 Par 4 318/278m (N -> S along western edge back to clubhouse)
-        "route": [(1048, 128, 6), (1000, 290, 15), (962, 420, 14), (928, 505, 11)],
-        "green": (12.0, 12.5, 0.2),
-        "bunkers": [(945, 495, 5.5, 4.0, 0.3)],
-        "water": [],
-    },
-    # --- Schleife B · Frohlinde (10..18) ---
-    10: {  # B1 Par 4 389/344m (NW -> SE hugging east side of Dortmunder Str.)
-        "route": [(925, 560, 6), (1055, 680, 16), (1182, 795, 16), (1276, 892, 12)],
-        "green": (12.5, 13.0, 0.5),
-        "bunkers": [
-            (1038, 725, 8.0, 4.5, 0.7),
-            (1075, 758, 8.5, 4.2, 0.7),
-            (1142, 772, 7.5, 4.5, 0.6),
-            (1265, 875, 5.5, 4.2, 0.6),
-        ],
-        "water": [],
-    },
-    11: {  # B2 Par 3 173/154m (W -> E to green framed by white bunkers)
-        "route": [(1475, 976, 6), (1585, 965, 10), (1689, 960, 11)],
-        "green": (13.0, 12.0, 0.0),
-        "bunkers": [(1694, 940, 8.0, 4.2, 0.2), (1696, 982, 8.0, 4.2, -0.15)],
-        "water": [],
-    },
-    12: {  # B3 Par 5 449/400m (WSW -> ENE along southern fairway north of pond)
-        "route": [(1515, 922, 6), (1680, 868, 17), (1850, 845, 17), (1990, 872, 15), (2068, 912, 12)],
-        "green": (13.0, 12.0, 0.15),
-        "bunkers": [(1850, 882, 7.5, 4.2, 0.2), (1890, 868, 7.0, 4.2, 0.1), (2058, 895, 6.0, 4.2, 0.3)],
-        "water": [(1795, 948, 22.0, 11.5, -0.25)],
-    },
-    13: {  # B4 Par 3 123/115m (SE -> NW across Barbach valley)
-        "route": [(2295, 1015, 6), (2248, 962, 10), (2202, 910, 11)],
-        "green": (12.0, 13.5, 0.45),
-        "bunkers": [(2214, 925, 6.0, 4.0, 0.6), (2238, 918, 6.5, 4.0, 0.5)],
-        "water": [],
-    },
-    14: {  # B5 Par 3 127/113m (E -> W)
-        "route": [(2092, 818, 6), (2018, 795, 10), (1946, 776, 11)],
-        "green": (13.0, 11.5, 0.2),
-        "bunkers": [(1968, 766, 6.0, 4.0, 0.2)],
-        "water": [],
-    },
-    15: {  # B6 Par 5 456/401m (E -> W curved fairway past Gutshof back to clubhouse valley)
-        "route": [(1905, 760, 6), (1740, 745, 16), (1560, 708, 16), (1380, 622, 12)],
-        "green": (12.5, 13.0, 0.3),
-        "bunkers": [(1545, 690, 8.0, 4.2, 0.2), (1412, 624, 6.0, 4.5, 0.2)],
-        "water": [],
-    },
-    16: {  # B7 Par 3 169/149m (SW -> NE to bunker-guarded green)
-        "route": [(1175, 558, 6), (1205, 455, 10), (1228, 359, 11)],
-        "green": (12.0, 13.5, 0.1),
-        "bunkers": [(1215, 352, 4.8, 7.5, 0.2), (1245, 360, 5.0, 7.0, 0.1)],
-        "water": [],
-    },
-    17: {  # B8 Par 4 378/334m (NNW -> SSE along central fairway beside B1)
-        "route": [(1120, 380, 6), (1182, 530, 16), (1252, 675, 16), (1314, 785, 12)],
-        "green": (12.0, 13.0, 0.3),
-        "bunkers": [(1268, 680, 5.0, 8.0, 0.35), (1296, 770, 5.0, 8.0, 0.3)],
-        "water": [],
-    },
-    18: {  # B9 Par 4 286/243m (SE -> NW parallel back toward clubhouse)
-        "route": [(1228, 825, 6), (1120, 700, 15), (998, 565, 12)],
-        "green": (13.0, 11.5, -0.35),
-        "bunkers": [(1110, 735, 8.0, 4.2, 0.6), (1035, 588, 6.5, 4.2, 0.5), (1012, 550, 6.0, 4.2, 0.4)],
-        "water": [],
-    },
-    # --- Schleife C · Wollental (19..27) ---
-    19: {  # C1 Par 4 348/289m (NE -> SW along Neuer Hellweg)
-        "route": [(496, 822, 6), (345, 955, 15), (185, 1085, 12)],
-        "green": (14.0, 12.0, -0.55),
-        "bunkers": [(308, 978, 8.5, 4.5, -0.6), (225, 1072, 6.5, 4.0, -0.5)],
-        "water": [],
-    },
-    20: {  # C2 Par 4 322/261m (W -> E gentle curve keeping tee on mowed fairway)
-        "route": [(142, 1185, 6), (280, 1228, 16), (425, 1212, 15), (522, 1198, 12)],
-        "green": (13.5, 12.0, 0.0),
-        "bunkers": [(465, 1235, 7.5, 4.2, 0.1), (520, 1212, 6.5, 4.2, 0.0)],
-        "water": [],
-    },
-    21: {  # C3 Par 4 364/318m (NE -> SW -> S curving around tree island)
-        "route": [(580, 1265, 6), (425, 1345, 16), (370, 1445, 15), (372, 1538, 12)],
-        "green": (13.0, 12.5, 0.05),
-        "bunkers": [(385, 1392, 5.0, 7.5, 0.1), (366, 1528, 6.0, 4.2, 0.1)],
-        "water": [],
-    },
-    22: {  # C4 Par 3 150/128m (NW -> SE in southern corner)
-        "route": [(244, 1500, 6), (305, 1570, 10), (364, 1640, 11)],
-        "green": (12.0, 12.5, 0.4),
-        "bunkers": [(350, 1630, 5.5, 4.0, 0.5)],
-        "water": [],
-    },
-    23: {  # C5 Par 5 468/384m (W -> E along southernmost boundary)
-        "route": [(420, 1642, 6), (620, 1618, 16), (820, 1606, 16), (1008, 1602, 12)],
-        "green": (13.5, 11.5, 0.0),
-        "bunkers": [(710, 1634, 8.5, 4.2, 0.0), (985, 1610, 6.0, 4.2, 0.1)],
-        "water": [],
-    },
-    24: {  # C6 Par 4 398/327m (SE -> NW bending north past Wollental pond)
-        "route": [(1082, 1545, 6), (955, 1445, 16), (892, 1300, 16), (870, 1165, 12)],
-        "green": (12.5, 13.0, -0.15),
-        "bunkers": [(862, 1185, 5.5, 4.2, 0.0)],
-        "water": [(892, 1248, 12.0, 21.0, -0.45)],
-    },
-    25: {  # C7 Par 5 486/438m (SW -> NE curving north past pond)
-        "route": [(585, 1540, 6), (725, 1468, 16), (802, 1350, 15), (848, 1185, 14), (869, 1088, 11)],
-        "green": (12.0, 12.5, -0.2),
-        "bunkers": [(715, 1412, 8.0, 4.5, 0.4), (775, 1412, 7.5, 4.5, 0.35), (855, 1105, 5.0, 4.0, 0.2)],
-        "water": [(880, 1152, 10.5, 18.0, -0.35)],
-    },
-    26: {  # C8 Par 4 376/312m (SW -> NE straight up middle Wollental corridor)
-        "route": [(465, 1532, 6), (605, 1418, 16), (710, 1295, 15), (748, 1192, 12)],
-        "green": (12.5, 13.0, -0.25),
-        "bunkers": [(698, 1365, 7.5, 4.5, 0.3), (758, 1200, 5.0, 7.5, 0.1)],
-        "water": [],
-    },
-    27: {  # C9 Par 4 336/297m (S -> N beside driving range and pond back to clubhouse)
-        "route": [(685, 1175, 6), (726, 995, 15), (770, 865, 14), (790, 788, 11)],
-        "green": (12.5, 13.0, -0.1),
-        "bunkers": [(782, 770, 6.0, 4.0, 0.1), (802, 795, 5.0, 7.0, 0.1)],
-        "water": [(794, 922, 10.0, 24.0, -0.02)],
-    },
-}
 
 
 def build_assets() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -430,389 +211,295 @@ def build_assets() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     for idx, (fpx, fpy) in enumerate([(620, 815), (678, 865), (605, 935), (672, 975)]):
         add_struct(f"range-flag-{idx+1}", "practice_flag", fpx, fpy)
     # Ü-Grün & Chippen/Pitchen flags
-    add_struct("uebungsgruen-flag", "practice_flag", 772, 745)
-    add_struct("chipping-flag-e", "practice_flag", 932, 872)
+    add_struct("uebungsgruen-flag", "practice_flag", 791, 703)
+    add_struct("chipping-flag-e", "practice_flag", 957, 917)
 
     shared_zones: list[dict[str, Any]] = [
         {
             "id": "driving-range",
             "surface": "driving_range",
-            "contour": poly_world([(578, 722), (732, 728), (702, 1005), (548, 998)]),
+            "contour": poly_world([(562, 755), (590, 708), (675, 695), (694, 747), (689, 875), (669, 1004), (640, 1019), (559, 1003), (548, 942), (544, 833)]),
         },
         {
             "id": "uebungsgruen",
             "surface": "green",
-            "contour": poly_world([(758, 718), (788, 724), (792, 768), (762, 772), (750, 748)]),
+            "contour": poly_world([(780, 681), (788, 678), (803, 682), (805, 711), (799, 730), (784, 731), (777, 720)]),
         },
         {
             "id": "chipping-green-east",
             "surface": "green",
-            "contour": poly_world([(902, 845), (955, 842), (968, 882), (935, 902), (898, 882)]),
+            "contour": poly_world([(944, 904), (952, 899), (965, 905), (971, 920), (964, 932), (949, 925)]),
         },
         {
             "id": "practice-bunker",
             "surface": "bunker",
             "depth": 0.55,
-            "contour": poly_world([(902, 888), (924, 892), (920, 908), (898, 904)]),
+            "contour": poly_world([(928, 915), (935, 911), (939, 927), (930, 927)]),
         },
         {
             "id": "pond-a1-a9",
             "surface": "water",
             "depth": 0.45,
-            "contour": poly_world([(874, 442), (902, 434), (922, 456), (918, 488), (890, 496), (866, 474)]),
+            "contour": poly_world([(885, 450), (905, 430), (921, 426), (930, 440), (926, 452), (929, 478), (911, 483), (892, 500)]),
         },
     ]
     return structures, shared_zones
 
 
-def extract_forest_trees(
-    sat_rgb: np.ndarray,
-    holes: list[dict[str, Any]],
-    shared_zones: list[dict[str, Any]],
-    structures: list[dict[str, Any]],
-    bounds: dict[str, float],
-) -> list[dict[str, Any]]:
-    """Sample dense, realistic woodland & bushes directly from the satellite tree canopy mask."""
-    h, w, _ = sat_rgb.shape
-    rgb = sat_rgb.astype(np.float32) / 255.0
-    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+def pixel(point):
+    return tuple(round(v) for v in world_to_px(point['x'], point['z']))
 
-    # Woodland canopy in Google Maps NRW imagery: cooler/darker green (blue cast in shadows)
-    # Fairways have lum=0.49..0.61 and g-b=+0.11..+0.18; forest has lum=0.14..0.41 and g-b<+0.05
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    green_dom = (g - r > 0.032)
-    cool_canopy = (g - b < 0.055) & (lum > 0.12) & (lum < 0.41)
-    # Exclude smooth crop fields / asphalt via subtle local canopy variance
-    mean_l = uniform_filter(lum, size=9)
-    var_l = uniform_filter((lum - mean_l) ** 2, size=9)
-    textured = var_l > 0.00045
-    forest_mask = green_dom & cool_canopy & textured
 
-    # Slightly erode noisy specks, then gently fill small gaps inside canopy
-    forest_mask = binary_erosion(forest_mask, iterations=1)
-    forest_mask = binary_dilation(forest_mask, iterations=2)
+def polygon(zone):
+    return np.array([pixel(p) for p in zone['contour']], dtype=np.int32)
 
-    # Exclude town/crop rectangles outside the golf course grounds (NW residential, far SE town, NE road)
-    yy, xx = np.mgrid[0:h, 0:w]
-    # NW crop fields & housing north-west of Neuer Hellweg + Dortmunder Str.
-    ne_line_y = 530.0 - (xx - 804.0) * 0.62
-    dort_line_x = 804.0 + (yy - 529.0) * 0.62
-    forest_mask &= ~((xx < 640) & (yy < ne_line_y + 10))
-    forest_mask &= ~((xx < 780) & (yy < 450))
-    # Residential Frohlinde south-east of Dortmunder Str.
-    forest_mask &= ~((yy > 1020) & (xx > 1050) & (xx < 1950))
-    # Parking lot corridor east of clubhouse
-    forest_mask &= ~((xx > 815) & (xx < 935) & (yy > 610) & (yy < 760))
-    # Industrial block far SW
-    forest_mask &= ~((xx < 170) & (yy > 1250))
 
-    # Build exclusion grid in satellite pixel space (2x downsampled for speed)
-    # Keep trees strictly off fairways, greens, tees, bunkers, ponds, driving range, buildings, roads/parking
-    def point_to_seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-        dx, dy = bx - ax, by - ay
-        lsq = dx * dx + dy * dy
-        if lsq < 1e-6:
-            return math.hypot(px - ax, py - ay)
-        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / lsq))
-        return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+def outline(points_px, center=None):
+    xy = np.array(points_px)
+    mid = (xy.min(0) + xy.max(0)) / 2 if center is None else np.array(center)
+    rx, rz = np.abs(xy - mid).max(0) * SC
+    x, z = px_to_world(*mid)
+    return dict(x=float(x), z=float(z), rx=round(float(rx), 2), rz=round(float(rz), 2),
+                contour=poly_world(xy.tolist()))
 
-    def dist_to_corridor_m(wx: float, wz: float) -> tuple[float, float]:
-        min_fw = 9999.0
-        min_hard = 9999.0
-        for hole in holes:
-            fp = hole["fairwayPath"]
-            for i in range(len(fp) - 1):
-                a, b_p = fp[i], fp[i + 1]
-                d = point_to_seg_dist(wx, wz, a["x"], a["z"], b_p["x"], b_p["z"])
-                hw = 0.5 * (a["halfWidth"] + b_p["halfWidth"])
-                min_fw = min(min_fw, d - hw)
-            for tee in (hole["teeMen"], hole["teeWomen"]):
-                min_hard = min(min_hard, math.hypot(wx - tee["x"], wz - tee["z"]) - 10.0)
-            gr = hole["green"]
-            min_hard = min(min_hard, math.hypot(wx - gr["x"], wz - gr["z"]) - max(gr["rx"], gr["rz"]) - 8.0)
-            for bk in hole["bunkers"]:
-                min_hard = min(min_hard, math.hypot(wx - bk["x"], wz - bk["z"]) - max(bk["rx"], bk["rz"]) - 5.0)
-            for wa in hole["water"]:
-                min_hard = min(min_hard, math.hypot(wx - wa["x"], wz - wa["z"]) - max(wa["rx"], wa["rz"]) - 7.0)
-        for sz in shared_zones:
-            cnt = sz["contour"]
-            if len(cnt) >= 3:
-                xs = [p["x"] for p in cnt]
-                zs = [p["z"] for p in cnt]
-                if min(xs) - 10 <= wx <= max(xs) + 10 and min(zs) - 10 <= wz <= max(zs) + 10:
-                    # Simple bbox clearance for driving range / practice areas / pond
-                    dx_b = max(0.0, min(xs) - wx, wx - max(xs))
-                    dz_b = max(0.0, min(zs) - wz, wz - max(zs))
-                    min_hard = min(min_hard, math.hypot(dx_b, dz_b) - 8.0)
-        for st in structures:
-            if st["kind"] != "practice_flag":
-                min_hard = min(min_hard, math.hypot(wx - st["x"], wz - st["z"]) - 18.0)
-        return min_fw, min_hard
 
-    # Restrict trees to Castrop golf grounds + immediate perimeter (avoid placing thousands in far town)
-    trees: list[dict[str, Any]] = []
-    # Keep deterministic pseudo-random jitter
-    def hash01(ix: int, iz: int, salt: int = 0) -> float:
-        v = math.sin(ix * 127.1 + iz * 311.7 + salt * 74.7) * 43758.5453
-        return v - math.floor(v)
+def components(mask):
+    contours, _ = cv.findContours(mask.astype('uint8'), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+    return [c for c in contours if cv.contourArea(c) > 16]
 
-    # First pass: dense woodland edge (14 m step, 7..46 m from fairways)
-    # Second pass: broader backdrop forest (26 m step, 46..165 m from fairways)
-    placed: list[tuple[float, float]] = []
 
-    def try_place(wx: float, wz: float, min_gap: float, seed_a: int, seed_b: int, is_edge: bool) -> None:
-        if not (bounds["minX"] + 15 <= wx <= bounds["maxX"] - 15 and bounds["minZ"] + 15 <= wz <= bounds["maxZ"] - 15):
-            return
-        px_f, py_f = world_to_px(wx, wz)
-        ipx, ipy = int(round(px_f)), int(round(py_f))
-        if not (4 <= ipx < w - 4 and 4 <= ipy < h - 4):
-            return
-        if not forest_mask[ipy, ipx]:
-            return
-        min_fw, min_hard = dist_to_corridor_m(wx, wz)
-        if min_fw < 7.5 or min_hard < 2.0:
-            return
-        if is_edge and min_fw > 46.0:
-            return
-        if not is_edge and (min_fw <= 46.0 or min_fw > 155.0):
-            return
-        mg_sq = min_gap * min_gap
-        for ex, ez in placed:
-            if (wx - ex) ** 2 + (wz - ez) ** 2 < mg_sq:
-                return
-        placed.append((wx, wz))
-        hk = hash01(seed_a, seed_b, 1)
-        hs = hash01(seed_a, seed_b, 2)
-        if is_edge and hk > 0.84:
-            kind = "bush"
-            scale = round(0.85 + 0.55 * hs, 2)
-        elif hk < 0.56:
-            kind = "deciduous"
-            scale = round(0.82 + 0.48 * hs, 2)
-        elif hk < 0.72:
-            kind = "poplar"
-            scale = round(0.85 + 0.42 * hs, 2)
-        else:
-            kind = "pine"
-            scale = round(0.78 + 0.45 * hs, 2)
-        trees.append({"x": round(wx, 1), "z": round(wz, 1), "scale": scale, "kind": kind})
+# A few very narrow lips cross over when interpolated through every
+# detected corner. Follow their two banks separately at these locations.
+SAND_BANKS = {
+    (1440, 227): '1421,225 1428,219 1453,220 1456,226 1450,239 1443,238 1438,232 1424,231',
+    (1500, 247): '1481,247 1492,236 1506,244 1517,246 1520,252 1515,255 1499,257 1493,247 1484,251',
+    (1724, 966): '1711,948 1723,956 1730,971 1725,975 1719,959',
+    (2025, 514): '2017,507 2021,506 2031,513 2032,528 2028,525 2026,516 2018,511',
+    (2023, 725): '2022,702 2026,704 2030,719 2023,728 2020,726 2025,717',
+}
 
-    # Pass 1: Dense edge trees framing every playing corridor
-    step_edge = 14.0
-    ix = 0
-    wx = bounds["minX"] + 20.0
-    while wx < bounds["maxX"] - 20.0:
-        iz = 0
-        wz = bounds["minZ"] + 20.0
-        while wz < bounds["maxZ"] - 20.0:
-            jx = (hash01(ix, iz, 3) - 0.5) * 8.0
-            jz = (hash01(ix, iz, 4) - 0.5) * 8.0
-            try_place(wx + jx, wz + jz, 10.8, ix, iz, True)
-            wz += step_edge
-            iz += 1
-        wx += step_edge
-        ix += 1
 
-    # Pass 2: Backdrop forest canopy fill
-    step_bg = 28.0
-    ix = 0
-    wx = bounds["minX"] + 20.0
-    while wx < bounds["maxX"] - 20.0:
-        iz = 0
-        wz = bounds["minZ"] + 20.0
-        while wz < bounds["maxZ"] - 20.0:
-            jx = (hash01(ix, iz, 5) - 0.5) * 14.0
-            jz = (hash01(ix, iz, 6) - 0.5) * 14.0
-            try_place(wx + jx, wz + jz, 20.0, ix + 500, iz + 500, False)
-            wz += step_bg
-            iz += 1
-        wx += step_bg
-        ix += 1
+# Some greens blend into their apron or are partially shaded.
+GREEN_EDGES = {
+    'A4': '2023,485 2026,477 2037,474 2045,481 2045,496 2039,504 2027,501',
+    'A7': '1134,123 1141,114 1155,116 1164,127 1165,139 1155,150 1142,151 1135,142',
+    'A8': '1133,47 1136,41 1148,42 1159,49 1165,58 1158,66 1147,65 1137,57',
+    'B2': '1679,962 1686,955 1694,952 1708,956 1713,967 1707,977 1695,978 1680,972',
+    'B8': '1307,803 1314,792 1326,789 1335,797 1333,809 1325,817 1311,817',
+}
 
+
+def trace_component(contours, seed, tolerance):
+    if seed in SAND_BANKS:
+        return points(SAND_BANKS[seed])
+    contour = max(contours, key=lambda c: cv.pointPolygonTest(c, seed, True))
+    if cv.pointPolygonTest(contour, seed, True) < -6:
+        raise ValueError(f'No component near {seed}')
+    return cv.approxPolyDP(contour, tolerance, True)[:, 0].tolist()
+
+
+def fit_mowing_edge(vertices, contrast, key):
+    # No reliable edge in the shade or on these very short approaches.
+    if key in ('A4', 'A8', 'B4', 'B5', 'C4'):
+        return vertices
+    poly = np.array(vertices, np.int32)
+    x, y, w, h = cv.boundingRect(poly)
+    origin = np.array([x - 15, y - 15])
+    patch = contrast[y-15:y+h+15, x-15:x+w+15]
+    support = cv.fillPoly(np.zeros(patch.shape, 'uint8'), [poly - origin], 1)
+    kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (15, 15))
+    limit = cv.dilate(support, kernel)
+    core = cv.erode(support, kernel)
+    bright = ((patch > 79) & (patch < 265)).astype('uint8')
+    mask = (limit & bright) | core
+    mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, kernel)
+    mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
+    smooth = cv.GaussianBlur(mask.astype('float32'), (13, 13), 3)
+    candidates = components(smooth > .5)
+    if not candidates:
+        return vertices
+    curve = max(candidates, key=cv.contourArea)
+    if cv.contourArea(curve) < cv.contourArea(poly) * .68:
+        return vertices
+    return (cv.approxPolyDP(curve, 2.5, True)[:, 0] + origin).tolist()
+
+
+def trace_holes(image, holes):
+    b, g, r = cv.split(image.astype('int16'))
+    sand = components((r > 171) & (r >= g - 2) & (g > b + 6))
+    grass = (g >= 179) & (g > r + 16) & (g > b + 39)
+    putting = components(cv.morphologyEx(grass.astype('uint8'), cv.MORPH_OPEN,
+                                         cv.getStructuringElement(cv.MORPH_ELLIPSE, (7, 7))))
+    # Grass on a maintained strip is brighter and greener than surrounding
+    # rough. Only follow those edges close to manually identified features.
+    contrast = (g - 135) * 5 + (g - r) * 2 - 35
+    contrast[g - r < 11] = 0
+    for h in holes:
+        key = h['name'][:2]
+        route, fairways, seeds = TRACES[key]
+        line = points(route)
+        cup = line[-1]
+        path = [px_to_world(*p) for p in line]
+        for tee, length in [('teeMen', 'distanceMen'), ('teeWomen', 'distanceWomen')]:
+            x, z = fit_tee_to_distance(path, h[length])
+            h[tee] = dict(x=x, z=z)
+        path[0] = (h['teeMen']['x'], h['teeMen']['z'])
+        h['fairwayPath'] = [
+            dict(x=x, z=z, halfWidth=6 if i == 0 else 11 if i == len(path)-1 else 16)
+            for i, (x, z) in enumerate(path)
+        ]
+        h['fairwayContours'] = [poly_world(fit_mowing_edge(points(f), contrast, key)) for f in fairways]
+        green = points(GREEN_EDGES[key]) if key in GREEN_EDGES else trace_component(putting, cup, 1.4)
+        h['green'].update(outline(green, cup), rotation=0, pinOffset=dict(x=0, z=0))
+        h['bunkers'] = [outline(trace_component(sand, seed, 1.25)) for seed in points(seeds)]
+        h['water'] = [dict(outline(points(PONDS[key])), depth=0.45)] if key in PONDS else []
+        print(key, pixel(h['teeMen']), pixel(h['teeWomen']), len(green),
+              h['green']['rx'], h['green']['rz'], len(h['bunkers']))
+
+
+def woodland(image, course):
+    """Sample individual dark crowns and continuous stands, avoiding roads and town."""
+    b, g, r = cv.split(image.astype('float32'))
+    grey = cv.cvtColor(image, cv.COLOR_BGR2GRAY).astype('float32')
+    texture = cv.blur((grey - cv.blur(grey, (11, 11))) ** 2, (11, 11))
+    canopy = (g > r + 5) & (g < 130) & (g - b < 26) & (texture > 24)
+    mask = np.zeros(g.shape, 'uint8')
+    # Exclude buildings, fields and the major roads outside the play area.
+    margins = [
+        '849,516 1010,58 1090,2 1591,2 1941,142 2120,346 2220,746 2340,851 2340,1085 2185,1085 2111,959 1730,1064 1430,1051 1150,939',
+        '55,1094 540,690 803,568 1040,873 1070,995 865,1022 967,1240 1184,1570 1180,1661 565,1721 232,1718 163,1382 224,1260 27,1244',
+    ]
+    for margin in margins:
+        cv.fillPoly(mask, [np.array(points(margin))], 1)
+    for road in ['822,508 917,582 1140,902 1292,1025', '897,526 1134,636 1270,567 1361,555',
+                 '838,596 867,703 921,805', '1360,548 1428,723 1495,861 1516,935',
+                 '431,1571 467,1401 549,1300 653,1222 737,1114']:
+        cv.polylines(mask, [np.array(points(road))], False, 0, 10)
+    for region in ['835,666 871,669 962,784 914,836 875,776',
+                   '1375,692 1494,707 1593,763 1588,844 1467,861']:
+        cv.fillPoly(mask, [np.array(points(region))], 0)
+
+    def protect(poly, width):
+        cv.fillPoly(mask, [poly], 0)
+        cv.polylines(mask, [poly], True, 0, width)
+
+    for h in course['holes']:
+        for f in h['fairwayContours']:
+            protect(polygon({'contour': f}), 14)
+        # Clear the carry as well, including gaps between mown patches.
+        cv.polylines(mask, [np.array(list(map(pixel, h['fairwayPath'])))], False, 0, 26)
+        for t in ['teeMen', 'teeWomen']:
+            cv.circle(mask, pixel(h[t]), 17, 0, -1)
+        for zone in [h['green'], *h['water'], *h['bunkers']]:
+            protect(polygon(zone), 14)
+    for zone in course['sharedZones']:
+        protect(polygon(zone), 10)
+    for st in course['structures']:
+        cv.circle(mask, pixel(st), 22, 0, -1)
+
+    # Best-supported crown first. Local suppression preserves small isolated
+    # groups between fairways without exceeding the previous TV tree budget.
+    density = cv.blur(canopy.astype('float32'), (9, 9))
+    rng = np.random.default_rng(27)
+    ys, xs = np.where((mask == 1) & canopy & (density > .42))
+    scores = density[ys, xs] + rng.random(len(xs)) * .45
+    # The isolated tree on the left of the second C8 landing strip is
+    # particularly distinct. Preserve it before thinning adjacent stands.
+    trees = []
+    for x, y in [(610, 1432)]:
+        if mask[y, x] and canopy[y, x]:
+            wx, wz = px_to_world(x, y)
+            trees.append(dict(x=wx, z=wz, kind='deciduous', scale=.85))
+            cv.circle(mask, (x, y), 27, 0, -1)
+    for i in np.argsort(-scores):
+        x, y = int(xs[i]), int(ys[i])
+        if not mask[y, x]:
+            continue
+        cv.circle(mask, (x, y), 27, 0, -1)
+        wx, wz = px_to_world(x, y)
+        kind = 'bush' if density[y, x] < .55 else rng.choice(['pine', 'deciduous', 'deciduous'])
+        trees.append(dict(x=wx, z=wz, kind=str(kind), scale=round(rng.uniform(.72, 1.16), 2)))
     return trees
 
 
-def render_sat_after_png(
-    sat_rgb: np.ndarray, course: dict[str, Any], out_path: Path
-) -> None:
-    img = sat_rgb.copy()
-
-    def to_px(wx: float, wz: float) -> tuple[float, float]:
-        return world_to_px(wx, wz)
-
-    # Shared zones
-    for sz in course.get("sharedZones", []):
-        pts = [to_px(p["x"], p["z"]) for p in sz["contour"]]
-        surf = sz["surface"]
-        col = (
-            (180, 255, 130)
-            if surf == "driving_range"
-            else (0, 230, 255)
-            if surf == "water"
-            else (255, 220, 70)
-            if surf == "bunker"
-            else (60, 255, 110)
-        )
-        dgm._draw_polyline(img, pts, col, closed=True, thickness=3)
-
-    # Holes
-    loop_cols = [(90, 245, 255), (255, 240, 80), (255, 120, 255)]
-    for i, hole in enumerate(course["holes"]):
-        col = loop_cols[i // 9]
-        for fc in hole.get("fairwayContours", []):
-            dgm._draw_polyline(img, [to_px(p["x"], p["z"]) for p in fc], col, closed=True, thickness=2)
-        dgm._draw_polyline(img, [to_px(p["x"], p["z"]) for p in hole["fairwayPath"]], (255, 255, 255), thickness=1)
-        g = hole["green"]
-        if g.get("contour"):
-            dgm._draw_polyline(img, [to_px(p["x"], p["z"]) for p in g["contour"]], (40, 255, 90), closed=True, thickness=3)
-        for bk in hole["bunkers"]:
-            dgm._draw_ellipse_outline(img, to_px, bk["x"], bk["z"], bk["rx"], bk["rz"], bk.get("rotation", 0), (255, 195, 45), 2)
-        for wa in hole["water"]:
-            dgm._draw_ellipse_outline(img, to_px, wa["x"], wa["z"], wa["rx"], wa["rz"], wa.get("rotation", 0), (0, 215, 255), 3)
-        for tee_k, tcol in (("teeMen", (255, 245, 70)), ("teeWomen", (255, 70, 70))):
-            tx, ty = to_px(hole[tee_k]["x"], hole[tee_k]["z"])
-            dgm._draw_segment(img, tx - 3, ty, tx + 3, ty, tcol, 3)
-
-    # Structures
-    for st in course.get("structures", []):
-        sx, sy = to_px(st["x"], st["z"])
-        dgm._draw_cross(img, sx, sy, (255, 120, 20), size=8 if st["kind"] != "practice_flag" else 4)
-
-    # Woodland dots (small dark-green/lime dot per tree)
-    h, w, _ = img.shape
-    for t in course.get("trees", []):
-        tx, ty = to_px(t["x"], t["z"])
-        ix, iy = int(round(tx)), int(round(ty))
-        if 2 <= ix < w - 2 and 2 <= iy < h - 2:
-            c = (255, 160, 40) if t.get("kind") == "bush" else (45, 215, 95)
-            img[iy - 1 : iy + 2, ix - 1 : ix + 2] = c
-
-    # Downsample to crisp 1173x864 for quick visual inspection
-    dgm.write_png_rgb(out_path, img[::2, ::2].copy())
+def smooth(zone):
+    # Same closed Catmull-Rom interpolation as the editor and terrain sampler.
+    p = np.array([[v['x'], v['z']] for v in zone['contour']]) / SC + [CX, CY]
+    a, b, c = (np.roll(p, i, axis=0) for i in (1, -1, -2))
+    t = np.arange(4)[None, :, None] / 4
+    linear = (b-a)[:, None]
+    quadratic = (2*a - 5*p + 4*b - c)[:, None]
+    cubic = (-a + 3*p - 3*b + c)[:, None]
+    samples = p[:, None] + t * (linear + t * (quadratic + t*cubic)) / 2
+    return np.rint(samples.reshape(-1, 2)).astype('int32')
 
 
-def main() -> int:
-    course = json.loads(COURSE_PATH.read_text(encoding="utf-8"))
-    sat_rgb = read_sat_rgb(SAT_PATH)
-    print(f"Loaded {COURSE_PATH.name} ({len(course['holes'])} holes) and satellite {sat_rgb.shape[1]}x{sat_rgb.shape[0]}")
-
-    new_holes: list[dict[str, Any]] = []
-    max_len_err = 0.0
-    for old_hole in course["holes"]:
-        num = int(old_hole["number"])
-        spec = HOLE_SPECS[num]
-        raw_route_w = [(*px_to_world(px, py), float(hw)) for px, py, hw in spec["route"]]
-        pts_w = [(x, z) for x, z, _ in raw_route_w]
-
-        dist_m = float(old_hole["distanceMen"])
-        dist_w = float(old_hole["distanceWomen"])
-
-        # Fit men's and women's tees along first leg so scorecard lengths match to < 0.01 m
-        tee_m_x, tee_m_z = fit_tee_to_distance(pts_w, dist_m)
-        tee_w_x, tee_w_z = fit_tee_to_distance(pts_w, dist_w)
-
-        fw_path = [{"x": tee_m_x, "z": tee_m_z, "halfWidth": raw_route_w[0][2]}]
-        for x, z, hw in raw_route_w[1:]:
-            fw_path.append({"x": round(x, 2), "z": round(z, 2), "halfWidth": hw})
-
-        # Verify length error
-        check_m = path_length([(tee_m_x, tee_m_z)] + [(p["x"], p["z"]) for p in fw_path[1:]])
-        check_w = path_length([(tee_w_x, tee_w_z)] + [(p["x"], p["z"]) for p in fw_path[1:]])
-        max_len_err = max(max_len_err, abs(check_m - dist_m), abs(check_w - dist_w))
-
-        gx, gz = fw_path[-1]["x"], fw_path[-1]["z"]
-        grx, grz, grot = spec["green"]
-        green_obj = {
-            "x": gx,
-            "z": gz,
-            "rx": grx,
-            "rz": grz,
-            "rotation": grot,
-            "elevation": old_hole["green"].get("elevation", 0.4),
-            "slopeX": old_hole["green"].get("slopeX", 0.008),
-            "slopeZ": old_hole["green"].get("slopeZ", 0.01),
-            "pinOffset": {"x": 0, "z": 0},
-            "contour": build_green_contour(gx, gz, grx, grz, grot, num),
-        }
-
-        bunkers = []
-        for bpx, bpy, brx, brz, brot in spec["bunkers"]:
-            bx, bz = px_to_world(bpx, bpy)
-            bunkers.append({"x": bx, "z": bz, "rx": brx, "rz": brz, "rotation": brot})
-
-        water = []
-        for wpx, wpy, wrx, wrz, wrot in spec["water"]:
-            wx, wz = px_to_world(wpx, wpy)
-            water.append({"x": wx, "z": wz, "rx": wrx, "rz": wrz, "rotation": wrot, "depth": 0.45})
-
-        fw_contour = build_fairway_contour(fw_path)
-
-        new_hole = {
-            "number": num,
-            "name": old_hole["name"],
-            "par": old_hole["par"],
-            "strokeIndex": old_hole["strokeIndex"],
-            "distanceMen": old_hole["distanceMen"],
-            "distanceWomen": old_hole["distanceWomen"],
-            "description": old_hole["description"],
-            "teeMen": {"x": tee_m_x, "z": tee_m_z},
-            "teeWomen": {"x": tee_w_x, "z": tee_w_z},
-            "fairwayPath": fw_path,
-            "fairwayContours": [fw_contour],
-            "green": green_obj,
-            "bunkers": bunkers,
-            "water": water,
-            "trees": [],
-        }
-        new_holes.append(new_hole)
-
-    structures, shared_zones = build_assets()
-
-    # Bounds covering all holes, sharedZones, and structures + 85 m buffer
-    all_x: list[float] = []
-    all_z: list[float] = []
-    for h in new_holes:
-        for p in h["fairwayPath"]:
-            all_x.append(p["x"])
-            all_z.append(p["z"])
-    for sz in shared_zones:
-        for p in sz["contour"]:
-            all_x.append(p["x"])
-            all_z.append(p["z"])
-    for st in structures:
-        all_x.append(st["x"])
-        all_z.append(st["z"])
-    bounds = {
-        "minX": round(min(all_x) - 85.0, 2),
-        "maxX": round(max(all_x) + 85.0, 2),
-        "minZ": round(min(all_z) - 85.0, 2),
-        "maxZ": round(max(all_z) + 85.0, 2),
-    }
-
-    trees = extract_forest_trees(sat_rgb, new_holes, shared_zones, structures, bounds)
-
-    course["holes"] = new_holes
-    course["structures"] = structures
-    course["sharedZones"] = shared_zones
-    course["trees"] = trees
-    course["environment"]["bounds"] = bounds
-
-    COURSE_PATH.write_text(json.dumps(course, indent=2) + "\n", encoding="utf-8")
-
-    bunker_cnt = sum(len(h["bunkers"]) for h in new_holes)
-    water_cnt = sum(len(h["water"]) for h in new_holes)
-    print(
-        f"Updated {COURSE_PATH.name}: size={COURSE_PATH.stat().st_size/1024:.1f} KB, "
-        f"maxLenErr={max_len_err:.6f} m, bunkers={bunker_cnt}, water={water_cnt}, "
-        f"structures={len(structures)}, sharedZones={len(shared_zones)}, trees={len(trees)}"
-    )
-    print(f"Bounds: {bounds}")
-
-    out_png = OUT_DIR / "castrop_sat_after.png"
-    render_sat_after_png(sat_rgb, course, out_png)
-    print(f"Wrote verification overlay: {out_png}")
-    return 0
+def inspect(image, course):
+    """One labelled diagnostic crop per hole. Leave the reference untouched."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    view = image.copy()
+    for zone in course['sharedZones']:
+        cv.polylines(view, [smooth(zone)], True, (255, 170, 95), 1, cv.LINE_AA)
+    for tree in course['trees']:
+        cv.circle(view, pixel(tree), 3, (87, 190, 94), 1, cv.LINE_AA)
+    for h in course['holes']:
+        for f in h['fairwayContours']:
+            cv.polylines(view, [smooth({'contour': f})], True, (255, 246, 30), 1, cv.LINE_AA)
+        for zones, color in [([h['green']], (20, 255, 229)), (h['bunkers'], (70, 80, 255)),
+                             (h['water'], (255, 146, 60))]:
+            cv.polylines(view, [smooth(z) for z in zones], True, color, 1, cv.LINE_AA)
+        for tee, color in [('teeMen', (0, 230, 255)), ('teeWomen', (0, 45, 255))]:
+            cv.circle(view, pixel(h[tee]), 4, color, -1)
+    labels = []
+    for h in course['holes']:
+        key = h['name'][:2]
+        labels.append(key)
+        route = np.array(list(map(pixel, h['fairwayPath'])))
+        x, y = np.maximum(0, route.min(0) - 68)
+        right, bottom = route.max(0) + 68
+        panel = view[y:bottom, x:right].copy()
+        cv.imwrite(str(OUT / f'{key}-sat.png'), image[y:bottom, x:right])
+        cv.polylines(panel, [route - [x, y]], False, (255, 255, 255), 1, cv.LINE_AA)
+        cv.imwrite(str(OUT / f'{key}.png'), panel)
+    for h in course['holes']:
+        x, y = pixel(h['green'])
+        for colour, thickness in [((12, 31, 25), 4), ((247, 252, 248), 1)]:
+            cv.putText(view, h['name'][:2], (x-12, y-21), cv.FONT_HERSHEY_SIMPLEX,
+                       .65, colour, thickness, cv.LINE_AA)
+    cv.imwrite(str(OUT / 'overview.png'), view)
+    cv.imwrite(str(OUT / 'overview-sat.png'), image)
+    template = (ROOT / 'tools/castrop-inspect.html').read_text()
+    (OUT / 'index.html').write_text(template.replace('/*LOOPS*/[]', json.dumps(labels)))
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--check', action='store_true')
+    modes.add_argument('--inspect', action='store_true')
+    args = parser.parse_args()
+    course = json.loads(COURSE.read_text())
+    reference = next(o for o in course['environment']['referenceOverlays'] if o['id'] == 'satellite')
+    image = cv.imread(str(ROOT / 'apps/web/public' / reference['src'].lstrip('/')))
+    if image.shape[:2] != (1728, 2346) or any(
+        reference[k] != v for k, v in dict(imgCenterX=CX, imgCenterY=CY, originX=0,
+                                          originZ=0, rotationRad=0, scaleX=SC, scaleZ=SC).items()
+    ):
+        raise ValueError('Satellite calibration changed, review tracing coordinates first.')
+    if args.inspect:
+        inspect(image, course)
+        return
+    trace_holes(image, course['holes'])
+    course['structures'], course['sharedZones'] = build_assets()
+    course['trees'] = woodland(image, course)
+    inspect(image, course)
+    print(len(course['trees']), 'trees,', sum(len(h['bunkers']) for h in course['holes']), 'bunkers')
+    if args.check:
+        if course != json.loads(COURSE.read_text()):
+            raise SystemExit('Course differs from traced geometry.')
+    else:
+        COURSE.write_text(json.dumps(course, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    main()

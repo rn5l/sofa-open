@@ -71,6 +71,25 @@ assert.ok(
   'Castrop should preserve real west-to-east DGM1 drop into the Barbachtal valley'
 );
 assert.equal(castrop.environment?.referenceOverlays?.length, 2);
+// Independent landmarks in the editor reference, including the C7 return
+// to the southwest and the two separate landing strips on C8.
+const satellite = castrop.environment!.referenceOverlays!.find(o => o.id === 'satellite')!;
+for (const [number, u, v, surface] of [
+  [1, 1098, 270, 'green'], [7, 1470, 234, 'bunker'], [9, 902, 460, 'water'],
+  [11, 1696, 965, 'green'], [16, 1219, 358, 'bunker'], [17, 1182, 550, 'fairway'],
+  [25, 475, 1569, 'green'], [26, 683, 1395, 'fairway'], [26, 748, 1240, 'fairway'],
+  [27, 795, 980, 'water']
+] as const) {
+  const x = satellite.originX + (u - satellite.imgCenterX) * satellite.scaleX;
+  const z = satellite.originZ + (v - satellite.imgCenterY) * satellite.scaleZ;
+  assert.equal(sampleHoleTerrain(castrop.holes[number - 1], x, z).surface, surface,
+    `Castrop ${number} at satellite pixel ${u}, ${v}`);
+}
+for (const tree of castrop.trees ?? []) {
+  const { surface } = sampleHoleTerrain(castrop.holes[0], tree.x, tree.z);
+  assert.ok(!['tee', 'green', 'fairway', 'water', 'bunker'].includes(surface),
+    `Castrop tree on ${surface} at ${tree.x}, ${tree.z}`);
+}
 for (const [offset, par, yellow, red] of [
   [0, 36, 3020, 2617], [9, 34, 2550, 2253], [18, 37, 3248, 2754]
 ] as const) {

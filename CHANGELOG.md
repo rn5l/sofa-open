@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Castrop-Rauxel nach Satellitenbild](plans/review/2026-12-21-castrop-konturen.md)
+
+- [golf-core] Alle 27 Bahnen überarbeitet, C7 gedreht, 32 Fairwayflächen, 75 Sandkonturen und 1.255 Gehölze. Zwischengespeicherte Begrenzungsrahmen für geglättete Polygone.
+- [tools] `python3 tools/refine_castrop_course.py --inspect` erzeugt einen lokalen Kartenvergleich für alle Löcher. Bildabgleich und `--check` bestanden.
+- `npm run test:golf` (108 Carry-Fälle, 0 m Abweichung, 6 Webtests), Receiver- und Web-Build bestanden. TV-Sichtprüfung offen.
+
 ## 2026-12-21 — [Castrop-Rauxel: Sky-Clipping, Horizont-Hügelring, Wolken & Schattenfokus](plans/review/2026-12-21-castrop-horizon-sky-fix.md)
 
 - [web] `main.ts`: `skyMesh` auf Radius `2800 m` vergrößert, `frustumCulled = false`, per `skyMesh.position.copy(this.camera.position)` an die Kamera gekoppelt (`camera.far = 3000`, `scene.background = skyHorizon` als Fallback), damit die Far-Plane auf äußeren Castrop-Bahnen (z. B. C2) keine schwarze Kappe mehr stanzt und entfernte Wolken/Hügel nicht von der Sky-Sphere überschrieben werden. `updateSunShadowFocus()` nutzt die reale Geländehöhe (`sampleRenderedHeight`) statt `y = 0`; TV-`shadow.camera.far` auf `440` erhöht.
