@@ -78,7 +78,8 @@ function createGolfPreview(castContext, namespace) {
       pendingResumes.clear();
     }
     frame = document.createElement('iframe');
-    frame.title = 'Sofa Open · GolfRange Dortmund';
+    frame.allow = 'autoplay';
+    frame.title = 'Sofa Open · Golfrange Dortmund';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#103b30;opacity:0;transition:opacity .25s ease';
     frameConfigKey = queryStr;
     awaitingInitialScene = true;
@@ -145,7 +146,7 @@ function createGolfPreview(castContext, namespace) {
     const restoring = isGame && message.golfGame === 'restore';
     const command = restoring ? 'start' : isGame ? message.golfGame : message.golfPreview;
     const allowed = isGame
-      ? ['start', 'resume', 'state', 'shot', 'selectHole', 'nextHole', 'reset', 'close', 'camera', 'greenGrid', 'scorecard']
+      ? ['start', 'resume', 'music', 'state', 'shot', 'selectHole', 'nextHole', 'reset', 'close', 'camera', 'greenGrid', 'scorecard']
       : ['shot', 'reset', 'close'];
     if (!allowed.includes(command)) return false;
 
@@ -156,6 +157,13 @@ function createGolfPreview(castContext, namespace) {
     lastMode = mode;
     lastNamespace = messageNamespace;
 
+    // Audio changes must not take ownership of an in-flight shot request.
+    if (command === 'music') {
+      if (frame?.dataset.ready === 'true' && typeof message.music === 'boolean') {
+        frame.contentWindow.postMessage({ command, mode, music: message.music }, location.origin);
+      }
+      return true;
+    }
     if (command === 'resume') {
       if (!frame) {
         reply(senderId, { [mode]: revision, type: 'idle' }, messageNamespace);
@@ -232,6 +240,8 @@ function createGolfPreview(castContext, namespace) {
       turnId: message.turnId,
       checkpoint: restoring ? (message.checkpoint ?? null) : undefined,
       hole: message.hole,
+      roundLength: message.roundLength,
+      music: message.music,
       players: message.players,
       playerNames: message.playerNames,
       playerColors: message.playerColors,

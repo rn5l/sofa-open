@@ -34,13 +34,15 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   send('resume');
   assert.equal(replies.at(-1).type, 'idle');
   assert.equal(frame, undefined);
-  send('start', {players: 8, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
+  send('start', {players: 8, roundLength: 18, music: true, playerColors: ['#abcdef'], playerHandicaps: [0, 54], theme: 'sunlit', hole: 1});
   assert.equal(replies.at(-1).type, 'loading');
   assert.equal(replies.at(-1).golfGame, revision);
   const original = frame;
   assert.match(frame.src, /tv=1&theme=sunlit/);
   reply('ready');
   assert.equal(commands.at(-1).players, 8);
+  assert.equal(commands.at(-1).roundLength, 18);
+  assert.equal(commands.at(-1).music, true);
   assert.equal(commands.at(-1).playerColors[0], '#abcdef');
   assert.equal(commands.at(-1).playerHandicaps[1], 54);
   reply('state', commands.at(-1).request, {turnId: 7});
@@ -59,6 +61,9 @@ test('Resume preserves the live frame, the shot lock and the active player', () 
   reply('started', shot.request);
   send('state');
   assert.equal(commands.at(-1), shot);
+  send('music', {music: false});
+  assert.equal(commands.at(-1).command, 'music');
+  assert.equal(commands.at(-1).music, false);
   send('resume', {}, 'b');
   const resumeRev = revision;
   assert.equal(original, frame);
@@ -277,9 +282,10 @@ test('Net Stableford uses stroke indices and completed holes only', () => {
   });
   const mod = {exports: {}};
   vm.runInNewContext(result.outputFiles[0].text, {module: mod, require});
-  const holes = [11, 15, 3, 17, 7, 5, 9, 13, 1].map(strokeIndex => ({strokeIndex, par: 4}));
+  const holes = [11, 15, 3, 17, 7, 5, 9, 13, 1].map((strokeIndex, i) => ({number: i + 1, strokeIndex, par: 4}));
   const points = (handicap, scores = Array(9).fill(4)) =>
     mod.exports.stableford({handicap, scores}, holes);
+  assert.equal(mod.exports.stableford({handicap: 17, scores: Array(18).fill(4)}, holes.concat(holes)), 53);
   assert.equal(points(0), 18);
   assert.equal(points(18), 27);
   assert.equal(points(54), 45);
@@ -307,6 +313,20 @@ test('Round validation rejects mismatched courses, incomplete rosters and invali
   const save = {version: 1, course: 'dortmund', hole: 2, tee: 'women', wind: 0.1, speed: 2,
     players: [player], balls: [ball]};
   assert.equal(valid(save), true);
+  const course = [1,2,3,4,5,6,7,8,9];
+  for (const length of [3, 6, 9, 18]) {
+    const sequence = mod.exports.roundSequence(course, 8, length);
+    assert.deepEqual(Array.from(sequence), course.slice(7).concat(course, course).slice(0, length));
+    const roundHole = length === 18 ? 10 : 2;
+    const scores = Array(length).fill(4);
+    scores[roundHole - 1] = 3;
+    scores.fill(null, roundHole);
+    const checkpoint = {...save, hole: sequence[roundHole - 1], roundStart: 8, roundLength: length,
+      roundHole, players: [{...player, scores}]};
+    assert.equal(valid(checkpoint), true);
+    assert.equal(valid({...checkpoint, hole: 1}), false);
+    assert.equal(valid({...checkpoint, roundLength: 12}), false);
+  }
   for (const change of [{course: 'other'}, {version: 2}, {hole: 10}, {balls: []},
       {balls: [{...ball, x: Infinity}]}, {balls: [{...ball, strokes: 4}]},
       {players: [{...player, color: 'x'}]}]) {

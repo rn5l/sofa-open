@@ -923,7 +923,7 @@ export class GolferAvatar {
     if (this.config.preset === 'tour') {
       ++this.glbLoadToken;
       this.fallbackGroup.visible = true;
-      this.tour = new TourGolfer(this.config);
+      this.tour = new TourGolfer(this.config, this.quality);
       this.fallbackGroup.add(this.tour.root);
       this.setClubVisual(this.activeClub ?? CLUB_BAG[0]);
       this.applyPose(this.lastPhase, this.lastFace);

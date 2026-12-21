@@ -870,6 +870,13 @@ body.tv-mode .scorecard-table :is(th, td) {
   white-space: nowrap;
 }
 
+/* Two laps with up to eight players must fit without TV scrolling. */
+body.tv-mode .scorecard-table:has(tbody:nth-of-type(2)) :is(th, td) {
+  font-size: clamp(11px, 2.1vh, 15px);
+  line-height: 1.05;
+  padding: .3vh 4px;
+}
+
 body.tv-mode .scorecard-table td:first-child {
   max-inline-size: 21vw;
   overflow: hidden;

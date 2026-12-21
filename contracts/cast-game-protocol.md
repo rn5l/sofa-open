@@ -22,7 +22,7 @@ Verbindliche Spezifikation der Nachrichten zwischen Mobile Sender (`apps/mobile/
 Anfrage enthält `"golfGame": "<command>"` und `"revision": <non-negative safe int>`.
 
 Erlaubte Befehle:
-- `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `bench`, `res`, `shadows`, `fps`, `quality`, `aa`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
+- `start` — Startet eine neue Runde (`hole`, `players`, `playerNames`, `tee`, `theme`, optional `roundLength`, `music`, `bench`, `res`, `shadows`, `fps`, `quality`, `aa`, `handicap`). Erzwingt ggf. Neuladen des Iframes bei geänderten Renderer-Optionen.
 - `restore` lädt einen auf dem Handy pausierten Spielstand. Der Host übergibt ihn als `start` mit `checkpoint` an das Spiel. Ältere Hosts ignorieren diesen separaten Befehl.
 - `resume` — Fordert aktuellen Zustand an (`snapshot` falls Iframe aktiv, sonst `idle`). Der Host leitet `activeRequest.senderId` laufender Anfragen (inkl. Timeout) auf die neue `senderId` um und quittiert `snapshot` mit der `revision` des `resume`-Aufrufs.
 - `state` — Live-Update während des Zielens/Ausholens (Fire-and-forget; wird verworfen, solange ein `shot` aktiv ist).
@@ -33,6 +33,7 @@ Erlaubte Befehle:
 - `close` — Entfernt das Spiel-Iframe und meldet `closed`.
 - `camera` — Wechselt Kameramodus (`cameraMode`: `'address' | 'green' | 'flyover'`, oder zyklisch ohne Feld).
 - `greenGrid` — Schaltet Grün-Neigungsraster (`greenGrid`: boolean oder Toggle).
+- `music` schaltet die Hintergrundmusik unabhängig von Effekten und Schlagsperre um. Keine Antwort.
 - `scorecard` — Öffnet/schließt die TV-Scorekarte (`scorecard`: boolean oder Toggle).
 
 ### B) `golfPreview` (CLI-Smoketest — `tools/cast_golf_preview.py`)
@@ -55,6 +56,8 @@ Unabhängig von `golfGame`/`golfPreview`:
 | `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
 | `hole` | `number` | Ziel-Loch (1–9) bei `start`, `selectHole`, `reset` |
 | `players` | `number` | Spielerzahl `1..8` |
+| `roundLength` | `3 / 6 / 9 / 18` | Bei `start` ab Startloch, zyklisch über das Platzende hinweg. Ohne Angabe bleibt die bisherige Platzfolge erhalten. |
+| `music` | `boolean` | Hintergrundmusik bei `start`, `restore` oder `music` |
 | `checkpoint` | `object` | Pflicht bei `restore`, Format unten |
 | `playerNames` | `string[]` | Bis zu 8 Namen (je max. 18 Zeichen) bei `start` |
 | `playerColors` | `string[]` | Optional bei `start`, je Spieler `#RRGGBB` in Namensreihenfolge |
@@ -91,6 +94,7 @@ Unabhängig von `golfGame`/`golfPreview`:
 Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, Lochwechsel sowie `turn`, `complete` und `holeComplete` einen `checkpoint`. Live-Vorschauen übertragen ihn nicht. Das Handy speichert beim Pausieren erst lokal und trennt danach die Sitzung. Während des Ballflugs bleibt die Pause gesperrt.
 
 - Version 1 enthält `{version: 1, course, hole, tee, wind, speed, players, balls}`. `course` ist die Kurs-ID, `hole` beginnt bei 1, Windwinkel in Radiant und Geschwindigkeit in m/s.
+- Bei gewählter Rundenlänge kommen `roundStart` (Platzloch), `roundLength` und `roundHole` (Position ab 1) gemeinsam hinzu. Scores folgen der Spielfolge. Ältere Spielstände ohne diese Felder bleiben gültig.
 - `players[]` enthält Name, Farbe, Handicap und Scorekarte als `{name, color, handicap, scores}`. `balls[]` enthält in derselben Reihenfolge `{x, y, z, surface, strokes, holed}`.
 - Der Receiver prüft Kurs, Werte und Längen vor dem Laden. Bei gleicher Distanz spielt zuerst, wer am Loch weniger Schläge hat. Bei erneutem Gleichstand gilt die Reihenfolge der Spieler. Das Ziel wird auf die Fahne zurückgesetzt. Der Receiver vergibt seine eigene `turnId`. Der Controller wartet auf die bestätigte Antwort.
 - Beim Start wartet der Controller bis zu 60 Sekunden auf die Szene. Danach fordert er einmal per `resume` einen Snapshot an (15 Sekunden). Er wiederholt keinen Startbefehl.
@@ -112,11 +116,11 @@ Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, L
 - `timeout` — Receiver-Host-Timeout (28 s nach `shot` ohne `complete`).
 
 ### Telemetrie-Felder (von `getTelemetry()` in `apps/web/src/main.ts`)
-- **Loch & Platz:** `hole`, `holeCount`, `courseName`, `holeName`, `par`, `tee`
+- **Loch & Platz:** `hole` (Platzloch), `courseHoleCount` (Platzgröße), `roundStart`, `roundHole`, `holeCount` (Rundenlänge), `courseName`, `holeName`, `par`, `tee`
 - **Ball & Zug:** `lie`, `distance` (m zur Fahne), `turnId`, `readyForShot`, `inFlight`, `strokes`, `holed`, `holeComplete`, `roundComplete`
 - **Zielen & Marker:** `aimOffsetDeg`, `carryPower`, `totalPower`, `carryDistance`, `totalDistance`, `elevationDelta` (m), `windRelativeDeg`, `windSpeed`, `windDeg`
 - **Schläger & Setup:** `clubId`, `clubName`, `effectiveMaxM`, `spinMode`, `handicap`
-- **Zusatzwertung:** `stableford` summiert je beendetem Loch max(0, 2 + Par + Vorgabeschläge − Schläge). Pro vollen 18 HCP gibt es einen Schlag pro Loch, einen weiteren bei Stroke Index ≤ Rest. Dortmund nutzt ungerade Indizes. Keine Slope-Anpassung. Stroke Play bleibt Hauptwertung.
+- **Zusatzwertung:** `stableford` summiert je beendetem Loch max(0, 2 + Par + Vorgabeschläge − Schläge). Pro vollen 18 HCP gibt es einen Schlag pro Loch, einen weiteren bei Stroke Index ≤ Rest. Golfrange Dortmund nutzt beim ersten Durchgang ungerade Indizes und beim zweiten jeweils den folgenden geraden Index. Keine Slope-Anpassung. Stroke Play bleibt Hauptwertung.
 - **Multiplayer:** `playerIdx`, `playerCount`, `playerName`, `playerColor`, `playerRelPar`, `players[]` (`{ name, color, handicap, stableford, holeStrokes, holed, totalStrokes, scores, relPar }`)
 - **UI & Renderer:** `cameraMode`, `greenGrid`, `scorecardOpen`, `bufW`, `bufH`, `cssW`, `cssH`, `dpr`, `quality`, `antialias`, `shadows`, `shadowMode`, `shadowRes`, `fpsCap`
 
@@ -127,4 +131,4 @@ Bei einem stabilen Stand enthalten Antworten auf `start`, `restore`, `resume`, L
 1. **Zug-Schutz (`turnId`):** `main.ts` erhöht `turnId` in `prepareNextTurn()`. Eingehende `state`- oder `shot`-Nachrichten mit abweichendem `turnId` werden verworfen bzw. mit `busy` beantwortet.
 2. **Monotone Zug- & Revisionsprüfung im Sender:** `CastGameBridge` verwirft jede Nachricht mit kleinerem `turnId` als dem aktuellen Zug (inkl. `turn`, `state`, `complete`, `holeComplete` — auch mit `revision: 0` und nach Reconnect/`snapshot`). Bei `start`/`resume` ist ein expliziter Zug-Reset erlaubt; bei `nextHole`/`selectHole`/`reset` wird die Sperre erst durch einen neuen `turnId` (`> _syncFromTurnId`) gelöst. Innerhalb desselben Zugs werden ältere `state`-Antworten (`rev < _lastAppliedStateRev` oder `rev < _latestSentStateRev`) verworfen.
 3. **Doppelschlag-Sperre:** `CastGameBridge` erlaubt `sendShot()` nur bei `canShoot === true` (`connected && gameActive && readyForShot && !syncing && !shotInFlight && !holeComplete && !scorecardOpen && !holed`) und prüft bei `complete` auf passende `_shotRevision`.
-4. **Throttling & Recovery:** Live-`state`-Updates werden clientseitig auf 90 ms gedrosselt (mit Trailing-Flush). Bleibt eine Antwort aus, greifen im Mobile-Bridge-Layer Timeouts (15 s Sync-Timeout, 28 s Shot-Safety-Timer → automatisches `resumeGame()`).
+4. **Throttling & Recovery:** Live-`state`-Updates werden clientseitig auf 40 ms gedrosselt (mit Trailing-Flush). Bleibt eine Antwort aus, greifen im Mobile-Bridge-Layer Timeouts (15 s Sync-Timeout, 28 s Shot-Safety-Timer → automatisches `resumeGame()`).

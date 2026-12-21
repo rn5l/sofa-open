@@ -159,7 +159,7 @@ export const STYLE_PACKS: Record<StylePackId, StylePackDefinition> = {
   },
   sunlit: {
     id: 'sunlit',
-    name: 'Sunlit Resort',
+    name: 'Tageslicht',
     subtitle: 'Crisp blue skies, lush sculpted oaks, turquoise water & athletic resort UI',
     defaultAvatarPreset: 'tour',
     sceneryStyle: 'sunlit-lush',

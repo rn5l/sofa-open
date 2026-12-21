@@ -20,7 +20,19 @@ export function nextPlayer(states: TurnState[], pin: Position) {
   return { bestIdx, maxDist };
 }
 
+export function isRoundLength(value: unknown): value is 3 | 6 | 9 | 18 {
+  return value === 3 || value === 6 || value === 9 || value === 18;
+}
+
+// Keep the original course objects for terrain, minimap and camera caches.
+export function roundSequence<T>(course: T[], start: number, length: number): T[] {
+  return Array.from({ length }, (_, i) => course[(start - 1 + i) % course.length]);
+}
+
 export interface RoundSave {
+  roundStart?: number;
+  roundLength?: number;
+  roundHole?: number;
   version: 1;
   course: string;
   hole: number;
@@ -44,14 +56,20 @@ export function validSave(value: unknown, course: string, holes: number): value 
       !Number.isFinite(s.speed) || s.speed < 0 || s.speed > 50 ||
       !Array.isArray(s.players) || !integer(s.players.length, 1, 8) ||
       !Array.isArray(s.balls) || s.balls.length !== s.players.length) return false;
+  const size = s.roundLength ?? holes;
+  const slot = s.roundHole ?? s.hole;
+  if (s.roundLength !== undefined || s.roundStart !== undefined || s.roundHole !== undefined) {
+    if (!isRoundLength(s.roundLength) || !integer(s.roundStart, 1, holes) ||
+        !integer(s.roundHole, 1, size) || ((s.roundStart! + slot - 2) % holes) + 1 !== s.hole) return false;
+  }
   return s.players.every((p, i) => {
     const b = s.balls[i];
     return p && typeof p.name === 'string' && p.name.length <= 18 &&
       typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) && integer(p.handicap, 0, 54) &&
-      Array.isArray(p.scores) && p.scores.length === holes &&
+      Array.isArray(p.scores) && p.scores.length === size &&
       p.scores.every(n => n === null || integer(n, 1, 10000)) &&
       b && [b.x, b.y, b.z].every(n => Number.isFinite(n) && Math.abs(n) < 100000) &&
       surfaces.includes(b.surface) && integer(b.strokes, 0, 10000) &&
-      typeof b.holed === 'boolean' && (!b.holed || p.scores[s.hole - 1] === b.strokes);
+      typeof b.holed === 'boolean' && (!b.holed || p.scores[slot - 1] === b.strokes);
   });
 }

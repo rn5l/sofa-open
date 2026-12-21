@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-21 — [Flexible Runden, Abendlicht und TV-Musik](plans/review/2026-12-20-rundenlaenge.md)
+
+- [mobile] [protocol] 3/6/9/18 Löcher ab beliebigem Startloch, getrennte Rundenposition im Spielstand, Spin unten, mehr Platz zum Zielen, Moduswahl im Spiel und Live-Updates bis 25 Hz.
+- [web] [golf-core] [tools] Golfrange Dortmund, zweite Neun mit eigener Wertung, hellere Golden Hour am TV, vereinfachter Tour-Golfer und schaltbare Eigenkomposition „Abendrunde“.
+- Geprüft mit npm run build, npm run test:golf, flutter analyze und flutter test (36 bestanden). Lokale Simulation über 3 und 18 Löcher mit Wiederaufnahme bei 18. Hardwaretest ausstehend.
+
 ## 2026-12-20 — [Runden pausieren, Cast-Kaltstart und Controller](plans/review/2026-12-20-rundensteuerung.md)
 
 - `[mobile]` Eigene Bereiche für Runde, Spieler und Mehr. Spieler einzeln entfernen, Schläger und Ziel unten, Spin im Menü. Der Vorwärtswisch löst den Schlag aus und bestimmt die Richtung.

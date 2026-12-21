@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AvatarStyle, ClubSpec } from '@golf2/golf-core';
+import type { AvatarStyle, ClubSpec, GameQuality } from '@golf2/golf-core';
 import type { AvatarConfig } from '../GolferAvatar';
 import { batch, dress, palette, part } from './model';
 import { arm, equipment } from './equipment';
@@ -14,15 +14,20 @@ export class TourGolfer {
   private readonly colors = palette();
   private readonly torso = part(this.root, 0, 0.94);
   private readonly head = part(this.torso, 0, 0.66, 0.032);
-  private readonly legs = dress(this.root, this.torso, this.head, this.colors);
-  private readonly arms = [arm(this.root, this.colors), arm(this.root, this.colors)];
-  private readonly club = equipment(this.root, this.colors);
+  private readonly legs;
+  private readonly arms;
+  private readonly club;
 
   public groundDelta = 0;
   private lean = 0.38;
   private width = 1;
   private thickness = 1;
-  constructor(config: AvatarConfig) {
+  constructor(config: AvatarConfig, quality: GameQuality = 'high') {
+    // All geometry is built once. Preserve the same joint layout and grip on every tier.
+    for (const material of Object.values(this.colors)) material.userData.quality = quality;
+    this.legs = dress(this.root, this.torso, this.head, this.colors);
+    this.arms = [arm(this.root, this.colors), arm(this.root, this.colors)];
+    this.club = equipment(this.root, this.colors);
     batch(this.root);
     this.configure(config);
     this.club.iron.visible = this.club.putter.visible = false;
@@ -56,13 +61,15 @@ export class TourGolfer {
     return this.club.pivot.getWorldPosition(target);
   }
   // Blend the hem into the stationary belt and let the upper rings follow the chest.
+  private readonly torsoInverse = new THREE.Matrix4();
+  private readonly fabricPoint = new THREE.Vector3();
+  private readonly fixedPoint = new THREE.Vector3();
   private fitPolo() {
     this.torso.updateMatrix();
-    const inverse = this.torso.matrix.clone().invert();
+    const inverse = this.torsoInverse.copy(this.torso.matrix).invert();
     const { shirt, rest } = this.legs;
     const pos = shirt.geometry.attributes.position;
-    const v = new THREE.Vector3(),
-      fixed = new THREE.Vector3();
+    const v = this.fabricPoint, fixed = this.fixedPoint;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(rest, i);
       const weight = 1 - THREE.MathUtils.smoothstep(v.y, 0.012, 0.255);

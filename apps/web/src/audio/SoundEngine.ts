@@ -4,6 +4,30 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noise?: AudioBuffer;
   public enabled = true;
+  private music?: HTMLAudioElement;
+  private fade?: number;
+
+  // Stream a pre-rendered loop independently of club and ball effects.
+  public setMusic(enabled: boolean): void {
+    if (!enabled && !this.music) return;
+    const track = this.music ??= new Audio('./abendrunde.m4a');
+    window.clearInterval(this.fade);
+    if (enabled && track.paused) {
+      track.loop = true;
+      track.volume = 0;
+      void track.play().catch(() => window.clearInterval(this.fade));
+    }
+    const target = enabled ? 0.18 : 0;
+    const start = track.volume;
+    let step = 0;
+    this.fade = window.setInterval(() => {
+      track.volume = start + (target - start) * (++step / 20);
+      if (step === 20) {
+        window.clearInterval(this.fade);
+        if (!enabled) track.pause();
+      }
+    }, 40);
+  }
 
   private ensureContext(): AudioContext | null {
     if (!this.enabled) return null;

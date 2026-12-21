@@ -14,7 +14,9 @@ export function stableford(player: PlayerRoundState, holes: HoleDefinition[]): n
   return player.scores.reduce<number>((points, strokes, i) => {
     const hole = holes[i];
     if (strokes == null || !hole) return points;
-    const allowance = full + Number(hole.strokeIndex <= remainder);
+    // Pair each odd stroke index with the following even one on the second lap.
+    const repeat = i >= 9 && holes[i - 9].number === hole.number;
+    const allowance = full + Number(hole.strokeIndex + Number(repeat) <= remainder);
     return points + Math.max(0, 2 + hole.par + allowance - strokes);
   }, 0);
 }
@@ -107,7 +109,7 @@ function renderNineSection(
   return `
     <thead>
       <tr>
-        <th>Loch</th>
+        <th>${allHoles.length > 9 ? (offset ? '10–18' : '1–9') : 'Loch'}</th>
         ${headCells}
         <th>${subtotalLabel}</th>
         ${includeGrandTotal ? '<th>Total</th>' : ''}

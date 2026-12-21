@@ -133,6 +133,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Runde'));
       await tester.pumpAndSettle();
+      expect(find.text('Swipe'), findsNothing);
+      expect(find.text('Schwung'), findsNothing);
+      await tester.ensureVisible(find.byTooltip('18 Löcher'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('18 Löcher'));
+      await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.text('Runde starten'),
         find.byType(ListView).first,
@@ -141,6 +147,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Runde starten'));
       await tester.pump();
+      expect(tv.payload?['roundLength'], 18);
+      expect(prefs.getInt('play-round-length'), 18);
       expect(tv.payload?['players'], 8);
       expect(tv.payload?['playerNames'], [
         'Mia',

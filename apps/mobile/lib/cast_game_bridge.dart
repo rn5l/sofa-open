@@ -307,7 +307,13 @@ class CastGameBridge extends ChangeNotifier {
   // Live telemetry echoed from the TV Web Receiver
   int hole = 1;
   int holeCount = 9;
-  String holeName = 'GolfRange Dortmund';
+  int courseHoleCount = 9;
+  int roundHole = 1;
+  int roundStart = 1;
+
+  int courseHoleAt(int index) => (roundStart - 1 + index) % courseHoleCount + 1;
+
+  String holeName = 'Golfrange Dortmund';
   int par = 4;
   double distanceM = 0;
   String lie = 'tee';
@@ -548,6 +554,18 @@ class CastGameBridge extends ChangeNotifier {
     if (data['holeCount'] is num) {
       holeCount = (data['holeCount'] as num).toInt().clamp(1, 18);
     }
+    courseHoleCount = ((data['courseHoleCount'] as num?)?.toInt() ?? 9).clamp(
+      1,
+      18,
+    );
+    roundStart = ((data['roundStart'] as num?)?.toInt() ?? 1).clamp(
+      1,
+      courseHoleCount,
+    );
+    roundHole = ((data['roundHole'] as num?)?.toInt() ?? hole).clamp(
+      1,
+      holeCount,
+    );
     if (data['holeName'] is String) holeName = data['holeName'] as String;
     if (data['par'] is num) par = (data['par'] as num).toInt();
     if (data['distance'] is num) {
@@ -755,7 +773,7 @@ class CastGameBridge extends ChangeNotifier {
         // A slow platform-channel response doesn't imply that Cast lost the message.
         return;
       }
-      if (connected && command != 'state') {
+      if (connected && command != 'state' && command != 'music') {
         _syncTimeout?.cancel();
         syncing = false;
         readyForShot = false;
@@ -768,6 +786,8 @@ class CastGameBridge extends ChangeNotifier {
 
   Future<void> startGame({
     Map<String, dynamic>? savedRound,
+    int roundLength = 9,
+    bool music = true,
     required int hole,
     int players = 1,
     List<String>? playerNames,
@@ -788,6 +808,8 @@ class CastGameBridge extends ChangeNotifier {
     final preset = tvQualityPreset;
     return sendCommand(savedRound == null ? 'start' : 'restore', {
       'checkpoint': ?savedRound,
+      if (savedRound == null) 'roundLength': roundLength,
+      'music': music,
       'hole': hole,
       'players': players,
       'playerNames': ?playerNames,
@@ -878,7 +900,7 @@ class CastGameBridge extends ChangeNotifier {
     }
 
     _trailingState?.cancel();
-    final delay = 90 - (_throttleClock.elapsedMilliseconds - _lastStateSentMs);
+    final delay = 40 - (_throttleClock.elapsedMilliseconds - _lastStateSentMs);
     if (delay <= 0) {
       flush();
     } else {

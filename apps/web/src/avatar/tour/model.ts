@@ -27,17 +27,22 @@ function mesh(g: Group, m: Mat, geo: BufferGeometry) {
   return obj;
 }
 export function oval(g: Group, m: Mat, x: number, y: number, z: number, a: number, b: number, c: number) {
-  const obj = mesh(g, m, new SphereGeometry(1, a > 0.08 ? 32 : 16, a > 0.08 ? 20 : 10));
+  const large = a > 0.08;
+  const scale = m.userData.quality === 'tv' ? 0.5 : m.userData.quality === 'medium' ? 0.75 : 1;
+  const obj = mesh(g, m, new SphereGeometry(1, (large ? 32 : 16) * scale, Math.round((large ? 20 : 10) * scale)));
   obj.scale.set(a, b, c);
   obj.position.set(x, y, z);
   return obj;
 }
 export function line(g: Group, m: Mat, r: number, ...points: Point[]) {
   const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
-  return mesh(g, m, new TubeGeometry(curve, points.length * 3, r, 7, false));
+  const detail = m.userData.quality === 'tv' ? 1 : m.userData.quality === 'medium' ? 2 : 3;
+  return mesh(g, m, new TubeGeometry(curve, points.length * detail, r, detail + 4, false));
 }
 // Continuous elliptical sections allow offset knees, cheeks and shoe toes.
 export function loft(g: Group, m: Mat, rings: Ring[], n = 24) {
+  // The animated forearm uses an explicit 16-vertex ring.
+  if (n > 16) n = Math.min(n, m.userData.quality === 'tv' ? 16 : m.userData.quality === 'medium' ? 22 : n);
   const coords: number[] = [],
     indices: number[] = [];
   rings.forEach(([y, a, b, z = 0, x = 0], j) => {
@@ -154,7 +159,7 @@ function face(h: Group, c: Colors) {
     40,
   );
   oval(h, c.cap, 0, 0.26, -0.016, 0.023, 0.012, 0.023);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 6 && c.trim.userData.quality === 'high'; i++) {
     const a = (i * Math.PI) / 3;
     const seam = part(h, 0, 0, -0.01);
     seam.rotation.y = a;

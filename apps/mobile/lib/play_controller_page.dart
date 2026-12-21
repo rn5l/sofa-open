@@ -48,7 +48,7 @@ Color _parseHexColor(String hex, {Color fallback = const Color(0xff38bdf8)}) {
   return fallback;
 }
 
-/// Streamlined Wii Remote / Switch Sports + Swipe controller for GolfRange Dortmund.
+/// Streamlined Wii Remote / Switch Sports + Swipe controller for Golfrange Dortmund.
 class PlayControllerPage extends StatefulWidget {
   const PlayControllerPage({
     super.key,
@@ -70,6 +70,9 @@ class PlayControllerPage extends StatefulWidget {
 class _PlayControllerPageState extends State<PlayControllerPage>
     with WidgetsBindingObserver {
   int _selectedHole = 1;
+  static const _lengths = [3, 6, 9, 18];
+  int _roundLength = 9;
+  bool _music = true;
   int _players = 1;
   int _tab = 0;
   int _rosterRevision = 0;
@@ -78,7 +81,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   bool _saving = false;
   bool _restoring = false;
   static const _courses = [
-    (id: 'dortmund', name: 'GolfRange Dortmund', holes: 9, par: 33),
+    (id: 'dortmund', name: 'Golfrange Dortmund', holes: 9, par: 33),
   ];
   var _course = _courses.first;
 
@@ -89,7 +92,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   String? _lastPlayerIdentity;
   bool _benchOverlay = false;
   int _lastTurn = -1;
-  static const _selectedTheme = 'sunlit';
+  String _selectedTheme = 'sunlit';
   String _tee = 'men';
   _InputMode _inputMode = _InputMode.swipe;
   bool _straightAssist = false;
@@ -178,6 +181,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         // A corrupt local save must not block a new game.
       }
     }
+    if (widget.prefs?.getString('play-theme') == 'golden-hour') {
+      _selectedTheme = 'golden-hour';
+    }
+    _music = widget.prefs?.getBool('play-music') ?? true;
+    final length = widget.prefs?.getInt('play-round-length');
+    if (length != null && _lengths.contains(length)) _roundLength = length;
     final savedMode = widget.prefs?.getString('play-input-mode');
     if (savedMode == 'sensor') _inputMode = _InputMode.sensor;
     _straightAssist = widget.prefs?.getBool('play-straight-assist') ?? false;
@@ -240,6 +249,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     unawaited(
       widget.cast.startGame(
         hole: _selectedHole,
+        roundLength: _roundLength,
+        music: _music,
         players: _players,
         playerNames: _activePlayerNames,
         playerColors: _colors.take(_players).toList(),
@@ -293,7 +304,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _aimOffsetDeg = cast.aimOffsetDeg.clamp(-60.0, 60.0);
         final playerChanged = _lastTrackedPlayerIdx != cast.playerIdx;
         _lastTurn = cast.turnId;
-        _lastTrackedHole = _selectedHole = cast.hole;
+        _lastTrackedHole = cast.hole;
         _lastTrackedPlayerIdx = cast.playerIdx;
         _players = cast.playerCount;
         _tee = cast.tee;
@@ -624,7 +635,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         }
         final phaseChanged =
             prevPhase != _detector.phase || wasReady != _address.ready;
-        if (phaseChanged || sample.us - _lastPaintUs >= 55000) {
+        if (phaseChanged ||
+            sample.us - _lastPaintUs >= (_isSwinging ? 33000 : 55000)) {
           _lastPaintUs = sample.us;
           if (phaseChanged || _isSwinging) {
             _syncLiveState(force: phaseChanged);
@@ -892,7 +904,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         if (cast.roundComplete) {
                           unawaited(
                             widget.cast.startGame(
-                              hole: 1,
+                              hole: cast.roundStart,
+                              roundLength: cast.holeCount,
+                              music: _music,
                               players: _players,
                               playerNames: _activePlayerNames,
                               playerColors: _colors.take(_players).toList(),
@@ -1341,7 +1355,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         ),
                         title: const Text('Runde fortsetzen'),
                         subtitle: Text(
-                          '${_course.name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler',
+                          '${_course.name} · Loch ${saved['hole']} · ${(saved['players'] as List).length} Spieler'
+                          '${saved['roundLength'] == null ? '' : ' · ${saved['roundHole']}/${saved['roundLength']}'}',
                         ),
                         trailing: Icon(
                           cast.connected ? Icons.chevron_right : Icons.cast,
@@ -1356,6 +1371,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                                   cast.startGame(
                                     hole: saved['hole'] as int,
                                     savedRound: saved,
+                                    music: _music,
                                     theme: _selectedTheme,
                                   );
                                 }
@@ -1376,7 +1392,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     children: [
                       GestureDetector(
                         onTap: _coursePicker,
-                        child: const CourseBanner(),
+                        child: CourseBanner(
+                          evening: _selectedTheme == 'golden-hour',
+                        ),
                       ),
                       Positioned(
                         top: 10,
@@ -1451,13 +1469,39 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     ],
                   ),
                   const SizedBox(height: 18),
-                  _modeSwitch(),
-                  if (_inputMode == _InputMode.sensor)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Linkshändig'),
-                      value: _leftHanded,
-                      onChanged: _setLeft,
+                  const Text('Rundenlänge', style: small),
+                  const SizedBox(height: 6),
+                  SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                    ),
+                    segments: [
+                      for (final n in _lengths)
+                        ButtonSegment(
+                          value: n,
+                          label: Text('$n'),
+                          tooltip: '$n Löcher',
+                        ),
+                    ],
+                    selected: {_roundLength},
+                    onSelectionChanged: waiting
+                        ? null
+                        : (values) {
+                            setState(() => _roundLength = values.single);
+                            widget.prefs?.setInt(
+                              'play-round-length',
+                              _roundLength,
+                            );
+                          },
+                  ),
+                  if (_roundLength > _course.holes)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '2 Durchgänge à ${_course.holes} Löcher',
+                        style: small,
+                      ),
                     ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
@@ -1539,6 +1583,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     trailing: const Icon(Icons.arrow_forward_rounded),
                     onTap: _openSettings,
                   ),
+                  SwitchListTile(
+                    secondary: const Icon(
+                      Icons.music_note_outlined,
+                      color: lime,
+                    ),
+                    title: const Text('Hintergrundmusik'),
+                    subtitle: const Text('Abendrunde · auf dem TV'),
+                    value: _music,
+                    onChanged: _setMusic,
+                  ),
                   if (cast.connected)
                     CheckboxListTile(
                       value: _benchOverlay,
@@ -1609,6 +1663,28 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   Text(
                     '${widget.cast.tvQualityPreset.subtitle} · wird beim nächsten Rundenstart aktiv.',
                     style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const Divider(height: 24),
+                  const Text(
+                    'Lichtstimmung',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'sunlit', label: Text('Tageslicht')),
+                      ButtonSegment(
+                        value: 'golden-hour',
+                        label: Text('Golden Hour'),
+                      ),
+                    ],
+                    selected: {_selectedTheme},
+                    onSelectionChanged: (selection) {
+                      setState(() => _selectedTheme = selection.single);
+                      setSheetState(() {});
+                      widget.prefs?.setString('play-theme', _selectedTheme);
+                    },
                   ),
                   const Divider(height: 24),
                   const Text(
@@ -1703,6 +1779,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
+  void _setMusic(bool value) {
+    setState(() => _music = value);
+    widget.prefs?.setBool('play-music', value);
+    if (widget.cast.gameActive) {
+      unawaited(widget.cast.sendCommand('music', {'music': value}));
+    }
+  }
+
   void _setLeft(bool value) {
     if (_isSwinging) return;
     setState(() {
@@ -1732,7 +1816,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Dortmund · Scorekarte',
+                  'Golfrange Dortmund · Scorekarte',
                   style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
                 ),
                 for (final player in tv.playersSummary) ...[
@@ -1749,33 +1833,44 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       'HCP ${player.handicap} · ${player.stableford} Stableford-Punkte netto',
                     ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      for (int i = 0; i < tv.holeCount; i++)
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color: i + 1 == tv.hole
-                                  ? tile
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Column(
-                              children: [
-                                Text('${i + 1}', style: small),
-                                Text(
-                                  i < player.scores.length &&
-                                          player.scores[i] != null
-                                      ? '${player.scores[i]}'
-                                      : '–',
-                                ),
-                              ],
+                  for (int offset = 0; offset < tv.holeCount; offset += 9) ...[
+                    if (tv.holeCount > 9)
+                      Text(
+                        'Löcher ${offset + 1}–${math.min(offset + 9, tv.holeCount)}',
+                        style: small,
+                      ),
+                    Row(
+                      children: [
+                        for (
+                          int i = offset;
+                          i < math.min(tv.holeCount, offset + 9);
+                          i++
+                        )
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: i + 1 == tv.roundHole
+                                    ? tile
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text('${tv.courseHoleAt(i)}', style: small),
+                                  Text(
+                                    i < player.scores.length &&
+                                            player.scores[i] != null
+                                        ? '${player.scores[i]}'
+                                        : '–',
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -2158,6 +2253,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 if (v == 'end') _endRound();
                 if (v == 'scores') _scorecard();
                 if (v == 'lab') unawaited(_lab());
+                if (v == 'music') _setMusic(!_music);
                 if (v == 'left') _setLeft(!_leftHanded);
                 if (v == 'assist') {
                   setState(() => _straightAssist = !_straightAssist);
@@ -2177,6 +2273,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   value: 'left',
                   checked: _leftHanded,
                   child: const Text('Linkshändig'),
+                ),
+                CheckedPopupMenuItem(
+                  value: 'music',
+                  checked: _music,
+                  child: const Text('Hintergrundmusik'),
                 ),
                 if (widget.openLab != null)
                   const PopupMenuItem(
@@ -2222,6 +2323,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                           style: small,
                         ),
                       ),
+                      Text('${cast.roundHole}/${cast.holeCount}', style: small),
+                      const SizedBox(width: 12),
                       Text(
                         cast.playerRelPar,
                         style: const TextStyle(
@@ -2263,15 +2366,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(child: _modeSwitch(enabled: enabled)),
-                      if (!_isShortGame) ...[
-                        const SizedBox(width: 6),
-                        _spinPicker(enabled),
-                      ],
-                    ],
-                  ),
+                  _modeSwitch(enabled: enabled),
                   const SizedBox(height: 8),
                   Expanded(
                     child: LayoutBuilder(
@@ -2312,6 +2407,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                             : null,
                         icon: const Icon(Icons.grid_on),
                       ),
+                      if (!_isShortGame) _spinPicker(enabled),
                       Flexible(
                         child: TextButton.icon(
                           onPressed: cast.shotInFlight || swinging
@@ -2330,6 +2426,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   _clubPicker(enabled),
                   const SizedBox(height: 6),
                   _aim(enabled),
+                  SizedBox(
+                    height: MediaQuery.sizeOf(context).height < 650 ? 10 : 20,
+                  ),
                 ],
               ],
             ),

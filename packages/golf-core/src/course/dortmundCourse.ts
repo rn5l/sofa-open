@@ -74,7 +74,7 @@ function normalizeCourse(raw: CourseDefinition): CourseDefinition {
   return {
     ...raw,
     id: raw.id || 'dortmund',
-    name: raw.name || 'GolfRange Dortmund',
+    name: raw.name || 'Golfrange Dortmund',
     location: raw.location || 'Dortmund-Wambel, Germany',
     par: raw.par || raw.holes.reduce((s, h) => s + h.par, 0),
     environment: env,

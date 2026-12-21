@@ -1,4 +1,4 @@
-import { nextPlayer, validSave, type RoundSave } from './roundSave';
+import { isRoundLength, nextPlayer, roundSequence, validSave, type RoundSave } from './roundSave';
 import './styles/main.css';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -138,7 +138,10 @@ class GolfGameApp {
   private customHandicaps: number[] = [];
   private customPlayerNames: string[] = [];
   private players: PlayerRoundState[] = [];
+  // Index into the scorecard, not the physical hole number.
   private activeHoleIdx = 0;
+  private roundHoles = getActiveHoles();
+  private customRound = false;
   private holeStates: ActivePlayerShotState[] = [];
   private currentTurnIdx = 0; // index into holeStates
 
@@ -317,7 +320,7 @@ class GolfGameApp {
 
     this.courseBuilder = new CourseBuilder(this.scene, this.activeTheme, this.renderer);
     this.courseBuilder.setOnAssetsReady(() => this.requestShadowMapUpdate());
-    const initialAvatar = AVATAR_PRESETS[this.activeTheme.defaultAvatarPreset];
+    const initialAvatar = AVATAR_PRESETS[this.tvMode && this.activeTheme.id === 'golden-hour' ? 'tour' : this.activeTheme.defaultAvatarPreset];
     this.avatar = new GolferAvatar(initialAvatar.style, this.quality, initialAvatar);
     this.avatarBaseConfig = this.avatar.getConfig();
     this.scene.add(this.avatar.root);
@@ -588,7 +591,7 @@ class GolfGameApp {
     if (this.activeTheme.id === 'golden-hour') {
       const dist = 200;
       sx = Math.sin(this.holeSunAzimuthRad) * dist;
-      sy = 48;
+      sy = this.tvMode ? 77 : 48;
       sz = Math.cos(this.holeSunAzimuthRad) * dist;
     } else {
       [sx, sy, sz] = this.activeTheme.lighting.sunPos;
@@ -631,7 +634,8 @@ class GolfGameApp {
     const theme = resolveCourseTheme(themeId);
     this.activeTheme = theme;
     document.documentElement.dataset.theme = theme.id;
-    this.renderer.toneMappingExposure = theme.lighting.exposure;
+    const eveningTV = this.tvMode && theme.id === 'golden-hour';
+    this.renderer.toneMappingExposure = eveningTV ? 1.17 : theme.lighting.exposure;
 
     this.scene.fog =
       theme.id === 'golden-hour'
@@ -644,8 +648,8 @@ class GolfGameApp {
     this.skyMesh.material = createAtmosphericSkyMaterial(theme, this.sunDirection);
 
     this.hemiLight.color.set(theme.lighting.hemiSky);
-    this.hemiLight.groundColor.set(theme.lighting.hemiGround);
-    this.hemiLight.intensity = theme.lighting.hemiIntensity * (this.pmremGenerator ? 1.0 : 1.22);
+    this.hemiLight.groundColor.set(eveningTV ? '#879363' : theme.lighting.hemiGround);
+    this.hemiLight.intensity = (eveningTV ? 1.57 : theme.lighting.hemiIntensity) * (this.pmremGenerator ? 1.0 : 1.22);
 
     this.sunLight.color.set(theme.lighting.sunColor);
     this.sunLight.intensity = theme.lighting.sunIntensity;
@@ -664,8 +668,9 @@ class GolfGameApp {
     (this.trailLine.material as THREE.LineBasicMaterial).color.set(theme.palette.trail);
 
     if (!this.avatarManualOverride) {
-      const preset = theme.defaultAvatarPreset === 'tour' && savedGolfer.preset === 'tour'
-        ? savedGolfer as AvatarConfig : AVATAR_PRESETS[theme.defaultAvatarPreset];
+      const avatarPreset = eveningTV ? 'tour' : theme.defaultAvatarPreset;
+      const preset = avatarPreset === 'tour' && savedGolfer.preset === 'tour'
+        ? savedGolfer as AvatarConfig : AVATAR_PRESETS[avatarPreset];
       this.avatarStyle = preset.style;
       this.applyBaseAvatarConfig(preset);
     }
@@ -781,7 +786,7 @@ class GolfGameApp {
     document.getElementById('btn-view-card')?.addEventListener('click', openScorecard);
 
     document.getElementById('btn-next-hole')?.addEventListener('click', () => {
-      const next = (this.activeHoleIdx + 1) % getActiveHoles().length;
+      const next = (this.activeHoleIdx + 1) % this.roundHoles.length;
       this.loadHole(next);
     });
 
@@ -985,16 +990,20 @@ class GolfGameApp {
   }
 
   private get activeHole(): HoleDefinition {
-    return getActiveHoles()[this.activeHoleIdx];
+    return this.roundHoles[this.activeHoleIdx];
   }
 
   private get currentShotState(): ActivePlayerShotState {
     return this.holeStates[this.currentTurnIdx];
   }
 
-  private startNewRound(startHoleIdx: number, save?: RoundSave): void {
+  private startNewRound(startHoleIdx: number, save?: RoundSave, length?: number): void {
     window.clearTimeout(this.pendingResetTimer);
-    const holes = getActiveHoles();
+    this.customRound = length !== undefined;
+    this.roundHoles = length
+      ? roundSequence(getActiveHoles(), startHoleIdx + 1, length)
+      : getActiveHoles();
+    const holes = this.roundHoles;
     this.players = save?.players ?? Array.from({ length: this.playerCount }, (_, idx) => ({
       name: this.customPlayerNames[idx]?.trim() || `Spieler ${idx + 1}`,
       handicap: this.customHandicaps[idx] ?? this.playerProfile.handicap,
@@ -1004,7 +1013,7 @@ class GolfGameApp {
     document.documentElement.classList.remove('has-last-shot');
     document.getElementById('hud-last-dist')!.textContent = '—';
     document.getElementById('hud-last-shape')!.textContent = '—';
-    this.loadHole(startHoleIdx, save);
+    this.loadHole(this.customRound ? (save?.roundHole ?? 1) - 1 : startHoleIdx, save);
   }
 
   private loadHole(holeIdx: number, save?: RoundSave): void {
@@ -1185,10 +1194,13 @@ class GolfGameApp {
     this.swingSpinText.textContent = Math.abs(sideSpin) < 0.005 ? 'Spin neutral' : `${sideSpin < 0 ? 'Hook' : 'Slice'} ${Math.round(Math.abs(sideSpin) * 100)} %`;
   }
 
+  private swingPreviewActive = false;
+
   private handleSwingPreview(preview: SwingPreviewState, spin = 0, practice = false): void {
     if (this.shotInProgress) return;
-    this.avatar.setLiveBackswing(preview.backswing, THREE.MathUtils.clamp(preview.faceAngleDeg, -18, 18));
-    if (this.quality === 'high') this.requestShadowMapUpdate();
+    if (preview.active || this.swingPreviewActive) this.avatar.setLiveBackswing(preview.backswing, THREE.MathUtils.clamp(preview.faceAngleDeg, -18, 18));
+    if (this.quality === 'high' && (preview.active || this.swingPreviewActive)) this.requestShadowMapUpdate();
+    this.swingPreviewActive = preview.active;
     if (preview.active) {
       this.showSwingMeter(preview.backswing, preview.faceAngleDeg, spin, practice ? 'PROBESCHWUNG' : 'LIVE-SCHWUNG');
     } else {
@@ -1650,7 +1662,7 @@ class GolfGameApp {
     const { label } = getScoreLabel(strokes, hole.par);
 
     let totalDiff = 0;
-    const holes = getActiveHoles();
+    const holes = this.roundHoles;
     p0.scores.forEach((s, idx) => {
       if (s !== null && holes[idx]) totalDiff += s - holes[idx].par;
     });
@@ -1671,7 +1683,7 @@ class GolfGameApp {
 
   private refreshScorecard(): void {
     const table = document.getElementById('scorecard-table') as HTMLTableElement;
-    renderScorecardTable(table, this.players, this.teeCategory, this.activeHoleIdx);
+    renderScorecardTable(table, this.players, this.teeCategory, this.activeHoleIdx, this.roundHoles);
   }
 
   private updatePinDistance(distance: number): void {
@@ -1693,9 +1705,10 @@ class GolfGameApp {
     this.updatePinDistance(distToPin);
     const holeDist = this.teeCategory === 'women' ? hole.distanceWomen : hole.distanceMen;
 
+    const progress = this.customRound ? ` · ${this.activeHoleIdx + 1}/${this.roundHoles.length}` : '';
     const holePillText = document.getElementById('hud-hole-pill-text');
     if (holePillText) {
-      holePillText.textContent = `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m`;
+      holePillText.textContent = `LOCH ${hole.number} · PAR ${hole.par} · ${holeDist} m${progress}`;
     }
     const numEl = document.getElementById('hud-hole-num');
     if (numEl) numEl.textContent = String(hole.number);
@@ -1721,7 +1734,7 @@ class GolfGameApp {
     if (strokeEl) strokeEl.textContent = String(state.strokes + (this.shotInProgress ? 0 : 1));
 
     let relDiff = 0;
-    const holes = getActiveHoles();
+    const holes = this.roundHoles;
     player.scores.forEach((s, idx) => {
       if (s !== null && holes[idx]) relDiff += s - holes[idx].par;
     });
@@ -2103,6 +2116,10 @@ class GolfGameApp {
   private saveRound(): RoundSave {
     return {
       version: 1, course: getActiveCourse().id, hole: this.activeHole.number,
+      ...(this.customRound ? {
+        roundStart: this.roundHoles[0].number, roundLength: this.roundHoles.length,
+        roundHole: this.activeHoleIdx + 1
+      } : {}),
       tee: this.teeCategory, wind: this.windAngleRad, speed: this.windSpeed,
       players: this.players,
       balls: this.holeStates.map(({ ball, strokes, holedOut }) => ({
@@ -2113,7 +2130,7 @@ class GolfGameApp {
 
   private getTelemetry(checkpoint = false): Record<string, unknown> {
     const hole = this.activeHole;
-    const holes = getActiveHoles();
+    const holes = this.roundHoles;
     const state = this.currentShotState;
     const pin = getPinPosition(hole);
     const dist = Math.hypot(state.ball.pos.x - pin.x, state.ball.pos.z - pin.z);
@@ -2160,6 +2177,9 @@ class GolfGameApp {
       hole: hole.number,
       checkpoint: checkpoint && (readyForShot || holeComplete) ? this.saveRound() : undefined,
       holeCount: holes.length,
+      roundStart: holes[0].number,
+      roundHole: this.activeHoleIdx + 1,
+      courseHoleCount: getActiveHoles().length,
       courseName: getActiveCourse().name,
       holeName: hole.name,
       par: hole.par,
@@ -2244,6 +2264,11 @@ class GolfGameApp {
         this.applyTheme(msg.theme as CourseThemeId);
       }
 
+      if (command === 'music') {
+        if (typeof msg.music === 'boolean') this.sound.setMusic(msg.music);
+        return;
+      }
+
       if (command === 'resume') {
         this.postToCastParent({ request: token, type: 'snapshot', ...this.getTelemetry(true) });
         return;
@@ -2294,9 +2319,14 @@ class GolfGameApp {
             this.customPlayerNames = save.players.map(p => p.name);
             this.teeCategory = save.tee;
           }
-          this.startNewRound(save ? save.hole - 1 : holeIdx, save);
+          const length = save ? save.roundLength : isRoundLength(msg.roundLength) ? msg.roundLength : undefined;
+          this.startNewRound(save ? (save.roundStart ?? save.hole) - 1 : holeIdx, save, length);
+          if (typeof msg.music === 'boolean') this.sound.setMusic(msg.music);
         } else {
-          this.loadHole(holeIdx);
+          const lap = Math.floor(this.activeHoleIdx / getActiveHoles().length);
+          const slot = this.roundHoles.findIndex((h, i) => h.number === holeIdx + 1 &&
+            Math.floor(i / getActiveHoles().length) === lap);
+          this.loadHole(slot < 0 ? this.activeHoleIdx : slot);
         }
         this.pinBaseYawRad = this.aimYawRad;
         this.warmRenderCurrentScene();
@@ -2309,8 +2339,12 @@ class GolfGameApp {
       }
 
       if (command === 'nextHole') {
+        if (this.customRound && this.activeHoleIdx + 1 >= this.roundHoles.length) {
+          this.postToCastParent({ request: token, type: 'state', ...this.getTelemetry(true) });
+          return;
+        }
         this.closeScorecardDialog();
-        const nextIdx = (this.activeHoleIdx + 1) % getActiveHoles().length;
+        const nextIdx = (this.activeHoleIdx + 1) % this.roundHoles.length;
         this.loadHole(nextIdx);
         this.pinBaseYawRad = this.aimYawRad;
         this.warmRenderCurrentScene();

@@ -279,7 +279,7 @@ void main() {
       expect(tester.takeException(), isNull);
       cast.acceptGameMessage({
         'golfGame': 1,
-        'type': 'state',
+        'type': 'snapshot',
         'turnId': 1,
         'readyForShot': true,
         'clubId': 'driver',
@@ -455,7 +455,7 @@ void main() {
       expect(find.text('Stopp · 65 %'), findsOneWidget);
       await tester.tap(find.text('Scorekarte'));
       await tester.pumpAndSettle();
-      expect(find.text('Dortmund · Scorekarte'), findsOneWidget);
+      expect(find.text('Golfrange Dortmund · Scorekarte'), findsOneWidget);
       expect(find.textContaining('4 Schläge'), findsOneWidget);
       await tester.tap(find.text('Auf TV anzeigen'));
       await tester.pumpAndSettle();
@@ -1250,6 +1250,10 @@ void main() {
 
       await tester.tap(find.text('Hoch'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Golden Hour'));
+      await tester.tap(find.text('Golden Hour'));
+      await tester.pumpAndSettle();
+      expect(prefs.getString('play-theme'), 'golden-hour');
       expect(cast.tvQuality, 'high');
       expect(prefs.getString(tvQualityPrefKey), 'high');
 

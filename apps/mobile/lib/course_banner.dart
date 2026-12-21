@@ -4,14 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 /// Small vector postcard for the Dortmund lobby, entirely local.
 class CourseBanner extends StatelessWidget {
-  const CourseBanner({super.key});
+  const CourseBanner({super.key, this.evening = false});
+  final bool evening;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(26),
-    child: const CustomPaint(
-      painter: _Resort(),
-      child: SizedBox(
+    child: CustomPaint(
+      painter: _Resort(evening),
+      child: const SizedBox(
         height: 182,
         width: double.infinity,
         child: Padding(
@@ -19,24 +20,20 @@ class CourseBanner extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'SUNLIT RESORT',
-                style: TextStyle(
-                  color: Color(0xff196258),
-                  fontSize: 11,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  'Dortmund',
-                  style: TextStyle(
-                    color: Color(0xff103f39),
-                    fontSize: 32,
-                    letterSpacing: -1.3,
-                    fontWeight: FontWeight.w900,
+              FractionallySizedBox(
+                widthFactor: .68,
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Golfrange\nDortmund',
+                    style: TextStyle(
+                      color: Color(0xff103f39),
+                      fontSize: 28,
+                      height: 1.02,
+                      letterSpacing: -1,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
               ),
@@ -62,7 +59,8 @@ class CourseBanner extends StatelessWidget {
 }
 
 class _Resort extends CustomPainter {
-  const _Resort();
+  const _Resort(this.evening);
+  final bool evening;
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
@@ -70,10 +68,12 @@ class _Resort extends CustomPainter {
     canvas.drawRect(
       Offset.zero & size,
       p
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xff9fdfef), Color(0xfffff8dd)],
+          colors: evening
+              ? const [Color(0xffffb784), Color(0xffffefd1)]
+              : const [Color(0xff9fdfef), Color(0xfffff8dd)],
         ).createShader(Rect.fromLTWH(0, 0, w, h * .65)),
     );
     p.shader = null;
@@ -145,5 +145,5 @@ class _Resort extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Resort oldDelegate) => false;
+  bool shouldRepaint(_Resort oldDelegate) => evening != oldDelegate.evening;
 }
