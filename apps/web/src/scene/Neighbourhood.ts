@@ -8,16 +8,18 @@ export function neighbourhood(course: 'dortmund' | 'castrop'): THREE.Group {
   // outside the camera frustum without traversing individual buildings.
   const group = new THREE.Group();
   function finishDistrict() {
+    if (!vertices.length) return;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
     mesh.name = course + ' · Stadtkulisse';
     group.add(mesh);
-    vertices.length = colors.length = 0;
+    vertices.length = normals.length = colors.length = 0;
   }
   const vertices: number[] = [];
+  const normals: number[] = [];
   const colors: number[] = [];
   const paint = new THREE.Color();
   const brick = ['#b77859', '#c69978', '#d2bb98', '#b76f51', '#e3d6b7'];
@@ -39,8 +41,16 @@ export function neighbourhood(course: 'dortmund' | 'castrop'): THREE.Group {
     type Point = [number, number, number];
     function face(color: string, p: Point, q: Point, r: Point, s?: Point) {
       paint.set(color);
+      const ax = q[0] - p[0], ay = q[1] - p[1], az = q[2] - p[2];
+      const bx = r[0] - p[0], by = r[1] - p[1], bz = r[2] - p[2];
+      const lnx = ay * bz - az * by, lny = az * bx - ax * bz, lnz = ax * by - ay * bx;
+      const len = Math.hypot(lnx, lny, lnz) || 1;
+      const nx = (lnx * cs - lnz * sn) / len;
+      const ny = lny / len;
+      const nz = (lnx * sn + lnz * cs) / len;
       for (const [u, v, t] of s ? [p, q, r, p, r, s] : [p, q, r]) {
         vertices.push(x + u * cs - t * sn, y + v, z + u * sn + t * cs);
+        normals.push(nx, ny, nz);
         colors.push(paint.r, paint.g, paint.b);
       }
     }
@@ -73,28 +83,75 @@ export function neighbourhood(course: 'dortmund' | 'castrop'): THREE.Group {
     }
   }
 
-  // Low distant tree belts stay visible even when the per-hole woodland
-  // is culled. Use opaque tapered hexagons in the same static draw.
+  // Distant tree belts stay visible even when per-hole woodland is culled.
+  // Build rounded multi-ring canopy mounds with smooth radial normals so
+  // horizon forests read organically instead of flat-walled blocks.
   function belt(x0: number, z0: number, x1: number, z1: number, height: number) {
-    const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 17);
+    const foliage = ['#385c2f', '#466a31', '#567638', '#3e6234', '#607f3a', '#4d6b2b'];
+    const segs = 7;
+    const crownMound = (cx: number, cy: number, cz: number, rx: number, rz: number, h: number, hex: string, shade = 1) => {
+      paint.set(hex).multiplyScalar(shade);
+      const rings: Array<[number, number, number]> = [
+        [1.04, -5.5, 0.56],
+        [0.95, h * 0.42, 0.80],
+        [0.64, h * 0.82, 0.99],
+      ];
+      const pushV = (j: number, rScale: number, up: number, light: number, nyBias: number) => {
+        const angle = (j % segs) * (Math.PI * 2 / segs);
+        const wobble = 1 + 0.08 * Math.sin(angle * 3 + cx * 0.07 + cz * 0.05);
+        const ca = Math.cos(angle), sa = Math.sin(angle);
+        vertices.push(cx + rx * rScale * wobble * ca, cy + up, cz + rz * rScale * wobble * sa);
+        const nx = ca * rScale, ny = nyBias, nz = sa * rScale;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        normals.push(nx / len, ny / len, nz / len);
+        colors.push(paint.r * light, paint.g * light, paint.b * light * (1 - 0.08 * Math.max(0, nyBias)));
+      };
+      const pushApex = () => {
+        vertices.push(cx, cy + h, cz);
+        normals.push(0, 1, 0);
+        colors.push(paint.r * 1.12, paint.g * 1.12, paint.b * 1.02);
+      };
+      for (let r = 0; r < rings.length - 1; r++) {
+        const [rs0, y0, l0] = rings[r];
+        const [rs1, y1, l1] = rings[r + 1];
+        const ny0 = r === 0 ? 0.12 : 0.48;
+        const ny1 = r === 0 ? 0.48 : 0.78;
+        for (let j = 0; j < segs; j++) {
+          pushV(j, rs0, y0, l0, ny0);
+          pushV(j, rs1, y1, l1, ny1);
+          pushV(j + 1, rs0, y0, l0, ny0);
+          pushV(j + 1, rs0, y0, l0, ny0);
+          pushV(j, rs1, y1, l1, ny1);
+          pushV(j + 1, rs1, y1, l1, ny1);
+        }
+      }
+      const [topR, topY, topL] = rings[rings.length - 1];
+      for (let j = 0; j < segs; j++) {
+        pushV(j, topR, topY, topL, 0.78);
+        pushApex();
+        pushV(j + 1, topR, topY, topL, 0.78);
+      }
+    };
+
+    const count = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 15));
     for (let i = 0; i < count; i++) {
       const t = i / count;
-      const x = x0 + t * (x1 - x0) + random() * 6;
-      const z = z0 + t * (z1 - z0) + random() * 8;
+      const x = x0 + t * (x1 - x0) + (random() - 0.5) * 9;
+      const z = z0 + t * (z1 - z0) + (random() - 0.5) * 11;
       const y = sampleMacroTerrainHeight(x, z);
-      const h = height * (.55 + .65 * random());
-      const radius = 11 + random() * 7;
-      paint.set(pick(['#385439', '#506438', '#617440', '#3b5f40', '#566f39']));
-      const vertex = (j: number, scale: number, up: number) => {
-        const angle = j * Math.PI / 3;
-        vertices.push(x + radius * scale * Math.cos(angle), y + up, z + radius * scale * Math.sin(angle));
-        const light = up < 0 ? .54 : up === h ? 1.2 : .86;
-        colors.push(paint.r * light, paint.g * light, paint.b * light);
-      };
-      for (let j = 0; j < 6; j++) {
-        vertex(j, 1, -6); vertex(j, .81, h * .7); vertex(j + 1, 1, -6);
-        vertex(j + 1, 1, -6); vertex(j, .81, h * .7); vertex(j + 1, .81, h * .7);
-        vertex(j, .81, h * .7); vertex(j, 0, h); vertex(j + 1, .81, h * .7);
+      const h = height * (0.62 + 0.62 * random());
+      const rx = 11 + random() * 7;
+      const rz = rx * (0.82 + random() * 0.28);
+      const hex = pick(foliage);
+      crownMound(x, y, z, rx, rz, h, hex, 0.94 + random() * 0.14);
+      // Stagger a lower shoulder crown on ~60% of sites for a lush undulating ridge
+      if (random() < 0.6) {
+        const yaw = random() * Math.PI * 2;
+        const off = rx * 0.55;
+        const sx = x + Math.cos(yaw) * off;
+        const sz = z + Math.sin(yaw) * off;
+        crownMound(sx, sampleMacroTerrainHeight(sx, sz), sz,
+          rx * 0.72, rz * 0.72, h * (0.58 + random() * 0.25), pick(foliage), 0.86 + random() * 0.14);
       }
     }
   }

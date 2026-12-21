@@ -261,3 +261,43 @@ for (const course of getAvailableCourses()) {
   }
 }
 console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. Max error (m):', worst);
+
+// Perimeter Out-of-Bounds checks (Castrop playableBounds & Dortmund parkOuterOval)
+{
+  setActiveCourse('castrop');
+  const castropActive = getActiveCourse();
+  const h1 = castropActive.holes[0];
+  assert.ok(castropActive.environment?.playableBounds && castropActive.environment.playableBounds.length >= 20, 'Castrop playableBounds present');
+  for (const h of castropActive.holes) {
+    assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'ob', `${h.name} teeMen playable`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'ob', `${h.name} teeWomen playable`);
+    assert.notEqual(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'ob', `${h.name} green playable`);
+  }
+  const castropOB: Array<[string, number, number]> = [
+    ['NW farmland', -450, -350],
+    ['Behind A1/A9 NW', -300, -450],
+    ['Wald Nordsaum', 20, -700],
+    ['Wald Hainfriedhof', 820, -300],
+    ['Frohlinde village', 250, 380],
+    ['Wald Frohlinde', 20, 460],
+    ['Wald Suedsaum', -200, 680],
+    ['Wald Industriepark', -800, 480],
+    ['Wald Hellweg', -780, -100],
+    ['South of B2', 350, 260],
+  ];
+  for (const [label, x, z] of castropOB) {
+    assert.equal(sampleHoleTerrain(h1, x, z).surface, 'ob', `Castrop ${label} must be OB`);
+  }
+
+  setActiveCourse('dortmund');
+  const d1 = getActiveHoles()[0];
+  for (const [label, x, z] of [
+    ['North beyond forest', 88, -225],
+    ['South beyond forest', 88, 225],
+    ['West beyond forest', -410, 0],
+    ['East beyond forest', 590, 0],
+  ] as const) {
+    assert.equal(sampleHoleTerrain(d1, x, z).surface, 'ob', `Dortmund ${label} must be OB`);
+  }
+  console.log('Perimeter OB checks passed for Castrop and Dortmund.');
+}

@@ -6,12 +6,12 @@
   "holes": [
     {
       "number": 1,
-      "name": "A1 \u00b7 Barbachtal",
+      "name": "A1 · Barbachtal",
       "par": 3,
       "strokeIndex": 15,
       "distanceMen": 167,
       "distanceWomen": 140,
-      "description": "Gelb 167 m \u00b7 Rot 140 m \u00b7 Blau 167 m \u00b7 Orange 140 m",
+      "description": "Gelb 167 m · Rot 140 m · Blau 167 m · Orange 140 m",
       "teeMen": {
         "x": -115.8744,
         "z": -316.2035
@@ -193,12 +193,12 @@
     },
     {
       "number": 2,
-      "name": "A2 \u00b7 Barbachtal",
+      "name": "A2 · Barbachtal",
       "par": 4,
       "strokeIndex": 3,
       "distanceMen": 360,
       "distanceWomen": 315,
-      "description": "Gelb 360 m \u00b7 Rot 315 m \u00b7 Blau 315 m \u00b7 Orange 287 m",
+      "description": "Gelb 360 m · Rot 315 m · Blau 315 m · Orange 287 m",
       "teeMen": {
         "x": -25.9769,
         "z": -535.2533
@@ -462,7 +462,7 @@
             },
             {
               "x": 131.52,
-              "z": -275.0
+              "z": -275
             },
             {
               "x": 137.1,
@@ -480,12 +480,12 @@
     },
     {
       "number": 3,
-      "name": "A3 \u00b7 Barbachtal",
+      "name": "A3 · Barbachtal",
       "par": 5,
       "strokeIndex": 9,
       "distanceMen": 513,
       "distanceWomen": 474,
-      "description": "Gelb 513 m \u00b7 Rot 474 m \u00b7 Blau 474 m \u00b7 Orange 424 m",
+      "description": "Gelb 513 m · Rot 474 m · Blau 474 m · Orange 424 m",
       "teeMen": {
         "x": 186.5716,
         "z": -215.2401
@@ -641,7 +641,7 @@
           },
           {
             "x": 573.91,
-            "z": -165.0
+            "z": -165
           },
           {
             "x": 592.25,
@@ -899,7 +899,7 @@
             },
             {
               "x": 675.14,
-              "z": -110.0
+              "z": -110
             },
             {
               "x": 679.13,
@@ -913,12 +913,12 @@
     },
     {
       "number": 4,
-      "name": "A4 \u00b7 Barbachtal",
+      "name": "A4 · Barbachtal",
       "par": 4,
       "strokeIndex": 5,
       "distanceMen": 348,
       "distanceWomen": 307,
-      "description": "Gelb 348 m \u00b7 Rot 307 m \u00b7 Blau 280 m \u00b7 Orange 246 m",
+      "description": "Gelb 348 m · Rot 307 m · Blau 280 m · Orange 246 m",
       "teeMen": {
         "x": 780.8257,
         "z": 28.4549
@@ -1141,12 +1141,12 @@
     },
     {
       "number": 5,
-      "name": "A5 \u00b7 Barbachtal",
+      "name": "A5 · Barbachtal",
       "par": 4,
       "strokeIndex": 7,
       "distanceMen": 317,
       "distanceWomen": 278,
-      "description": "Gelb 317 m \u00b7 Rot 278 m \u00b7 Blau 278 m \u00b7 Orange 246 m",
+      "description": "Gelb 317 m · Rot 278 m · Blau 278 m · Orange 246 m",
       "teeMen": {
         "x": 551.3987,
         "z": -297.7422
@@ -1240,7 +1240,7 @@
             "z": -342.75
           },
           {
-            "x": 385.0,
+            "x": 385,
             "z": -341.96
           },
           {
@@ -1365,12 +1365,12 @@
     },
     {
       "number": 6,
-      "name": "A6 \u00b7 Barbachtal",
+      "name": "A6 · Barbachtal",
       "par": 4,
       "strokeIndex": 11,
       "distanceMen": 350,
       "distanceWomen": 269,
-      "description": "Gelb 350 m \u00b7 Rot 269 m \u00b7 Blau 308 m \u00b7 Orange 269 m",
+      "description": "Gelb 350 m · Rot 269 m · Blau 308 m · Orange 269 m",
       "teeMen": {
         "x": 183.3289,
         "z": -430.8567
@@ -1621,12 +1621,12 @@
     },
     {
       "number": 7,
-      "name": "A7 \u00b7 Barbachtal",
+      "name": "A7 · Barbachtal",
       "par": 5,
       "strokeIndex": 1,
       "distanceMen": 506,
       "distanceWomen": 443,
-      "description": "Gelb 506 m \u00b7 Rot 443 m \u00b7 Blau 443 m \u00b7 Orange 395 m",
+      "description": "Gelb 506 m · Rot 443 m · Blau 443 m · Orange 395 m",
       "teeMen": {
         "x": 456.313,
         "z": -415.0991
@@ -1698,7 +1698,7 @@
           },
           {
             "x": 321.23,
-            "z": -440.0
+            "z": -440
           },
           {
             "x": 331.59,
@@ -2183,7 +2183,7 @@
               "z": -481.45
             },
             {
-              "x": 275.0,
+              "x": 275,
               "z": -477.46
             },
             {
@@ -2348,7 +2348,7 @@
             },
             {
               "x": 270.22,
-              "z": -440.0
+              "z": -440
             },
             {
               "x": 274.2,
@@ -2386,12 +2386,12 @@
     },
     {
       "number": 8,
-      "name": "A8 \u00b7 Barbachtal",
+      "name": "A8 · Barbachtal",
       "par": 3,
       "strokeIndex": 17,
       "distanceMen": 141,
       "distanceWomen": 113,
-      "description": "Gelb 141 m \u00b7 Rot 113 m \u00b7 Blau 141 m \u00b7 Orange 113 m",
+      "description": "Gelb 141 m · Rot 113 m · Blau 141 m · Orange 113 m",
       "teeMen": {
         "x": 107.4867,
         "z": -586.4765
@@ -2437,7 +2437,7 @@
           },
           {
             "x": 54.2,
-            "z": -605.0
+            "z": -605
           },
           {
             "x": 29.49,
@@ -2545,12 +2545,12 @@
     },
     {
       "number": 9,
-      "name": "A9 \u00b7 Barbachtal",
+      "name": "A9 · Barbachtal",
       "par": 4,
       "strokeIndex": 13,
       "distanceMen": 318,
       "distanceWomen": 278,
-      "description": "Gelb 318 m \u00b7 Rot 278 m \u00b7 Blau 318 m \u00b7 Orange 278 m",
+      "description": "Gelb 318 m · Rot 278 m · Blau 318 m · Orange 278 m",
       "teeMen": {
         "x": -93.3101,
         "z": -585.7752
@@ -2629,7 +2629,7 @@
           },
           {
             "x": -184.13,
-            "z": -330.0
+            "z": -330
           },
           {
             "x": -184.93,
@@ -2763,7 +2763,7 @@
             },
             {
               "x": -186.52,
-              "z": -275.0
+              "z": -275
             },
             {
               "x": -183.33,
@@ -2797,12 +2797,12 @@
     },
     {
       "number": 10,
-      "name": "B1 \u00b7 Frohlinde",
+      "name": "B1 · Frohlinde",
       "par": 4,
       "strokeIndex": 2,
       "distanceMen": 389,
       "distanceWomen": 344,
-      "description": "Gelb 389 m \u00b7 Rot 344 m \u00b7 Blau 344 m \u00b7 Orange 304 m",
+      "description": "Gelb 389 m · Rot 344 m · Blau 344 m · Orange 304 m",
       "teeMen": {
         "x": -199.8575,
         "z": -230.1413
@@ -3183,11 +3183,11 @@
             },
             {
               "x": -41.45,
-              "z": -55.0
+              "z": -55
             },
             {
               "x": -51.81,
-              "z": -55.0
+              "z": -55
             },
             {
               "x": -61.38,
@@ -3385,12 +3385,12 @@
     },
     {
       "number": 11,
-      "name": "B2 \u00b7 Frohlinde",
+      "name": "B2 · Frohlinde",
       "par": 3,
       "strokeIndex": 10,
       "distanceMen": 173,
       "distanceWomen": 154,
-      "description": "Gelb 173 m \u00b7 Rot 154 m \u00b7 Blau 154 m \u00b7 Orange 127 m",
+      "description": "Gelb 173 m · Rot 154 m · Blau 154 m · Orange 127 m",
       "teeMen": {
         "x": 246.0805,
         "z": 57.6746
@@ -3581,7 +3581,7 @@
               "z": 85.29
             },
             {
-              "x": 440.0,
+              "x": 440,
               "z": 88.48
             },
             {
@@ -3644,12 +3644,12 @@
     },
     {
       "number": 12,
-      "name": "B3 \u00b7 Frohlinde",
+      "name": "B3 · Frohlinde",
       "par": 5,
       "strokeIndex": 18,
       "distanceMen": 449,
       "distanceWomen": 400,
-      "description": "Gelb 449 m \u00b7 Rot 400 m \u00b7 Blau 423 m \u00b7 Orange 357 m",
+      "description": "Gelb 449 m · Rot 400 m · Blau 423 m · Orange 357 m",
       "teeMen": {
         "x": 286.3891,
         "z": 17.1592
@@ -3705,7 +3705,7 @@
           },
           {
             "x": 488.62,
-            "z": 0.0
+            "z": 0
           },
           {
             "x": 503.77,
@@ -4167,12 +4167,12 @@
     },
     {
       "number": 13,
-      "name": "B4 \u00b7 Frohlinde",
+      "name": "B4 · Frohlinde",
       "par": 3,
       "strokeIndex": 16,
       "distanceMen": 123,
       "distanceWomen": 115,
-      "description": "Gelb 123 m \u00b7 Rot 115 m \u00b7 Blau 123 m \u00b7 Orange 115 m",
+      "description": "Gelb 123 m · Rot 115 m · Blau 123 m · Orange 115 m",
       "teeMen": {
         "x": 830.613,
         "z": 167.9122
@@ -4250,7 +4250,7 @@
         },
         "contour": [
           {
-            "x": 825.0,
+            "x": 825,
             "z": 40.65
           },
           {
@@ -4362,12 +4362,12 @@
     },
     {
       "number": 14,
-      "name": "B5 \u00b7 Frohlinde",
+      "name": "B5 · Frohlinde",
       "par": 3,
       "strokeIndex": 14,
       "distanceMen": 127,
       "distanceWomen": 113,
-      "description": "Gelb 127 m \u00b7 Rot 113 m \u00b7 Blau 113 m \u00b7 Orange 113 m",
+      "description": "Gelb 127 m · Rot 113 m · Blau 113 m · Orange 113 m",
       "teeMen": {
         "x": 720.208,
         "z": -7.5251
@@ -4397,7 +4397,7 @@
         [
           {
             "x": 635.29,
-            "z": -55.0
+            "z": -55
           },
           {
             "x": 648.04,
@@ -4533,12 +4533,12 @@
     },
     {
       "number": 15,
-      "name": "B6 \u00b7 Frohlinde",
+      "name": "B6 · Frohlinde",
       "par": 5,
       "strokeIndex": 6,
       "distanceMen": 456,
       "distanceWomen": 401,
-      "description": "Gelb 456 m \u00b7 Rot 401 m \u00b7 Blau 456 m \u00b7 Orange 401 m",
+      "description": "Gelb 456 m · Rot 401 m · Blau 456 m · Orange 401 m",
       "teeMen": {
         "x": 591.8349,
         "z": -96.1804
@@ -4581,7 +4581,7 @@
             "z": -179.35
           },
           {
-            "x": 165.0,
+            "x": 165,
             "z": -173.77
           },
           {
@@ -4642,7 +4642,7 @@
           },
           {
             "x": 489.42,
-            "z": -110.0
+            "z": -110
           },
           {
             "x": 436.01,
@@ -4742,7 +4742,7 @@
             "z": -178.55
           },
           {
-            "x": 165.0,
+            "x": 165,
             "z": -193.7
           },
           {
@@ -4810,7 +4810,7 @@
         },
         {
           "x": 152.25,
-          "z": -165.0,
+          "z": -165,
           "rx": 3.19,
           "rz": 3.99,
           "contour": [
@@ -4846,12 +4846,12 @@
     },
     {
       "number": 16,
-      "name": "B7 \u00b7 Frohlinde",
+      "name": "B7 · Frohlinde",
       "par": 3,
       "strokeIndex": 8,
       "distanceMen": 169,
       "distanceWomen": 149,
-      "description": "Gelb 169 m \u00b7 Rot 149 m \u00b7 Blau 120 m \u00b7 Orange 108 m",
+      "description": "Gelb 169 m · Rot 149 m · Blau 120 m · Orange 108 m",
       "teeMen": {
         "x": 28.8397,
         "z": -252.554
@@ -5085,12 +5085,12 @@
     },
     {
       "number": 17,
-      "name": "B8 \u00b7 Frohlinde",
+      "name": "B8 · Frohlinde",
       "par": 4,
       "strokeIndex": 4,
       "distanceMen": 378,
       "distanceWomen": 334,
-      "description": "Gelb 378 m \u00b7 Rot 334 m \u00b7 Blau 378 m \u00b7 Orange 334 m",
+      "description": "Gelb 378 m · Rot 334 m · Blau 378 m · Orange 334 m",
       "teeMen": {
         "x": -33.6399,
         "z": -389.4318
@@ -5124,7 +5124,7 @@
       "fairwayContours": [
         [
           {
-            "x": 0.0,
+            "x": 0,
             "z": -282.17
           },
           {
@@ -5287,7 +5287,7 @@
             "z": -37.46
           },
           {
-            "x": 110.0,
+            "x": 110,
             "z": -37.46
           }
         ]
@@ -5427,12 +5427,12 @@
     },
     {
       "number": 18,
-      "name": "B9 \u00b7 Frohlinde",
+      "name": "B9 · Frohlinde",
       "par": 4,
       "strokeIndex": 12,
       "distanceMen": 286,
       "distanceWomen": 243,
-      "description": "Gelb 286 m \u00b7 Rot 243 m \u00b7 Blau 243 m \u00b7 Orange 198 m",
+      "description": "Gelb 286 m · Rot 243 m · Blau 243 m · Orange 198 m",
       "teeMen": {
         "x": 44.7769,
         "z": -49.0141
@@ -5470,7 +5470,7 @@
             "z": -285.36
           },
           {
-            "x": -110.0,
+            "x": -110,
             "z": -275.8
           },
           {
@@ -5652,7 +5652,7 @@
               "z": -234.35
             },
             {
-              "x": -110.0,
+              "x": -110,
               "z": -239.13
             },
             {
@@ -5781,7 +5781,7 @@
             },
             {
               "x": -30.29,
-              "z": -110.0
+              "z": -110
             },
             {
               "x": -30.29,
@@ -5804,7 +5804,7 @@
               "z": -131.52
             },
             {
-              "x": -55.0,
+              "x": -55,
               "z": -134.71
             },
             {
@@ -5819,12 +5819,12 @@
     },
     {
       "number": 19,
-      "name": "C1 \u00b7 Wollental",
+      "name": "C1 · Wollental",
       "par": 4,
       "strokeIndex": 13,
       "distanceMen": 348,
       "distanceWomen": 289,
-      "description": "Gelb 348 m \u00b7 Rot 289 m \u00b7 Blau 348 m \u00b7 Orange 289 m",
+      "description": "Gelb 348 m · Rot 289 m · Blau 348 m · Orange 289 m",
       "teeMen": {
         "x": -528.9392,
         "z": -44.5113
@@ -5947,7 +5947,7 @@
             "z": 133.12
           },
           {
-            "x": -660.0,
+            "x": -660,
             "z": 123.55
           },
           {
@@ -5980,7 +5980,7 @@
         },
         "contour": [
           {
-            "x": -770.0,
+            "x": -770,
             "z": 172.17
           },
           {
@@ -6156,12 +6156,12 @@
     },
     {
       "number": 20,
-      "name": "C2 \u00b7 Wollental",
+      "name": "C2 · Wollental",
       "par": 4,
       "strokeIndex": 11,
       "distanceMen": 322,
       "distanceWomen": 261,
-      "description": "Gelb 322 m \u00b7 Rot 261 m \u00b7 Blau 322 m \u00b7 Orange 261 m",
+      "description": "Gelb 322 m · Rot 261 m · Blau 322 m · Orange 261 m",
       "teeMen": {
         "x": -819.837,
         "z": 267.0421
@@ -6510,12 +6510,12 @@
     },
     {
       "number": 21,
-      "name": "C3 \u00b7 Wollental",
+      "name": "C3 · Wollental",
       "par": 4,
       "strokeIndex": 9,
       "distanceMen": 364,
       "distanceWomen": 318,
-      "description": "Gelb 364 m \u00b7 Rot 318 m \u00b7 Blau 341 m \u00b7 Orange 318 m",
+      "description": "Gelb 364 m · Rot 318 m · Blau 341 m · Orange 318 m",
       "teeMen": {
         "x": -464.6196,
         "z": 282.6121
@@ -6558,7 +6558,7 @@
             "z": 320.43
           },
           {
-            "x": -550.0,
+            "x": -550,
             "z": 321.23
           },
           {
@@ -6655,7 +6655,7 @@
           },
           {
             "x": -591.45,
-            "z": 385.0
+            "z": 385
           },
           {
             "x": -573.12,
@@ -6919,12 +6919,12 @@
     },
     {
       "number": 22,
-      "name": "C4 \u00b7 Wollental",
+      "name": "C4 · Wollental",
       "par": 3,
       "strokeIndex": 17,
       "distanceMen": 150,
       "distanceWomen": 128,
-      "description": "Gelb 150 m \u00b7 Rot 128 m \u00b7 Blau 150 m \u00b7 Orange 128 m",
+      "description": "Gelb 150 m · Rot 128 m · Blau 150 m · Orange 128 m",
       "teeMen": {
         "x": -748.624,
         "z": 517.6677
@@ -6998,7 +6998,7 @@
             "z": 626.52
           },
           {
-            "x": -660.0,
+            "x": -660,
             "z": 635.29
           },
           {
@@ -7066,12 +7066,12 @@
     },
     {
       "number": 23,
-      "name": "C5 \u00b7 Wollental",
+      "name": "C5 · Wollental",
       "par": 5,
       "strokeIndex": 15,
       "distanceMen": 468,
       "distanceWomen": 384,
-      "description": "Gelb 468 m \u00b7 Rot 384 m \u00b7 Blau 468 m \u00b7 Orange 384 m",
+      "description": "Gelb 468 m · Rot 384 m · Blau 468 m · Orange 384 m",
       "teeMen": {
         "x": -592.5519,
         "z": 630.147
@@ -7410,12 +7410,12 @@
     },
     {
       "number": 24,
-      "name": "C6 \u00b7 Wollental",
+      "name": "C6 · Wollental",
       "par": 4,
       "strokeIndex": 1,
       "distanceMen": 398,
       "distanceWomen": 327,
-      "description": "Gelb 398 m \u00b7 Rot 327 m \u00b7 Blau 373 m \u00b7 Orange 303 m",
+      "description": "Gelb 398 m · Rot 327 m · Blau 373 m · Orange 303 m",
       "teeMen": {
         "x": -29.4265,
         "z": 566.7861
@@ -7652,12 +7652,12 @@
     },
     {
       "number": 25,
-      "name": "C7 \u00b7 Wollental",
+      "name": "C7 · Wollental",
       "par": 5,
       "strokeIndex": 5,
       "distanceMen": 486,
       "distanceWomen": 438,
-      "description": "Gelb 486 m \u00b7 Rot 438 m \u00b7 Blau 459 m \u00b7 Orange 402 m",
+      "description": "Gelb 486 m · Rot 438 m · Blau 459 m · Orange 402 m",
       "teeMen": {
         "x": -288.7061,
         "z": 258.4585
@@ -8057,12 +8057,12 @@
     },
     {
       "number": 26,
-      "name": "C8 \u00b7 Wollental",
+      "name": "C8 · Wollental",
       "par": 4,
       "strokeIndex": 7,
       "distanceMen": 376,
       "distanceWomen": 312,
-      "description": "Gelb 376 m \u00b7 Rot 312 m \u00b7 Blau 351 m \u00b7 Orange 298 m",
+      "description": "Gelb 376 m · Rot 312 m · Blau 351 m · Orange 298 m",
       "teeMen": {
         "x": -561.3333,
         "z": 512.5974
@@ -8452,12 +8452,12 @@
     },
     {
       "number": 27,
-      "name": "C9 \u00b7 Wollental",
+      "name": "C9 · Wollental",
       "par": 4,
       "strokeIndex": 3,
       "distanceMen": 336,
       "distanceWomen": 297,
-      "description": "Gelb 336 m \u00b7 Rot 297 m \u00b7 Blau 336 m \u00b7 Orange 297 m",
+      "description": "Gelb 336 m · Rot 297 m · Blau 336 m · Orange 297 m",
       "teeMen": {
         "x": -404.7045,
         "z": 259.995
@@ -8637,7 +8637,7 @@
               "z": -64.57
             },
             {
-              "x": -330.0,
+              "x": -330,
               "z": -51.01
             },
             {
@@ -8780,7 +8780,7 @@
     },
     {
       "x": 582.68,
-      "z": -550.0,
+      "z": -550,
       "kind": "deciduous",
       "scale": 0.82
     },
@@ -8797,7 +8797,7 @@
       "scale": 0.8
     },
     {
-      "x": 385.0,
+      "x": 385,
       "z": -602.61,
       "kind": "deciduous",
       "scale": 1.04
@@ -8830,7 +8830,7 @@
       "x": 396.16,
       "z": -273.41,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -290.94,
@@ -8914,7 +8914,7 @@
       "x": 743.7,
       "z": -82.1,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -737.32,
@@ -8948,7 +8948,7 @@
     },
     {
       "x": -327.61,
-      "z": 220.0,
+      "z": 220,
       "kind": "deciduous",
       "scale": 0.88
     },
@@ -8992,7 +8992,7 @@
       "x": 472.68,
       "z": 121.16,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 817.83,
@@ -9274,7 +9274,7 @@
       "x": 572.32,
       "z": -682.32,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 768.41,
@@ -9310,7 +9310,7 @@
       "x": 250.29,
       "z": -304.49,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -675.14,
@@ -9331,7 +9331,7 @@
       "scale": 1.09
     },
     {
-      "x": 165.0,
+      "x": 165,
       "z": -662.39,
       "kind": "deciduous",
       "scale": 0.82
@@ -9592,7 +9592,7 @@
       "x": -788.33,
       "z": 302.1,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 750.07,
@@ -9691,7 +9691,7 @@
       "scale": 1.03
     },
     {
-      "x": -715.0,
+      "x": -715,
       "z": 101.23,
       "kind": "deciduous",
       "scale": 0.99
@@ -9874,7 +9874,7 @@
       "x": -255.87,
       "z": 619.35,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 410.51,
@@ -9952,7 +9952,7 @@
       "x": -628.91,
       "z": 329.2,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 590.65,
@@ -10742,7 +10742,7 @@
     },
     {
       "x": 267.83,
-      "z": -660.0,
+      "z": -660,
       "kind": "deciduous",
       "scale": 1.09
     },
@@ -10802,7 +10802,7 @@
     },
     {
       "x": 410.51,
-      "z": 55.0,
+      "z": 55,
       "kind": "pine",
       "scale": 0.76
     },
@@ -10867,7 +10867,7 @@
       "scale": 0.92
     },
     {
-      "x": 715.0,
+      "x": 715,
       "z": -341.96,
       "kind": "deciduous",
       "scale": 0.99
@@ -10886,7 +10886,7 @@
     },
     {
       "x": -532.46,
-      "z": 440.0,
+      "z": 440,
       "kind": "pine",
       "scale": 0.94
     },
@@ -10963,7 +10963,7 @@
       "scale": 0.78
     },
     {
-      "x": -275.0,
+      "x": -275,
       "z": 34.28,
       "kind": "pine",
       "scale": 0.96
@@ -11011,7 +11011,7 @@
       "scale": 1.08
     },
     {
-      "x": 165.0,
+      "x": 165,
       "z": -38.26,
       "kind": "deciduous",
       "scale": 0.87
@@ -11200,7 +11200,7 @@
       "x": -601.81,
       "z": 658.41,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 546.81,
@@ -11240,7 +11240,7 @@
     },
     {
       "x": -728.55,
-      "z": 385.0,
+      "z": 385,
       "kind": "deciduous",
       "scale": 1.03
     },
@@ -11248,13 +11248,13 @@
       "x": 530.87,
       "z": 66.96,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 689.49,
       "z": -488.62,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -276.59,
@@ -11464,7 +11464,7 @@
       "x": 671.16,
       "z": -514.13,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 577.9,
@@ -11695,7 +11695,7 @@
       "scale": 1.14
     },
     {
-      "x": -715.0,
+      "x": -715,
       "z": 424.06,
       "kind": "pine",
       "scale": 0.88
@@ -11740,7 +11740,7 @@
       "x": 33.48,
       "z": -337.97,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -121.16,
@@ -11788,7 +11788,7 @@
       "x": 656.01,
       "z": -373.84,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -298.12,
@@ -11848,7 +11848,7 @@
       "x": 398.55,
       "z": -593.04,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -180.14,
@@ -11965,7 +11965,7 @@
       "scale": 0.75
     },
     {
-      "x": 660.0,
+      "x": 660,
       "z": -526.88,
       "kind": "deciduous",
       "scale": 1.11
@@ -12094,7 +12094,7 @@
       "x": 568.33,
       "z": -433.62,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 137.9,
@@ -12122,7 +12122,7 @@
     },
     {
       "x": 492.61,
-      "z": 110.0,
+      "z": 110,
       "kind": "pine",
       "scale": 1.13
     },
@@ -12208,7 +12208,7 @@
       "x": 154.64,
       "z": -145.07,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -86.88,
@@ -12326,7 +12326,7 @@
     },
     {
       "x": 520.51,
-      "z": -605.0,
+      "z": -605,
       "kind": "pine",
       "scale": 0.89
     },
@@ -12628,7 +12628,7 @@
       "x": -239.13,
       "z": 531.67,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -206.45,
@@ -12662,9 +12662,9 @@
     },
     {
       "x": 319.64,
-      "z": -220.0,
+      "z": -220,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -453.55,
@@ -12679,7 +12679,7 @@
       "scale": 0.83
     },
     {
-      "x": -330.0,
+      "x": -330,
       "z": -133.91,
       "kind": "deciduous",
       "scale": 0.91
@@ -12698,7 +12698,7 @@
     },
     {
       "x": 743.7,
-      "z": -385.0,
+      "z": -385,
       "kind": "pine",
       "scale": 0.77
     },
@@ -12940,7 +12940,7 @@
       "x": 381.81,
       "z": -218.41,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 373.84,
@@ -13174,7 +13174,7 @@
       "x": -568.33,
       "z": 604.2,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 369.06,
@@ -13963,7 +13963,7 @@
       "scale": 0.96
     },
     {
-      "x": -275.0,
+      "x": -275,
       "z": 609.78,
       "kind": "pine",
       "scale": 0.96
@@ -14212,7 +14212,7 @@
       "x": -243.91,
       "z": 636.88,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 482.25,
@@ -14233,7 +14233,7 @@
       "scale": 0.75
     },
     {
-      "x": 495.0,
+      "x": 495,
       "z": -411.3,
       "kind": "pine",
       "scale": 0.86
@@ -14270,7 +14270,7 @@
     },
     {
       "x": -77.32,
-      "z": 440.0,
+      "z": 440,
       "kind": "deciduous",
       "scale": 0.73
     },
@@ -14324,7 +14324,7 @@
     },
     {
       "x": -844.13,
-      "z": 220.0,
+      "z": 220,
       "kind": "deciduous",
       "scale": 1.14
     },
@@ -14374,7 +14374,7 @@
       "x": -353.91,
       "z": -91.67,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 626.52,
@@ -14404,7 +14404,7 @@
       "x": 619.35,
       "z": 39.06,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 15.94,
@@ -14488,7 +14488,7 @@
       "x": -719.78,
       "z": 185.72,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 514.93,
@@ -14684,7 +14684,7 @@
     },
     {
       "x": -618.55,
-      "z": 220.0,
+      "z": 220,
       "kind": "deciduous",
       "scale": 0.88
     },
@@ -14824,13 +14824,13 @@
       "x": -605.8,
       "z": 158.62,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": -98.04,
       "z": 38.26,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 459.93,
@@ -15106,7 +15106,7 @@
       "x": 648.04,
       "z": -637.68,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 321.23,
@@ -15380,7 +15380,7 @@
     },
     {
       "x": -181.74,
-      "z": -440.0,
+      "z": -440,
       "kind": "pine",
       "scale": 1.02
     },
@@ -15730,10 +15730,10 @@
       "x": 487.03,
       "z": -564.35,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
-      "x": 440.0,
+      "x": 440,
       "z": 65.36,
       "kind": "pine",
       "scale": 1.08
@@ -15775,14 +15775,14 @@
       "scale": 0.95
     },
     {
-      "x": -165.0,
+      "x": -165,
       "z": 306.88,
       "kind": "pine",
       "scale": 0.82
     },
     {
       "x": 302.1,
-      "z": -605.0,
+      "z": -605,
       "kind": "deciduous",
       "scale": 1.09
     },
@@ -15955,7 +15955,7 @@
       "scale": 0.93
     },
     {
-      "x": 770.0,
+      "x": 770,
       "z": -151.45,
       "kind": "pine",
       "scale": 0.73
@@ -16088,7 +16088,7 @@
     },
     {
       "x": 548.41,
-      "z": -605.0,
+      "z": -605,
       "kind": "deciduous",
       "scale": 1.12
     },
@@ -16124,7 +16124,7 @@
     },
     {
       "x": 221.59,
-      "z": -275.0,
+      "z": -275,
       "kind": "pine",
       "scale": 0.94
     },
@@ -16162,7 +16162,7 @@
       "x": -753.26,
       "z": 647.25,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 99.64,
@@ -16216,7 +16216,7 @@
       "x": -144.28,
       "z": 87.68,
       "kind": "pine",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 619.35,
@@ -16729,7 +16729,7 @@
       "scale": 0.86
     },
     {
-      "x": -330.0,
+      "x": -330,
       "z": 394.57,
       "kind": "pine",
       "scale": 1.03
@@ -16978,7 +16978,7 @@
       "x": 495.8,
       "z": -587.46,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 90.87,
@@ -16999,7 +16999,7 @@
       "scale": 0.82
     },
     {
-      "x": 550.0,
+      "x": 550,
       "z": -433.62,
       "kind": "deciduous",
       "scale": 1.06
@@ -17089,7 +17089,7 @@
       "scale": 0.77
     },
     {
-      "x": -495.0,
+      "x": -495,
       "z": 373.84,
       "kind": "deciduous",
       "scale": 0.94
@@ -17282,12 +17282,12 @@
     },
     {
       "x": -772.39,
-      "z": 550.0,
+      "z": 550,
       "kind": "pine",
       "scale": 0.84
     },
     {
-      "x": 605.0,
+      "x": 605,
       "z": -117.97,
       "kind": "deciduous",
       "scale": 1.15
@@ -17300,7 +17300,7 @@
     },
     {
       "x": 356.3,
-      "z": -275.0,
+      "z": -275,
       "kind": "deciduous",
       "scale": 0.74
     },
@@ -17497,7 +17497,7 @@
       "scale": 0.95
     },
     {
-      "x": -275.0,
+      "x": -275,
       "z": 295.72,
       "kind": "deciduous",
       "scale": 1.03
@@ -17689,7 +17689,7 @@
       "scale": 1.1
     },
     {
-      "x": -275.0,
+      "x": -275,
       "z": 142.68,
       "kind": "deciduous",
       "scale": 0.99
@@ -17743,7 +17743,7 @@
       "scale": 1.07
     },
     {
-      "x": 385.0,
+      "x": 385,
       "z": -199.28,
       "kind": "deciduous",
       "scale": 0.92
@@ -18046,7 +18046,7 @@
       "x": -471.09,
       "z": 550.8,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 609.78,
@@ -18068,7 +18068,7 @@
     },
     {
       "x": -549.2,
-      "z": 165.0,
+      "z": 165,
       "kind": "deciduous",
       "scale": 1.05
     },
@@ -18091,7 +18091,7 @@
       "scale": 1.01
     },
     {
-      "x": -110.0,
+      "x": -110,
       "z": 482.25,
       "kind": "deciduous",
       "scale": 0.91
@@ -18256,7 +18256,7 @@
       "x": 523.7,
       "z": -456.74,
       "kind": "deciduous",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 200.07,
@@ -18355,7 +18355,7 @@
       "scale": 1.11
     },
     {
-      "x": 275.0,
+      "x": 275,
       "z": -231.16,
       "kind": "pine",
       "scale": 0.87
@@ -18565,7 +18565,7 @@
       "scale": 1.09
     },
     {
-      "x": -110.0,
+      "x": -110,
       "z": -94.86,
       "kind": "deciduous",
       "scale": 1.16
@@ -18868,7 +18868,7 @@
       "x": -134.71,
       "z": 456.74,
       "kind": "bush",
-      "scale": 1.0
+      "scale": 1
     },
     {
       "x": 113.19,
@@ -19405,7 +19405,7 @@
             "z": -51.01
           },
           {
-            "x": 275.0,
+            "x": 275,
             "z": -76.52
           },
           {
@@ -19577,7 +19577,7 @@
           },
           {
             "x": 902.32,
-            "z": 0.0
+            "z": 0
           }
         ]
       },
@@ -19648,7 +19648,7 @@
           },
           {
             "x": -507.75,
-            "z": 165.0
+            "z": 165
           },
           {
             "x": -474.28,
@@ -19684,7 +19684,7 @@
             "z": 483.84
           },
           {
-            "x": -605.0,
+            "x": -605,
             "z": 575.51
           }
         ]
@@ -19804,13 +19804,163 @@
           },
           {
             "x": 85.29,
-            "z": 550.0
+            "z": 550
           },
           {
             "x": 201.67,
             "z": 616.96
           }
         ]
+      }
+    ],
+    "playableBounds": [
+      {
+        "x": -118,
+        "z": -678
+      },
+      {
+        "x": 40,
+        "z": -676
+      },
+      {
+        "x": 145,
+        "z": -628
+      },
+      {
+        "x": 260,
+        "z": -565
+      },
+      {
+        "x": 445,
+        "z": -475
+      },
+      {
+        "x": 650,
+        "z": -362
+      },
+      {
+        "x": 720,
+        "z": -315
+      },
+      {
+        "x": 755,
+        "z": -225
+      },
+      {
+        "x": 815,
+        "z": -48
+      },
+      {
+        "x": 855,
+        "z": 18
+      },
+      {
+        "x": 882,
+        "z": 65
+      },
+      {
+        "x": 868,
+        "z": 210
+      },
+      {
+        "x": 775,
+        "z": 210
+      },
+      {
+        "x": 740,
+        "z": 72
+      },
+      {
+        "x": 615,
+        "z": 145
+      },
+      {
+        "x": 410,
+        "z": 175
+      },
+      {
+        "x": 220,
+        "z": 152
+      },
+      {
+        "x": 135,
+        "z": 142
+      },
+      {
+        "x": 30,
+        "z": 110
+      },
+      {
+        "x": -115,
+        "z": 70
+      },
+      {
+        "x": -188,
+        "z": 118
+      },
+      {
+        "x": -140,
+        "z": 335
+      },
+      {
+        "x": 48,
+        "z": 582
+      },
+      {
+        "x": 122,
+        "z": 635
+      },
+      {
+        "x": -460,
+        "z": 654
+      },
+      {
+        "x": -670,
+        "z": 658
+      },
+      {
+        "x": -775,
+        "z": 565
+      },
+      {
+        "x": -785,
+        "z": 350
+      },
+      {
+        "x": -862,
+        "z": 272
+      },
+      {
+        "x": -875,
+        "z": 178
+      },
+      {
+        "x": -760,
+        "z": 92
+      },
+      {
+        "x": -512,
+        "z": -102
+      },
+      {
+        "x": -475,
+        "z": -148
+      },
+      {
+        "x": -338,
+        "z": -198
+      },
+      {
+        "x": -262,
+        "z": -315
+      },
+      {
+        "x": -215,
+        "z": -415
+      },
+      {
+        "x": -162,
+        "z": -585
       }
     ]
   },
@@ -20065,7 +20215,7 @@
       "contour": [
         {
           "x": -229.57,
-          "z": -330.0
+          "z": -330
         },
         {
           "x": -213.62,
@@ -20190,7 +20340,7 @@
         },
         {
           "x": -239.93,
-          "z": 495.0
+          "z": 495
         },
         {
           "x": -212.03,
@@ -20240,7 +20390,7 @@
           "z": 492.61
         },
         {
-          "x": -770.0,
+          "x": -770,
           "z": 498.19
         },
         {
@@ -20302,7 +20452,7 @@
       "woodland": true,
       "contour": [
         {
-          "x": -440.0,
+          "x": -440,
           "z": 295.72
         },
         {
@@ -20499,7 +20649,7 @@
           "z": 231.96
         },
         {
-          "x": -275.0,
+          "x": -275,
           "z": 235.94
         },
         {
@@ -20649,7 +20799,7 @@
         },
         {
           "x": 805.07,
-          "z": 110.0
+          "z": 110
         },
         {
           "x": 796.3,
@@ -20707,7 +20857,7 @@
           "z": 262.25
         },
         {
-          "x": -880.0,
+          "x": -880,
           "z": 298.91
         },
         {
@@ -21053,7 +21203,7 @@
       "contour": [
         {
           "x": 706.23,
-          "z": -165.0
+          "z": -165
         },
         {
           "x": 700.65,
@@ -21187,7 +21337,7 @@
         },
         {
           "x": 168.99,
-          "z": -330.0
+          "z": -330
         },
         {
           "x": 164.2,
@@ -21367,7 +21517,7 @@
           "z": -382.61
         },
         {
-          "x": -660.0,
+          "x": -660,
           "z": -298.12
         },
         {

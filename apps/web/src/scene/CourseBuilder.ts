@@ -3199,6 +3199,23 @@ export class CourseBuilder {
     disposeGroupResources(this.activeTreesGroup);
     const pin = getPinPosition(hole);
     const route: Vec2[] = [hole.teeMen, hole.teeWomen, ...hole.fairwayPath, pin];
+    const isFast = this.quality !== 'high';
+    const woodlandReachSq = (isFast ? 200 : 320) ** 2;
+    const hideWoodlandTreesBeyondSq = (isFast ? 35 : 70) ** 2;
+    const woodlandZones = (getActiveCourse().sharedZones ?? [])
+      .filter((sz) => (sz.surface === 'forest' || sz.woodland) && sz.contour.length >= 3)
+      .map((sz) => {
+        const smooth = sampleOrganicContour(sz.contour, 4);
+        const stats = computeContourZoneStats(smooth);
+        return { smooth, minX: stats.cx - stats.rx, maxX: stats.cx + stats.rx, minZ: stats.cz - stats.rz, maxZ: stats.cz + stats.rz };
+      });
+    const isInsideWoodland = (x: number, z: number): boolean => {
+      for (const wz of woodlandZones) {
+        if (x < wz.minX || x > wz.maxX || z < wz.minZ || z > wz.maxZ) continue;
+        if (pointInPolygon(x, z, wz.smooth)) return true;
+      }
+      return false;
+    };
     if (this.quality === 'tv' || this.quality === 'medium') {
       // Classify once per hole, keeping the full collision set even for distant trees.
       const radiusSq = (this.quality === 'medium' ? 65 : 55) ** 2;
@@ -3209,7 +3226,12 @@ export class CourseBuilder {
       const farLimit = getActiveCourse().id === 'castrop' ? 600 ** 2 : Infinity;
       for (const tree of trees) {
         const distance = this.distanceToHoleCorridorSq(tree.x, tree.z, route);
-        if (distance <= farLimit) (distance < radiusSq ? near : far).push(tree);
+        if (distance > farLimit) continue;
+        // Skip duplicate tree meshes already covered by SummerWood canopy (keep foreground & collisions intact).
+        if (distance > hideWoodlandTreesBeyondSq && distance <= woodlandReachSq && isInsideWoodland(tree.x, tree.z)) {
+          continue;
+        }
+        (distance < radiusSq ? near : far).push(tree);
       }
       this.lastNearActiveTrees = near;
       this.lastFarActiveTrees = far;
@@ -3223,7 +3245,11 @@ export class CourseBuilder {
       const near: TreeInstanceInput[] = [];
       const far: TreeInstanceInput[] = [];
       for (const tree of trees) {
-        (this.distanceToHoleCorridorSq(tree.x, tree.z, route) < radiusSq ? near : far).push(tree);
+        const distance = this.distanceToHoleCorridorSq(tree.x, tree.z, route);
+        if (distance > hideWoodlandTreesBeyondSq && distance <= woodlandReachSq && isInsideWoodland(tree.x, tree.z)) {
+          continue;
+        }
+        (distance < radiusSq ? near : far).push(tree);
       }
       this.lastNearActiveTrees = near;
       this.lastFarActiveTrees = far;

@@ -402,6 +402,19 @@ SCENERY = {
     'Suedsaum': '583,1716 729,1672 942,1650 1007,1671 1175,1700 1353,1759 1028,1764 753,1758',
 }
 
+# Outer Out-of-Bounds perimeter polygon (world coordinates in metres) traced along
+# the inner edges of perimeter tree rows, roads, and woodland boundaries.
+PLAYABLE_BOUNDS = [
+    (-118, -678), (40, -676), (145, -628), (260, -565), (445, -475),
+    (650, -362), (720, -315), (755, -225), (815, -48), (855, 18),
+    (882, 65), (868, 210), (775, 210), (740, 72), (615, 145),
+    (410, 175), (220, 152), (135, 142), (30, 110), (-115, 70),
+    (-188, 118), (-140, 335), (48, 582), (122, 635), (-460, 654),
+    (-670, 658), (-775, 565), (-785, 350), (-862, 272), (-875, 178),
+    (-760, 92), (-512, -102), (-475, -148), (-338, -198), (-262, -315),
+    (-215, -415), (-162, -585),
+]
+
 
 def woodland(image, course):
     """Sample individual dark crowns and continuous stands, avoiding roads and town."""
@@ -515,6 +528,9 @@ def inspect(image, course):
         cv.polylines(view, [smooth(zone)], True, (255, 170, 95), 1, cv.LINE_AA)
     for path in course['environment'].get('paths', []):
         cv.polylines(view, [np.array(list(map(pixel, path['points'])))], False, (180, 203, 220), 1, cv.LINE_AA)
+    playable = course['environment'].get('playableBounds', [])
+    if len(playable) >= 3:
+        cv.polylines(view, [np.array(list(map(pixel, playable)))], True, (255, 255, 255), 2, cv.LINE_AA)
     for tree in course['trees']:
         cv.circle(view, pixel(tree), 3, (87, 190, 94), 1, cv.LINE_AA)
     for h in course['holes']:
@@ -567,6 +583,7 @@ def main():
     trace_holes(image, course['holes'])
     course['structures'], course['sharedZones'] = build_assets()
     course['environment']['paths'] = [dict(width=w, points=poly_world(points(line))) for w, line in PATHS]
+    course['environment']['playableBounds'] = [dict(x=x, z=z) for x, z in PLAYABLE_BOUNDS]
     course['trees'] = woodland(image, course)
     for name, line in SCENERY.items():
         course['sharedZones'].append(dict(id='Wald ' + name, surface='forest', contour=poly_world(points(line))))

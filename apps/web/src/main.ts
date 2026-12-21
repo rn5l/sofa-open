@@ -2381,13 +2381,17 @@ class GolfGameApp {
               : this.activeHole.number;
         const save = command === 'start' ? msg.checkpoint : undefined;
         const savedId = save && typeof save === 'object' && 'course' in save ? save.course : undefined;
-        const requested = command === 'start'
-          ? playableCourse(savedId ?? msg.course ?? 'dortmund') : getActiveCourse();
+        const prevCourseId = getActiveCourse().id;
+        const requested =
+          command === 'start' || (command === 'reset' && mode === 'golfPreview' && msg.course !== undefined)
+            ? playableCourse(savedId ?? msg.course ?? 'dortmund')
+            : getActiveCourse();
         if (!requested || (save !== undefined && !validSave(save, requested.id, requested.holes.length))) {
           this.postToCastParent({ request: token, type: 'invalidSave' });
           return;
         }
-        if (requested.id !== getActiveCourse().id) {
+        const courseSwitched = requested.id !== prevCourseId;
+        if (courseSwitched) {
           setActiveCourse(requested.id);
           this.syncCourseSelectorOptions();
           this.courseBuilder.buildUnifiedCourseWorld(this.quality);
@@ -2430,6 +2434,8 @@ class GolfGameApp {
           const length = save ? save.roundLength : isRoundLength(msg.roundLength) ? msg.roundLength : undefined;
           this.startNewRound(save ? (save.roundStart ?? save.hole) - 1 : holeIdx, save, length);
           if (typeof msg.music === 'boolean') this.sound.setMusic(msg.music);
+        } else if (courseSwitched) {
+          this.startNewRound(holeIdx);
         } else {
           const lap = Math.floor(this.activeHoleIdx / getActiveHoles().length);
           const slot = this.roundHoles.findIndex((h, i) => h.number === holeIdx + 1 &&

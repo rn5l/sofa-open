@@ -74,7 +74,13 @@ def choose_shot(state):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", help="Cast device name, for example OLED")
-    parser.add_argument("--hole", type=int, default=8, help="Dortmund hole number (1-9, default 8)")
+    parser.add_argument(
+        "--course",
+        choices=["dortmund", "castrop"],
+        default="dortmund",
+        help="Course id (default: dortmund)",
+    )
+    parser.add_argument("--hole", type=int, default=8, help="Hole number (1-9 Dortmund, 1-27 Castrop, default 8)")
     parser.add_argument("--max-shots", type=int, default=6, help="Maximum shots to play (default 6)")
     parser.add_argument("--host", help="Direct Cast TV IP address fallback when mDNS discovery is unavailable")
     parser.add_argument(
@@ -149,7 +155,7 @@ def main():
         if args.close:
             preview.request("close")
             return
-        reset_opts = {"hole": args.hole, "bench": args.bench}
+        reset_opts = {"course": args.course, "hole": args.hole, "bench": args.bench}
         if args.res is not None:
             reset_opts["res"] = args.res
         if args.no_shadows or args.shadows == "0":

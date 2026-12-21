@@ -140,6 +140,8 @@ export interface CourseEnvironmentSpec {
   raceTrack?: RaceTrackSpec;
   outerTrack?: RaceTrackSpec & { eastCurveScale?: number };
   parkOuterOval?: { centerX: number; centerZ: number; straightHalfLen: number; radius: number };
+  /** Closed polygon defining the playable perimeter; outside is Out of Bounds. */
+  playableBounds?: Vec2[];
   coastline?: CoastlineSpec;
   perimeterTrees?: {
     centerX: number;

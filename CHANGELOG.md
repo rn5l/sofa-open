@@ -4,6 +4,23 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Wald-Optik, Vegetations-Performance, Außen-OB & OLED-Benchmarks](plans/review/2026-12-22-wald-performance-oob.md)
+
+- [web] `Neighbourhood.ts`: Entfernte Baumgürtel (`belt()`) von sechseckigen Haus-Prismen auf organisch abgerundete, mehrstufige Kronen-Hügel mit weichen radialen Normalen umgebaut (Gebäude behalten flache Flächennormalen).
+- [web] `SummerWood.ts`: Weiche elliptische Normalen statt harten Facetten sowie leichtere Kronen-LODs (`high`: 4 statt 6 Loben auf `IcosahedronGeometry(1, 1)` → 320 statt 1.920 tris/Standort, 6× leichter; `tv`/`medium`: 2 statt 3 Loben → 160 statt 240 tris/Standort; `detail = 0`: weiche Kuppeln) und leicht variierte Kronendach-Farben.
+- [web] `CourseBuilder.ts`: Verdeckte Fernbäume innerhalb von `forest`/`woodland`-Flächen im `SummerWood`-Radius (`> 35 m` `tv`/`medium`, `> 70 m` `high`) nur visuell übersprungen; volle Kollisionsmenge unverändert.
+- [golf-core] [web] [tools] Neues optionales `environment.playableBounds`-Polygon (`golf.ts`, `dortmundCourse.ts`, `courseEditor.ts`, `castrop.course.json`, `refine_castrop_course.py`) sperrt den Außenbereich von Castrop-Rauxel (37 Stützpunkte, ≥ 14,3 m Abstand zu allen spielbaren Elementen) sauber als `ob`. Tests in `precision.ts` für Castrop und Dortmund ergänzt.
+- [web] [tools] [protocol] `golfPreview` (`reset`) und `tools/cast_golf_preview.py` unterstützen `--course {dortmund,castrop}` (inkl. `startNewRound()` beim Platzwechsel).
+- **Checks:** `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, Außen-OB Castrop & Dortmund, 8/8 Webtests), `python3 -m py_compile`, `RECEIVER_ONLY=1 npm run build` (`715,89 kB` gzip), `npm run build` und Chrome-Sichtprüfung (`A1`, `A3`, `A4` ohne grüne Häuser, weiche Kronen).
+- **OLED-TV-Benchmarks (`1920×1080`, `medium`, `vsm@2048`, App-ID `8BF2C0C8`):**
+  - Dortmund 1: `53.7 → 53.8 fps` (Driver) / `57.9 → 58.3 fps` (9i), Load `12.77 → 12.13 s`
+  - Dortmund 8: `58.5 → 58.5 fps` (9i) / `56.7 → 57.3 fps` (Pitch), Load `2.76 → 2.63 s`
+  - Castrop A1: `56.4 → 56.5 fps` (4i) / `51.7 → 49.5 fps` (9i), Load `22.83 → 21.99 s`
+  - Castrop A3: `45.3 → 51.1 fps` (**+5,8 fps**, Driver Abschlag) / `53.2 → 55.9 fps` (2. Schlag)
+  - Castrop A4: `41.2 → 45.5 fps` (**+4,3 fps**, Driver Abschlag) / `52.7 → 55.2 fps` (7i)
+  - `tools/cast_golf_preview.py --course castrop --hole 4`: `41.2 fps` (Kaltstart)
+- Offen: TV-Sichtabnahme der neuen Waldkronen durch den Nutzer.
+
 ## 2026-12-21 — [Castrop · Ortskulisse und Waldränder](plans/review/2026-12-21-castrop-kulisse.md)
 
 - [web] Frohlinde, Wohngebiete im Nordwesten, Hallen und Baumgruppen. Vereinfachtes Kronendach im Waldinneren und weniger entfernte Einzelbäume im TV-Profil.

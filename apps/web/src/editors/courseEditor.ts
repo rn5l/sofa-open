@@ -1319,6 +1319,22 @@ class CourseEditorApp {
       }
     }
 
+    if (env?.playableBounds && env.playableBounds.length >= 3) {
+      ctx.save();
+      ctx.beginPath();
+      env.playableBounds.forEach((pt, idx) => {
+        const sp = this.worldToScreen(pt.x, pt.z);
+        if (idx === 0) ctx.moveTo(sp.sx, sp.sy);
+        else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.closePath();
+      ctx.setLineDash([8, 5]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const outerTrack = env?.outerTrack;
     if (outerTrack) {
       ctx.save();

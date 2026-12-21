@@ -38,6 +38,7 @@ function createDefaultEnvironment(course: Partial<CourseDefinition>): CourseEnvi
     ...(course.environment?.parkOuterOval ? { parkOuterOval: course.environment.parkOuterOval } : {}),
     ...(course.environment?.coastline ? { coastline: course.environment.coastline } : {}),
     ...(course.environment?.perimeterTrees ? { perimeterTrees: course.environment.perimeterTrees } : {}),
+    ...(course.environment?.playableBounds ? { playableBounds: course.environment.playableBounds } : {}),
     ...(course.environment?.paths ? { paths: course.environment.paths } : {}),
     ...(course.environment?.referenceOverlays ? { referenceOverlays: course.environment.referenceOverlays } : {})
   };
@@ -1061,6 +1062,10 @@ function classifyWorldSurface(
     if (Math.abs(outerNorm - 1) * outerTrack.radius < outerTrack.halfWidth) {
       return { height, surface: 'ob', hazardReason: 'track' };
     }
+  }
+
+  if (env?.playableBounds && env.playableBounds.length >= 3 && !pointInPolygon(x, z, env.playableBounds)) {
+    return { height, surface: 'ob', hazardReason: 'ob' };
   }
 
   if (env?.parkOuterOval) {

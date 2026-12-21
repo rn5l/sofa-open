@@ -2,25 +2,37 @@ import * as THREE from 'three';
 
 export type WoodlandSite = { x: number; y: number; z: number; seed: number };
 
-// Overlapping lobes form one crown, with shaded lower branches and a
-// separate low shrub layer. Reuse one opaque geometry for every layer.
+// Overlapping lobes form one crown with smooth organic normals, shaded lower
+// branches, and a low shrub layer. Reuse one opaque geometry for every layer.
 export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.InstancedMesh {
-  const geo = new THREE.IcosahedronGeometry(1, detail);
+  const geo = new THREE.IcosahedronGeometry(1, detail === 0 ? 0 : 1);
   const position = geo.getAttribute('position');
+  const normals: number[] = [];
   const colors: number[] = [];
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
     const ripple = Math.sin(9 * x + 3 * z) * Math.cos(7 * y - 5 * z);
-    const r = 1 + .13 * ripple;
-    position.setXYZ(i, r * x, r * y, r * z);
-    const light = .72 + .28 * y + .09 * ripple;
-    colors.push(light, light, light * (1 - .14 * y));
+    const r = 1 + .11 * ripple;
+    const vx = r * x, vy = r * y, vz = r * z;
+    position.setXYZ(i, vx, vy, vz);
+    // Smooth ellipsoidal crown normal eliminates harsh triangular facets at every LOD.
+    const nx = x + 0.08 * ripple * x;
+    const ny = y * 1.15 + 0.22;
+    const nz = z + 0.08 * ripple * z;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    normals.push(nx / nLen, ny / nLen, nz / nLen);
+    const light = .70 + .30 * y + .07 * ripple;
+    colors.push(light, light, light * (1 - .14 * Math.max(0, y)));
   }
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  const branches = detail === 2 ? 4 : detail;
+  // high (detail=2): 4 smooth lobes (320 tris vs old 1920 tris, 6x lighter)
+  // tv/med (detail=1): 2 smooth lobes (160 tris vs old 240 tris, 33% lighter)
+  // far (detail=0): 1 smooth broad crown (20 tris)
+  const branches = detail === 2 ? 2 : 0;
+  const instancesPerSite = detail === 0 ? 1 : branches + 2;
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }),
-    sites.length * (detail === 0 ? 1 : branches + 2));
+    sites.length * instancesPerSite);
   mesh.name = 'Castrop · Sommerwald';
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
@@ -39,18 +51,18 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
       mesh.setMatrixAt(index, dummy.matrix);
       mesh.setColorAt(index++, tint.setHex(color).multiplyScalar(light));
     }
-    // One broad silhouette per distant edge site, 20 triangles.
+    // One broad smooth silhouette per distant edge site, 20 triangles.
     if (detail === 0) {
-      lobe(angle, 0, h * .46, radius * 1.8, h * .72, 1);
+      lobe(angle, 0, h * .46, radius * 1.85, h * .70, 1);
       continue;
     }
-    lobe(angle, 0, h * .62, radius, h * .43, 1);
+    lobe(angle, 0, h * .60, radius * (detail === 1 ? 1.18 : 1.05), h * .46, 1.02);
 
     for (let j = 0; j < branches; j++) {
-      const yaw = angle + j * 2.4;
-      lobe(yaw, radius * .62, h * (.46 + .15 * Math.cos(yaw)), radius * .76, h * .32, .78 + .22 * Math.cos(yaw));
+      const yaw = angle + j * 2.8;
+      lobe(yaw, radius * .62, h * (.46 + .15 * Math.cos(yaw)), radius * .78, h * .34, .80 + .20 * Math.cos(yaw));
     }
-    lobe(angle + 1, 2, 1.1, 4.3, 2.3 + seed, .75);
+    lobe(angle + 1.2, 1.8, 1.6, radius * (detail === 1 ? 1.08 : .94), 3.0 + seed * 1.2, .76);
   }
   mesh.computeBoundingSphere();
   return mesh;
@@ -61,6 +73,7 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
 export class WoodlandGrid {
   private readonly sites = new Map<number, WoodlandSite & { near: boolean }>();
   private readonly roof: number[] = [];
+  private readonly roofColors: number[] = [];
   private readonly near: WoodlandSite[] = [];
   private readonly far: WoodlandSite[] = [];
   // Grid indices are in metres / spacing, well within ±32767 on every course.
@@ -72,7 +85,13 @@ export class WoodlandGrid {
 
   build(group: THREE.Group, detailed: boolean): void {
     const grid = this.sites, step = this.stride;
-    const vertex = (p: WoodlandSite) => this.roof.push(p.x, p.y + 9 + p.seed * 5, p.z);
+    const tint = new THREE.Color();
+    const palette = [0x3b5927, 0x4b6a2f, 0x35532c, 0x567234];
+    const vertex = (p: WoodlandSite) => {
+      this.roof.push(p.x, p.y + 9 + p.seed * 5, p.z);
+      tint.setHex(palette[Math.floor(p.seed * palette.length)]).multiplyScalar(.88 + p.seed * .22);
+      this.roofColors.push(tint.r, tint.g, tint.b);
+    };
     for (const [k, a] of grid) {
       const b = grid.get(k + 1), c = grid.get(k + step), d = grid.get(k + step + 1);
       const full = b && c && d;
@@ -89,8 +108,9 @@ export class WoodlandGrid {
     if (!this.roof.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.roof, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.roofColors, 3));
     geo.computeVertexNormals();
-    const canopy = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x42602c }));
+    const canopy = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
     canopy.name = 'Sommerwald · Kronendach';
     group.add(canopy);
   }
