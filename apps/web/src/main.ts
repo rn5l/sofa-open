@@ -625,10 +625,14 @@ class GolfGameApp {
   }
 
   private switchStylePackWithOverlay(themeId: CourseThemeId): void {
-    const theme = resolveCourseTheme(themeId);
     const overlay = document.getElementById('pack-loading-overlay');
     const titleEl = document.getElementById('pack-loading-title');
-    if (titleEl) titleEl.textContent = `Lade ${theme.name} …`;
+    const subEl = document.getElementById('pack-loading-sub');
+    if (titleEl) titleEl.textContent = 'Ansicht wird aktualisiert …';
+    if (subEl) {
+      subEl.textContent = '';
+      subEl.hidden = true;
+    }
     if (overlay) {
       overlay.classList.remove('is-initial', 'is-fading');
       overlay.hidden = false;
@@ -2401,6 +2405,11 @@ class GolfGameApp {
         const courseSwitched = requested.id !== prevCourseId;
         if (courseSwitched) {
           setActiveCourse(requested.id);
+          const subEl = document.getElementById('pack-loading-sub');
+          if (subEl) {
+            subEl.textContent = requested.name;
+            subEl.hidden = false;
+          }
           this.syncCourseSelectorOptions();
           this.courseBuilder.buildUnifiedCourseWorld(this.quality);
         }

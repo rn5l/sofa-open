@@ -8,10 +8,21 @@ function createGolfPreview(castContext, namespace) {
   const pendingResumes = new Map();
   const reply = (senderId, data, ns = namespace) => castContext.sendCustomMessage(ns, senderId, data);
 
-  function setHostLoading(visible) {
+  function courseDisplayName(courseId) {
+    if (courseId === 'castrop') return 'Golfclub Castrop-Rauxel';
+    if (courseId === 'dortmund') return 'Golfrange Dortmund';
+    return '';
+  }
+
+  function setHostLoading(visible, courseLabel = '') {
     if (typeof document.getElementById !== 'function') return;
     const el = document.getElementById('loading-overlay');
     if (el) el.hidden = !visible;
+    const courseEl = document.getElementById('loading-course');
+    if (courseEl) {
+      courseEl.textContent = courseLabel;
+      courseEl.hidden = !courseLabel;
+    }
   }
 
   function clearRevealTimer() {
@@ -67,7 +78,7 @@ function createGolfPreview(castContext, namespace) {
     return parts.join('&');
   }
 
-  function ensureFrame(opts, allowRecreate = false) {
+  function ensureFrame(opts, allowRecreate = false, courseLabel = '') {
     const queryStr = buildFrameQuery(opts);
     if (frame) {
       if (!allowRecreate || frameConfigKey === queryStr) return;
@@ -79,11 +90,11 @@ function createGolfPreview(castContext, namespace) {
     }
     frame = document.createElement('iframe');
     frame.allow = 'autoplay';
-    frame.title = 'Sofa Open · Golfrange Dortmund';
+    frame.title = 'Sofa Open';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#103b30;opacity:0;transition:opacity .25s ease';
     frameConfigKey = queryStr;
     awaitingInitialScene = true;
-    setHostLoading(true);
+    setHostLoading(true, courseLabel);
     frame.src = `./play.html?${queryStr}&v=${Date.now()}`;
     document.body.append(frame);
   }
@@ -206,6 +217,9 @@ function createGolfPreview(castContext, namespace) {
       reply(senderId, { [mode]: revision, type: 'loading' }, messageNamespace);
     }
     const allowRecreate = command === 'start' || (isPreview && command === 'reset');
+    const targetCourseId = restoring
+      ? (message.checkpoint && typeof message.checkpoint === 'object' ? message.checkpoint.course : undefined)
+      : message.course;
     ensureFrame(
       {
         bench: Boolean(message.bench),
@@ -216,7 +230,8 @@ function createGolfPreview(castContext, namespace) {
         aa: message.aa,
         theme: message.theme
       },
-      allowRecreate
+      allowRecreate,
+      courseDisplayName(targetCourseId)
     );
     const token = ++sequence;
     if (command !== 'state' || !activeRequest) {
