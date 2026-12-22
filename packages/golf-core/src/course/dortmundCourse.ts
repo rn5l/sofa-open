@@ -4,6 +4,8 @@ import dortmundJson from './dortmund.course.json';
 import dortmundHeightmap from './dortmund.heightmap.json';
 import pebbleBeachJson from './pebble-beach.course.json';
 import pebbleBeachHeightmap from './pebble-beach.heightmap.json';
+import syltJson from './sylt.course.json';
+import syltHeightmap from './sylt.heightmap.json';
 import type {
   CoastlineSpec,
   CourseDefinition,
@@ -108,6 +110,11 @@ const COURSE_REGISTRY: Record<string, CourseDefinition> = {
     ...(pebbleBeachJson as unknown as CourseDefinition),
     elevationNodes: [],
     heightmap: pebbleBeachHeightmap as TerrainHeightmap
+  }),
+  sylt: normalizeCourse({
+    ...(syltJson as unknown as CourseDefinition),
+    elevationNodes: [],
+    heightmap: syltHeightmap as TerrainHeightmap
   })
 };
 
@@ -135,7 +142,7 @@ export function getAvailableCourses(): Array<{ id: string; name: string; locatio
 }
 
 export function playableCourse(id: unknown): CourseDefinition | undefined {
-  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach')) return;
+  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach' && id !== 'sylt')) return;
   return COURSE_REGISTRY[id];
 }
 
@@ -635,11 +642,21 @@ function sampleBaseUndulationHeight(x: number, z: number): number {
     if (env?.coastline) {
       const sdLand = sampleCoastlineSignedDistance(x, z, env.coastline);
       const trans = Math.max(6, env.coastline.cliffTransitionM);
-      const t = Math.max(0, Math.min(1, (sdLand + trans * 0.35) / trans));
-      const smoothCliff = t * t * (3 - 2 * t);
       const oceanY = env.coastline.seaLevelY - 4.5;
-      const bluffY = h + env.coastline.cliffHeightM;
-      h = oceanY + (bluffY - oceanY) * smoothCliff;
+      if (env.coastline.cliffHeightM === 0) {
+        // Real bare-earth DEM already encodes the exact cliff bluffs: keep land untouched
+        // (sdLand >= 0 -> 100% DEM height) and drop smoothly to seabed only offshore.
+        if (sdLand < 0) {
+          const t = Math.max(0, Math.min(1, (sdLand + trans) / trans));
+          const smoothDrop = t * t * (3 - 2 * t);
+          h = oceanY + (h - oceanY) * smoothDrop;
+        }
+      } else {
+        const t = Math.max(0, Math.min(1, (sdLand + trans * 0.35) / trans));
+        const smoothCliff = t * t * (3 - 2 * t);
+        const bluffY = h + env.coastline.cliffHeightM;
+        h = oceanY + (bluffY - oceanY) * smoothCliff;
+      }
     }
     return h;
   }

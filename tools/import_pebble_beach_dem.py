@@ -42,7 +42,7 @@ SCALE_X = (SAT_XMAX - SAT_XMIN) * M_FACTOR / SAT_W
 SCALE_Z = (SAT_YMAX - SAT_YMIN) * M_FACTOR / SAT_H
 
 # Course bounds (world meters around satellite image center)
-BOUNDS = {"minX": -980.0, "maxX": 1080.0, "minZ": -740.0, "maxZ": 780.0}
+BOUNDS = {"minX": -980.0, "maxX": 1120.0, "minZ": -740.0, "maxZ": 880.0}
 PAD_M = 140.0
 RES_M = 4.0
 SEA_LEVEL_NAVD88 = 1.22
@@ -64,7 +64,14 @@ def fetch_dem_3857(min_x: float, max_x: float, min_z: float, max_z: float) -> tu
 
     if tif_path.exists() and meta_path.exists():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        return tifffile.imread(tif_path), meta
+        ext = meta["extent"]
+        if (
+            ext["xmin"] <= float(mx0) + 1.0
+            and ext["xmax"] >= float(mx1) - 1.0
+            and ext["ymin"] <= float(my0) + 1.0
+            and ext["ymax"] >= float(my1) - 1.0
+        ):
+            return tifffile.imread(tif_path), meta
 
     url = (
         "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
@@ -117,9 +124,9 @@ def main() -> int:
 
     # Convert to relative height above sea level (0.0 m = NAVD88 1.22 m)
     rel_y = sampled - SEA_LEVEL_NAVD88
-    # Light anti-alias smoothing only on land to preserve razor-sharp cliff rims & beach slopes
+    # Light anti-alias smoothing only on land to remove tiny LiDAR bumps while preserving bluff rims
     land_mask = rel_y > 0.25
-    smoothed = gaussian_filter(rel_y, sigma=0.55)
+    smoothed = gaussian_filter(rel_y, sigma=0.75)
     rel_y = np.where(land_mask, smoothed, np.minimum(rel_y, 0.0))
     # Cap ocean bed cleanly and gently limit extreme far-hill height in Del Monte Forest
     rel_y = np.clip(rel_y, -4.5, 130.0)

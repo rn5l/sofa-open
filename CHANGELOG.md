@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Pebble Beach — Exakter Neuaufbau aus OpenStreetMap-Geometrie & DEM-Klippenfix](plans/review/2026-12-22-pebble-beach-osm-dem.md)
+
+- [golf-core] `dortmundCourse.ts`: Bei realen DEM-Höhendaten (`cliffHeightM === 0`) wird das Gelände **im Land (`sdLand >= 0`)** nicht mehr über `cliffTransitionM` Richtung Meeresboden (`-4,5 m`) abgesenkt — erst offshore (`sdLand < 0`) blendet es weich ab. Behebt abrutschende Klippengrüns (z. B. Loch 7: von `62,1 %` auf `< 5 %` Grüngefälle!).
+- [tools] `import_pebble_beach_dem.py`: `BOUNDS` auf `maxX: 1120, maxZ: 880` erweitert (deckt Loch 11-Abschlag sauber ab), sanfte Land-Glättung (`sigma = 0,75`), `pebble-beach.heightmap.json` (`596×476`, `123,0 KB` zlib).
+- [tools] `refine_pebble_beach_course.py`: Komplett auf **zentimetergenaue OpenStreetMap-Daten** (`pb_osm_west/east`, registriert im identischen EPSG:3857-Rahmen wie `course_satellite.jpg` & USGS-DEM) umgestellt: alle **18 Hauptplatz-Löcher** (`0,98×–1,11×` der offiziellen Scorekarte statt vorher `0,54×–0,90×`), `20` echte Fairways, `18` echte Grüns (`grnSlope < 5 %`), `117` echte Bunker (23 Strand-/Fels-Polygone gefiltert, `depth: 0,55 m`), `50` Cart-Paths + Palmero Way + 17-Mile Drive, exakte Küstenlinie (`305` Stützpunkte, `eps = 2,4 m`), korrigierte Koordinaten für Beach Club (`sdCoast = +17,3 m`), Pier, Seawall 18 und `H18`-Fairway.
+- **Checks:** `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, alle 18 Pebble-Beach-Grüns/Tees/DEM-Checks, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`909,19 kB` gzip), `npm run build` und Overlay-Bildabgleich (`tools/dgm1/out/pb_inspect_*.jpg`).
+
 ## 2026-12-22 — [Pebble Beach Golf Links — Neuaufbau, USGS-3DEP-Höhendaten & Küsten-Assets](plans/review/2026-12-22-pebble-beach-rework.md)
 
 - [tools] `tools/import_pebble_beach_dem.py`: Echte USGS-3DEP-Höhendaten (`3DEPElevation/ImageServer`, EPSG:3857, Meereshöhe NAVD88 `1,22 m`) automatisch auf `course_satellite.jpg` (`2200×1548`) registriert und als `pred2d-varint` (`586×451`, `4 m`, `127,3 KB` zlib, `-0,08..130,00 m`) nach `packages/golf-core/src/course/pebble-beach.heightmap.json` exportiert.
