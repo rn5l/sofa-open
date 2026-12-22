@@ -13,6 +13,7 @@ import {
   syltLighthouse,
   syltShelter
 } from './CourseArchitecture';
+import { buildCoursePaths } from './PathNetwork';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   getActiveCourse,
@@ -1620,13 +1621,12 @@ export class CourseBuilder {
   }
 
   private bakeDeepRoughMap(bounds: SplatBounds): THREE.DataTexture {
-    const paths = getActiveCourse().environment?.paths ?? [];
-    const width = (this.quality === 'tv' ? 512 : 1024) * (paths.length ? 2 : 1);
-    const height = paths.length ? width : width / 2;
+    const width = this.quality === 'tv' ? 512 : 1024;
+    const height = width / 2;
     const zones = (getActiveCourse().sharedZones ?? []).filter(
       (sz) => (sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
     );
-    if (!zones.length && !paths.length) {
+    if (!zones.length) {
       const empty = new Uint8Array(4);
       const tex = new THREE.DataTexture(empty, 1, 1, THREE.RGBAFormat);
       tex.colorSpace = THREE.NoColorSpace;
@@ -1671,28 +1671,6 @@ export class CourseBuilder {
       const a = img[i * 4 + 3];
       out[i * 4] = a;
       out[i * 4 + 3] = 255;
-    }
-
-    // Reuse the cached rough texture. Green stores path coverage, blue asphalt.
-    if (paths.length) {
-      ctx.clearRect(0, 0, width, height);
-      ctx.scale(pxPerMeterX, pxPerMeterZ);
-      ctx.lineJoin = ctx.lineCap = 'round';
-      for (const path of paths) {
-        ctx.lineWidth = path.width;
-        ctx.strokeStyle = path.width >= 6 ? '#fff' : '#000';
-        ctx.beginPath();
-        path.points.forEach((pt, i) => {
-          if (i === 0) ctx.moveTo(pt.x - bounds.minX, pt.z - bounds.minZ);
-          else ctx.lineTo(pt.x - bounds.minX, pt.z - bounds.minZ);
-        });
-        ctx.stroke();
-      }
-      const lines = ctx.getImageData(0, 0, width, height).data;
-      for (let i = 0; i < lines.length; i += 4) {
-        out[i + 1] = lines[i + 3];
-        out[i + 2] = lines[i];
-      }
     }
     const tex = new THREE.DataTexture(out, width, height, THREE.RGBAFormat);
     tex.flipY = false;
@@ -2247,8 +2225,6 @@ export class CourseBuilder {
           // Soft velvety park rough variation + unplayable deep rough islands
           vec3 groundMap = texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).rgb;
           ${roughAndSandGlsl}
-          vec3 pathCol = mix(vec3(0.51, 0.44, 0.32), vec3(0.19, 0.20, 0.21), groundMap.b);
-          roughCol = mix(roughCol, pathCol * (0.87 + 0.18 * microN), groundMap.g * inBounds);
 
           // Mowed broadcast stripes aligned to the active hole axis (+ crisp tee deck stripes)
           float along = dot(xz, uHoleDir);
@@ -2646,6 +2622,19 @@ export class CourseBuilder {
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     this.activeHoleGroup.add(terrainMesh);
+
+    // Crisp 3D textured & cross-slope-leveled roads and cart paths (max 4 draw calls)
+    const coursePaths = course.environment?.paths ?? [];
+    if (coursePaths.length > 0) {
+      const roadGroup = buildCoursePaths({
+        paths: coursePaths,
+        sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
+        tv: this.quality === 'tv',
+        vergeColorTop: this.theme.palette.roughAccent,
+        vergeColorBottom: this.theme.palette.rough,
+      });
+      this.activeHoleGroup.add(roadGroup);
+    }
 
     // Water ponds across all holes (active hole uses planar Reflector / sparkling turquoise; neighboring holes use fast tinted mirrors)
     this.buildAllWaterPonds(hole);

@@ -28,6 +28,15 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Glatte, strukturierte & querbegradigte 3D-Wege/Straßen (kursübergreifend)](plans/review/2026-12-22-path-network-3d.md)
+
+- [web] Neues Modul `apps/web/src/scene/PathNetwork.ts`: Ersetzt die niedrig aufgelöste, pixelige Texturbemalung in `bakeDeepRoughMap()` durch echte, gestochen scharfe 3D-Straßen- und Weg-Bänder über **alle Kurse** (`Castrop`, `Pebble Beach`, `Sylt`).
+  - **Prozedurale kachelbare Texturen mit Anisotropie (`4` TV / `8` Desktop):** Asphalt mit hellem Bordsteinrand, Körnung, leichten Fahrspuren und dezenter gestrichelter Mittellinie (`>= 6,5 m`), Asphalt ohne Mittellinie (`5,2–6,49 m`) sowie heller verdichteter Kies-/Cart-Path (`< 5,2 m`).
+  - **Automatische Querneigungs-Begradigung (`max. 4,5 %` / `~2,6°`):** Catmull-Rom-Kurvenglättung, längsseitige Höhenglättung, Straßenkrone (`+0,035 m` Asphalt / `+0,015 m` Kies), gerundete Endkappen sowie `sampleRenderedHeight()`-Schutz gegen Z-Fighting und Durchstiche. Abfallende Talseiten erhalten eine **begrünte Böschung (`skirt`)**, die sich nahtlos ins umliegende Gelände einfügt (behebt z. B. den extrem schiefen Hangverlauf hinter Castrop Loch C1).
+  - **TV-Budget:** Maximal `4` Draw Calls gesamt (3 Straßenklassen + 1 Böschungs-Batch), nach oben zeigende Normalen (`pushQuad`-Winding geprüft) und `polygonOffset`.
+- [web] `apps/web/src/scene/CourseBuilder.ts`: Alte `groundMap.g`/`groundMap.b`-Wege-Malerei inkl. Shader-Zeilen entfernt; `bakeDeepRoughMap()` schrumpft dadurch wieder auf `512×256` (TV) bzw. `1024×512` (Desktop).
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Castrop/Dortmund-OB, Pebble-Beach- & Sylt-Checks, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.139,87 kB` gzip, sogar kleiner als vorher!), `npm run build` sowie Live-Browser-Prüfung (`play.html` auf **Pebble Beach Loch 1 & 16**, **Castrop Loch C1** Tee & V2, **Sylt Loch 1** Tee & V2 — `0` Konsolenfehler, kein Z-Fighting/Schweben). TV-Cast-Abnahme nach Push auf `main` offen.
+
 ## 2026-12-22 — [Pebble Beach — Exakte Satelliten-Kalibrierung, Fairways H4/H13/H15/H16 & Üppige Umgebung](plans/review/2026-12-22-pebble-beach-polish-env.md)
 
 - [tools] `tools/refine_pebble_beach_course.py`, `tools/import_pebble_beach_dem.py`: Satelliten-Rahmen per Powell-Optimierung gegen `132` OSM-Bunker & `762` Straßenpunkte exakt kalibriert (Score `0,2335 → 0,8861`; korrigiert `dy = -13,87 m`, `dx = +2,83 m`). USGS-3DEP-Heightmap (`pebble-beach.heightmap.json`, `596×476`, `122,0 KB` zlib) auf den identischen Rahmen neu exportiert.
