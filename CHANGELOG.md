@@ -4,6 +4,15 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Mobile / Cast] Pebble Beach & Marine Golf Club Sylt in der App auswählbar
+
+- [mobile] `apps/mobile/lib/play_controller_page.dart`, `cast_game_bridge.dart`, `play_controller_test.dart`: **`Pebble Beach Golf Links` (18, Par 72)** und **`Marine Golf Club Sylt` (18, Par 73)** in die Kursauswahl aufgenommen (`isScrollControlled: true` zeigt alle 4 Kurse sofort sichtbar). Standard-Rundenlänge springt bei 18+-Loch-Plätzen automatisch auf `18`; Sylt nutzt konsistent **`B1–B9` / `A1–A9`** in Startloch, HUD, Lochabschluss & Scorekarte. „Nochmal spielen“ nutzt jetzt `cast.courseId` (inkl. Fallback über `courseName` für ältere Receiver).
+- [web] `apps/web/src/main.ts`: TV-Snapshot liefert jetzt zusätzlich `courseId`.
+- [protocol] `contracts/cast-game-protocol.md`: `course`-Werte (`dortmund`, `castrop`, `pebble-beach`, `sylt`) und Snapshot-Feld `courseId` dokumentiert.
+- **Checks:** `flutter analyze && flutter test` (`No issues found!`, `40/40`), `npm run test:golf` (`144` Carry-Fälle, `0 m` Abweichung, `8/8` Webtests), `RECEIVER_ONLY=1 npm run build` (`1.162,05 kB` gzip), auf `Pixel 11 Pro` installiert.
+
+---
+
 ## 2026-12-22 — [Marine Golf Club Sylt — Durchgehender Koppelzaun am Wegesrand](plans/review/2026-12-22-sylt-rework.md)
 
 - [web] `apps/web/src/scene/CourseBuilder.ts`: Der bisherige segmentierte Klotz-Zaun (schwebende Querriegel an Hängen, Lücken an Kurven, falsche Straßenseite) wurde durch einen **authentischen Sylter Koppelzaun** ersetzt:

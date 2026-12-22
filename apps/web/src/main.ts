@@ -2538,6 +2538,7 @@ class GolfGameApp {
       roundStart: holes[0].number,
       roundHole: this.activeHoleIdx + 1,
       courseHoleCount: getActiveHoles().length,
+      courseId: getActiveCourse().id,
       courseName: getActiveCourse().name,
       holeName: hole.name,
       par: hole.par,

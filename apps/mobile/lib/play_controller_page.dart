@@ -87,11 +87,18 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   static const _courses = [
     (id: 'dortmund', name: 'Golfrange Dortmund', holes: 9, par: 33),
     (id: 'castrop', name: 'Golfclub Castrop-Rauxel', holes: 27, par: 107),
+    (id: 'pebble-beach', name: 'Pebble Beach Golf Links', holes: 18, par: 72),
+    (id: 'sylt', name: 'Marine Golf Club Sylt', holes: 18, par: 73),
   ];
   var _course = _courses.first;
-  static String _holeLabel(int number, bool castrop) {
-    if (!castrop || number < 1 || number > 27) return '$number';
-    return '${'ABC'[(number - 1) ~/ 9]}${(number - 1) % 9 + 1}';
+  static String _holeLabel(int number, String courseId) {
+    if (courseId == 'castrop' && number >= 1 && number <= 27) {
+      return '${'ABC'[(number - 1) ~/ 9]}${(number - 1) % 9 + 1}';
+    }
+    if (courseId == 'sylt' && number >= 1 && number <= 18) {
+      return '${'BA'[(number - 1) ~/ 9]}${(number - 1) % 9 + 1}';
+    }
+    return '$number';
   }
 
   int _clubIdx = 0;
@@ -834,7 +841,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   ),
                   child: Text(
                     cast.playerCount > 1
-                        ? 'LOCH ${_holeLabel(cast.hole, cast.courseHoleCount == 27)} BEENDET'
+                        ? 'LOCH ${_holeLabel(cast.hole, cast.courseId)} BEENDET'
                         : (cast.lastScoreLabel ?? 'LOCH BEENDET'),
                     style: const TextStyle(
                       fontSize: 13,
@@ -846,7 +853,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
               ),
               const SizedBox(height: 12),
               Text(
-                'Loch ${_holeLabel(cast.hole, cast.courseHoleCount == 27)} · Par ${cast.par}',
+                'Loch ${_holeLabel(cast.hole, cast.courseId)} · Par ${cast.par}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 22,
@@ -945,9 +952,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                           unawaited(
                             widget.cast.startGame(
                               hole: cast.roundStart,
-                              course: cast.courseHoleCount == 27
-                                  ? 'castrop'
-                                  : 'dortmund',
+                              course: cast.courseId,
                               roundLength: cast.holeCount,
                               music: _music,
                               players: _players,
@@ -1156,6 +1161,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Future<void> _coursePicker() => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: ListView(
         shrinkWrap: true,
@@ -1178,7 +1184,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 if (course != _course) {
                   setState(() {
                     _course = course;
-                    if (course.id == 'castrop') _roundLength = 18;
+                    if (course.holes >= 18) _roundLength = 18;
                     _selectedHole = 1;
                   });
                 }
@@ -1480,7 +1486,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         ),
                         title: const Text('Runde fortsetzen'),
                         subtitle: Text(
-                          '${_courses.firstWhere((c) => c.id == saved['course']).name} · Loch ${_holeLabel(saved['hole'] as int, saved['course'] == 'castrop')} · ${(saved['players'] as List).length} Spieler'
+                          '${_courses.firstWhere((c) => c.id == saved['course'], orElse: () => _courses.first).name} · Loch ${_holeLabel(saved['hole'] as int, saved['course'] as String? ?? 'dortmund')} · ${(saved['players'] as List).length} Spieler'
                           '${saved['roundLength'] == null ? '' : ' · ${saved['roundHole']}/${saved['roundLength']}'}',
                         ),
                         trailing: Icon(
@@ -1572,7 +1578,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                         DropdownMenuItem(
                           value: i,
                           child: Text(
-                            'Loch ${_holeLabel(i, _course.id == 'castrop')}',
+                            'Loch ${_holeLabel(i, _course.id)}',
                           ),
                         ),
                     ],
@@ -1973,7 +1979,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                                   Text(
                                     _holeLabel(
                                       tv.courseHoleAt(i),
-                                      tv.courseHoleCount == 27,
+                                      tv.courseId,
                                     ),
                                     style: small,
                                   ),
@@ -2388,7 +2394,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            'Loch ${_holeLabel(cast.hole, cast.courseHoleCount == 27)}  ·  Par ${cast.par}',
+            'Loch ${_holeLabel(cast.hole, cast.courseId)}  ·  Par ${cast.par}',
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
           actions: [

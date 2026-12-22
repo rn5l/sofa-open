@@ -41,6 +41,41 @@ void main() {
     expect(tv.courseHoleAt(17), 9);
   });
 
+  testWidgets('Pebble Beach and Sylt are selectable and preserve courseId', (tester) async {
+    final tv = _MockCastBridge()..connected = true;
+    addTearDown(tv.dispose);
+    await tester.pumpWidget(MaterialApp(home: PlayControllerPage(cast: tv)));
+    await tester.pumpAndSettle();
+
+    // Open course picker
+    await tester.tap(find.byTooltip('Golfplatz wählen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pebble Beach Golf Links'), findsOneWidget);
+    expect(find.text('Marine Golf Club Sylt'), findsOneWidget);
+
+    // Select Sylt -> defaults to 18 holes & labels B1..B9 / A1..A9
+    await tester.ensureVisible(find.text('Marine Golf Club Sylt'));
+    await tester.tap(find.text('Marine Golf Club Sylt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Loch B1'), findsWidgets);
+
+    // Start Sylt & verify snapshot preserves explicit courseId (and fallback from courseName)
+    await tv.startGame(course: 'sylt', hole: 1, roundLength: 18);
+    expect(tv.sentPayloads.last['course'], 'sylt');
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 2, 'readyForShot': true,
+      'courseHoleCount': 18, 'courseId': 'sylt', 'courseName': 'Marine Golf Club Sylt',
+      'roundStart': 1, 'holeCount': 18, 'hole': 10, 'roundHole': 10,
+    });
+    expect(tv.courseId, 'sylt');
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 3, 'readyForShot': true,
+      'courseHoleCount': 18, 'courseName': 'Pebble Beach Golf Links',
+      'roundStart': 1, 'holeCount': 18, 'hole': 7, 'roundHole': 7,
+    });
+    expect(tv.courseId, 'pebble-beach');
+  });
+
 
   testWidgets('Slow start remains locked and accepts delayed response', (tester) async {
     final tv = _MockCastBridge()..connected = true;

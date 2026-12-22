@@ -310,6 +310,7 @@ class CastGameBridge extends ChangeNotifier {
   int hole = 1;
   int holeCount = 9;
   int courseHoleCount = 9;
+  String courseId = 'dortmund';
   int roundHole = 1;
   int roundStart = 1;
 
@@ -582,6 +583,17 @@ class CastGameBridge extends ChangeNotifier {
       holeCount,
     );
     if (data['courseName'] is String) courseName = data['courseName'] as String;
+    if (data['courseId'] is String) {
+      courseId = data['courseId'] as String;
+    } else if (courseHoleCount == 27) {
+      courseId = 'castrop';
+    } else if (courseName.contains('Sylt')) {
+      courseId = 'sylt';
+    } else if (courseName.contains('Pebble')) {
+      courseId = 'pebble-beach';
+    } else {
+      courseId = 'dortmund';
+    }
     if (data['holeName'] is String) holeName = data['holeName'] as String;
     if (data['par'] is num) par = (data['par'] as num).toInt();
     if (data['distance'] is num) {
