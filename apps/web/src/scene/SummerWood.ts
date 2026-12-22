@@ -4,7 +4,7 @@ export type WoodlandSite = { x: number; y: number; z: number; seed: number };
 
 // Overlapping lobes form one crown with smooth organic normals, shaded lower
 // branches, and a low shrub layer. Reuse one opaque geometry for every layer.
-export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.InstancedMesh {
+export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2, rich = false): THREE.InstancedMesh {
   const geo = new THREE.IcosahedronGeometry(1, detail === 0 ? 0 : 1);
   const position = geo.getAttribute('position');
   const normals: number[] = [];
@@ -26,10 +26,11 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
   }
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  // high (detail=2): 4 smooth lobes (320 tris vs old 1920 tris, 6x lighter)
-  // tv/med (detail=1): 2 smooth lobes (160 tris vs old 240 tris, 33% lighter)
+  // high (detail=2): 6 rich smooth lobes (480 tris vs old 1920 tris, 4x lighter)
+  // tv/med rich (detail=1, rich): 3 smooth lobes (240 tris) on courses with FPS headroom (e.g. Dortmund)
+  // tv/med fast (detail=1): 2 smooth lobes (160 tris) on heavy courses (e.g. Castrop)
   // far (detail=0): 1 smooth broad crown (20 tris)
-  const branches = detail === 2 ? 2 : 0;
+  const branches = detail === 2 ? 4 : rich && detail === 1 ? 1 : 0;
   const instancesPerSite = detail === 0 ? 1 : branches + 2;
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }),
     sites.length * instancesPerSite);
@@ -59,7 +60,7 @@ export function summerWood(sites: WoodlandSite[], detail: 0 | 1 | 2): THREE.Inst
     lobe(angle, 0, h * .60, radius * (detail === 1 ? 1.18 : 1.05), h * .46, 1.02);
 
     for (let j = 0; j < branches; j++) {
-      const yaw = angle + j * 2.8;
+      const yaw = angle + j * (branches === 4 ? 1.57 : 2.8);
       lobe(yaw, radius * .62, h * (.46 + .15 * Math.cos(yaw)), radius * .78, h * .34, .80 + .20 * Math.cos(yaw));
     }
     lobe(angle + 1.2, 1.8, 1.6, radius * (detail === 1 ? 1.08 : .94), 3.0 + seed * 1.2, .76);
@@ -83,7 +84,7 @@ export class WoodlandGrid {
     this.sites.set(i * this.stride + j, { ...site, near });
   }
 
-  build(group: THREE.Group, detailed: boolean): void {
+  build(group: THREE.Group, detailed: boolean, rich = false): void {
     const grid = this.sites, step = this.stride;
     const tint = new THREE.Color();
     const palette = [0x3b5927, 0x4b6a2f, 0x35532c, 0x567234];
@@ -103,7 +104,7 @@ export class WoodlandGrid {
           && grid.has(k - step + 1) && grid.has(k + step - 1)) continue;
       (a.near ? this.near : this.far).push(a);
     }
-    if (this.near.length) group.add(summerWood(this.near, detailed ? 2 : 1));
+    if (this.near.length) group.add(summerWood(this.near, detailed ? 2 : 1, rich));
     if (this.far.length) group.add(summerWood(this.far, 0));
     if (!this.roof.length) return;
     const geo = new THREE.BufferGeometry();

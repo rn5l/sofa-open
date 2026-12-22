@@ -50,7 +50,7 @@ void main() {
       'Probeschwung starten',
     );
     expect(tester.widget<FilledButton>(swingButton).onPressed, isNull);
-    feed(30, 0);
+    feed(55, 0);
     await tester.pump();
     await tester.pump();
     await Scrollable.ensureVisible(
@@ -91,7 +91,7 @@ void main() {
     final row = jsonDecode(prefs.getStringList('swings-v1')!.single);
     expect(row['referenceDeg'], 110);
     expect(row['selectedAsReference'], true);
-    feed(30, 0);
+    feed(55, 0);
     await tester.pump();
 
     await tester.pump();
@@ -145,14 +145,16 @@ void main() {
       }
 
       feed(30, V3.zero, neutral, Phase.rest);
-      feed(20, const V3(.4, 0, 0), neutral, Phase.ready);
+      feed(25, const V3(.2, 0, 0), neutral, Phase.ready);
+      expect(pose.ready, isFalse);
+      feed(25, const V3(.2, 0, 0), neutral, Phase.ready);
       expect(pose.ready, isTrue);
       feed(10, const V3(2, 0, 0), tilted, Phase.ready);
       expect(pose.ready, isTrue);
       feed(1, V3.zero, neutral, Phase.ready);
       feed(36, V3.zero, tilted, Phase.ready);
       expect(pose.ready, isFalse);
-      feed(20, V3.zero, neutral, Phase.ready);
+      feed(50, V3.zero, neutral, Phase.ready);
       expect(pose.ready, isTrue);
       us += 200000;
       feed(1, V3.zero, neutral, Phase.ready);

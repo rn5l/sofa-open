@@ -687,6 +687,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       putt: _isPutt,
       left: _leftHanded,
       fullAngleDeg: _referenceDeg,
+      ignoreMotionUs: practice ? 250000 : 0,
     );
   }
 
@@ -705,7 +706,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _syncLiveState(force: true);
   }
 
-  double get _limit => widget.cast.swingLimit;
+  double get _limit => widget.cast.swingLimitFor(_club.id);
 
   int _neighborIndex(int delta) {
     var i = _clubIdx;

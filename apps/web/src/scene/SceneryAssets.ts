@@ -287,15 +287,16 @@ export function createDeepRoughTuftGeo(bottomHex: string, topHex: string, lowPol
 }
 
 const PACK_TREE_URLS: Record<TreePackStyle, { pine: string[]; broadleaf: string[]; poplar: string[] }> = {
+  // Replace leaning PineTree_3.glb with straight German conifers, oaks/beeches, and birches.
   'clubhouse-conifer': {
-    pine: ['./assets/trees/PineTree_1.glb', './assets/trees/PineTree_2.glb', './assets/trees/PineTree_3.glb'],
-    broadleaf: ['./assets/trees/CommonTree_1.glb', './assets/trees/CommonTree_3.glb'],
-    poplar: ['./assets/trees/BirchTree_1.glb', './assets/trees/PineTree_3.glb']
+    pine: ['./assets/trees/PineTree_1.glb', './assets/trees/PineTree_2.glb'],
+    broadleaf: ['./assets/trees/CommonTree_1.glb', './assets/trees/CommonTree_3.glb', './assets/trees/BirchTree_1.glb'],
+    poplar: ['./assets/trees/BirchTree_1.glb', './assets/trees/CommonTree_3.glb']
   },
   'sunlit-lush': {
-    pine: ['./assets/trees/PineTree_2.glb', './assets/trees/PineTree_3.glb'],
-    broadleaf: ['./assets/trees/CommonTree_3.glb', './assets/trees/CommonTree_1.glb'],
-    poplar: ['./assets/trees/BirchTree_1.glb']
+    pine: ['./assets/trees/PineTree_2.glb', './assets/trees/PineTree_1.glb'],
+    broadleaf: ['./assets/trees/CommonTree_3.glb', './assets/trees/CommonTree_1.glb', './assets/trees/BirchTree_1.glb'],
+    poplar: ['./assets/trees/BirchTree_1.glb', './assets/trees/CommonTree_3.glb']
   },
   'nordic-sculptural': {
     pine: ['./assets/trees/SimpleTree_2.glb'],

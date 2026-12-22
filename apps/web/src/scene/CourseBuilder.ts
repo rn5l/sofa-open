@@ -2559,7 +2559,7 @@ export class CourseBuilder {
       }
     }
 
-    woodland.build(this.activeHoleGroup, !isFast);
+    woodland.build(this.activeHoleGroup, !isFast, getActiveCourse().id === 'dortmund');
     if (tufts.length === 0) return;
     const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
     const tuftMat = isFast

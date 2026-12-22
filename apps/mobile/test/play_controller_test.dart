@@ -603,7 +603,7 @@ void main() {
       expect(find.text('Neu kalibrieren'), findsOneWidget);
       feed(95, 0);
       feed(30, 1);
-      feed(30, 0);
+      feed(55, 0);
       await tester.pump(const Duration(milliseconds: 120));
 
       // Idle samples in ready pose must NOT spam live state updates
@@ -658,10 +658,11 @@ void main() {
       );
 
       // A practice swing is measured and sent to the TV without firing a shot.
-      feed(25, 0);
+      feed(55, 0);
       await tester.pump(const Duration(milliseconds: 120));
       expect(find.text('Probeschwung · bereit'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 120));
+      feed(30, 0);
       feed(70, 1);
       feed(45, -2);
       await tester.pump(const Duration(milliseconds: 120));
@@ -675,7 +676,7 @@ void main() {
 
       final results = cast.sentPayloads.where((p) => p['practiceSwing'] == 'result');
       final firstCount = results.length;
-      feed(25, 0);
+      feed(80, 0);
       feed(70, 1);
       feed(45, -2);
       await tester.pump(const Duration(milliseconds: 120));
@@ -683,7 +684,7 @@ void main() {
       expect(cast.sentCommands.where((c) => c == 'shot'), isEmpty);
 
       // Re-settle address pose, re-arm and execute full calibrated swing -> sends shot with exact bag ID ('driver')
-      feed(25, 0);
+      feed(55, 0);
       await tester.pump(const Duration(milliseconds: 120));
       await tester.tap(find.text('Schlag aktivieren'));
       await tester.pump(const Duration(milliseconds: 120));
@@ -815,7 +816,7 @@ void main() {
       await tester.pump();
       feed(95, 0, firstPose);
       feed(30, 1, firstPose);
-      feed(25, 0, firstPose);
+      feed(55, 0, firstPose);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         prefs.getStringList('play-calibration-0-Malte-right'),
@@ -841,7 +842,7 @@ void main() {
       );
       feed(95, 0, secondPose);
       feed(30, -1, secondPose);
-      feed(25, 0, secondPose);
+      feed(55, 0, secondPose);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         prefs.getStringList('play-calibration-1-Papa-right'),
@@ -850,7 +851,7 @@ void main() {
       expect(starts, 1);
       turn(3, 0, 'Malte');
       await tester.pump();
-      feed(25, 0, firstPose);
+      feed(55, 0, firstPose);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         tester
@@ -868,7 +869,7 @@ void main() {
         prefs: prefs,
         source: () { starts++; return samples.stream; },
       )));
-      feed(25, 0, firstPose);
+      feed(55, 0, firstPose);
       await tester.pump(const Duration(milliseconds: 120));
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Schlag aktivieren')).onPressed, isNotNull);
       expect(starts, 2);

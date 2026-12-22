@@ -179,7 +179,7 @@ class Detector {
       return null;
     }
     final along = w.dot(_axis);
-    final threshold = _putt ? 0.22 : 0.55;
+    final threshold = _putt ? 0.22 : 0.72;
     if (phase == Phase.armed && us < (_ignoreMotionUntil ?? 0)) return null;
     if (phase == Phase.armed && along > threshold) {
       phase = Phase.backswing;
@@ -217,8 +217,19 @@ class Detector {
         final overshootTime = math.max(0.0, 0.02 - _angle) / -along;
         final travel = _backswingAngle - 0.02;
         final meanRate = travel / math.max(0.001, elapsed - overshootTime);
-        final tempo = (meanRate / (_putt ? 2.0 : 6.0)).clamp(0.0, 1.0);
-        return SwingResult(powerCeiling * (0.35 + 0.65 * tempo), deviationDeg,
+        final refRate = _putt ? 1.5 : 4.5;
+        final tempoRatio = meanRate / refRate;
+        // Backswing primarily determines power; normal downswing tempos keep 100%.
+        // Only very slow or very fast downswings gently adjust distance.
+        final double tempoFactor;
+        if (tempoRatio < 0.55) {
+          tempoFactor = 0.78 + 0.22 * (tempoRatio / 0.55).clamp(0.0, 1.0);
+        } else if (tempoRatio > 1.65) {
+          tempoFactor = 1.0 + ((tempoRatio - 1.65) / 1.0).clamp(0.0, 1.0) * 0.10;
+        } else {
+          tempoFactor = 1.0;
+        }
+        return SwingResult((powerCeiling * tempoFactor).clamp(0.01, 1.0), deviationDeg,
             (_turn - _start) ~/ 1000, math.max(1, (us - _turn) ~/ 1000),
             sideSpin: sideSpin);
       }

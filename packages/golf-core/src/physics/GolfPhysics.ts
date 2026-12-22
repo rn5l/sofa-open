@@ -147,13 +147,15 @@ function computeLaunchParams(
   const scaledClub = getScaledClubSpec(club, profile);
   const spinMode = resolveEffectiveSpinMode(scaledClub, shot.spinMode ?? 'normal');
   const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, posX, posZ).surface;
-  const limit = swingLimit(startSurface);
+  const limit = swingLimit(startSurface, scaledClub);
   // Power controls speed, range roughly scales with speed squared.
   const power = THREE.MathUtils.clamp(shot.power, 0.05, limit) / limit;
   const excess = Math.max(0, Math.min(1, shot.power) - limit);
-  const side = Math.sign(shot.faceAngleDeg || shot.sweetSpot || 1);
-  const face = shot.faceAngleDeg * (2 - limit) / Math.sqrt(limit);
-  const breakout = side * Math.min(32, excess * 85);
+  const overRatio = limit < 1 ? excess / (1 - limit) : 0;
+  // Dynamically amplify face deviation and resulting spin/slice past the lie limit.
+  // A dead-straight strike (faceAngleDeg === 0, sideSpin === 0) stays straight.
+  const overFaceMult = 1 + overRatio * (startSurface === 'bunker' ? 2.4 : 1.8);
+  const face = shot.faceAngleDeg * ((2 - limit) / Math.sqrt(limit)) * overFaceMult;
   const missPenalty = 1 - Math.abs(shot.sweetSpot) * 0.08;
 
   const spinSpeedMult = spinMode === 'bite' ? 0.96 : 1.0;
@@ -175,7 +177,7 @@ function computeLaunchParams(
   }
 
   const totalYaw =
-    aimYawRad - THREE.MathUtils.degToRad(breakout + face * (scaledClub.isPutter ? 0.35 : 0.2));
+    aimYawRad - THREE.MathUtils.degToRad(face * (scaledClub.isPutter ? 0.35 : 0.2));
   const loftRad = THREE.MathUtils.degToRad(computeLaunchAngleDeg(scaledClub, spinMode));
 
   const horizSpeed = finalSpeed * Math.cos(loftRad);
@@ -927,7 +929,7 @@ export function computeFastShotEstimate(
   const dirZ = Math.cos(aimYawRad);
 
   if (club.isPutter) {
-    const limit = swingLimit(knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface);
+    const limit = swingLimit(knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface, club);
     const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
     const estDist = maxRange * Math.min(1, power / limit) ** 2;
     const endX = startPos.x + dirX * estDist;
@@ -1116,7 +1118,7 @@ export function solvePinPowerMarkers(
   wind: THREE.Vector2 = ZERO_WIND
 ): PinPowerMarkers {
   const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface;
-  const limit = swingLimit(startSurface);
+  const limit = swingLimit(startSurface, club);
   if (club.isPutter) {
     const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
     const totalPower =

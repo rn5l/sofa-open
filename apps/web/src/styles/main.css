@@ -956,23 +956,23 @@ body.tv-mode .scorecard-table td:first-child {
 /* TV swing readout: the rising path bends with the measured shot shape. */
 .tv-swing-meter, .tv-spin-mode { display: none; }
 .tv-mode .tv-swing-meter:not([hidden]) {
-  display: grid; position: absolute; z-index: 8; left: var(--hud-safe-inline); top: 27vh;
-  width: clamp(96px, 9.5vw, 170px); padding: .55em .45em;
+  display: grid; position: absolute; z-index: 8; left: var(--hud-safe-inline); top: 45.5vh;
+  width: clamp(92px, 8.8vw, 156px); padding: .48em .42em;
   border: 1px solid #e8f6df66; border-radius: 1em;
   background: #103c35ed; color: #f7fbef; text-align: center;
-  font-size: clamp(12px, 1.05vw, 19px); font-weight: 700; gap: .2em;
+  font-size: clamp(11px, .95vw, 16px); font-weight: 700; gap: .16em;
   pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .tv-swing-meter #tv-swing-mode { color: #c6e7ab; font-size: .75em; letter-spacing: .1em; }
-.tv-swing-meter strong { font-size: 1.65em; line-height: 1; }
-.tv-swing-meter svg { display: block; width: 100%; height: clamp(102px, 27vh, 280px); overflow: visible; }
+.tv-swing-meter strong { font-size: 1.55em; line-height: 1; }
+.tv-swing-meter svg { display: block; width: 100%; height: clamp(84px, 19vh, 190px); overflow: visible; }
 .tv-swing-meter .swing-track { fill: none; stroke: #f5ffe329; stroke-width: 20; stroke-linecap: round; }
 .tv-swing-meter .swing-ticks { fill: none; stroke: #f5ffe391; stroke-width: 2; stroke-linecap: round; }
 #tv-swing-curve { fill: none; stroke: #b9ed65; stroke-width: 13; stroke-linecap: round; }
 #tv-swing-tip { fill: #fff8df; stroke: #103c35; stroke-width: 2; }
 #tv-swing-spin { color: #c6e7ab; font-size: .86em; }
-.tv-mode.finished .tv-swing-meter { display: none !important; }
-.tv-mode:has(#tv-power:not([hidden])) #hud-minimap-wrap { visibility: hidden; }
+.tv-mode.finished .tv-swing-meter,
+.tv-mode.in-flight .tv-swing-meter { display: none !important; }
 .tv-mode .hud-putt-hint { font-size: clamp(13px,1.25vw,24px); bottom: 11vh; }
 .tv-mode .hud-spin-pill,
 .tv-mode.putting :is(.hud-top-right,#minimap-canvas),

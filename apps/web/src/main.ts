@@ -1246,11 +1246,16 @@ class GolfGameApp {
 
   private hideSwingMeter(): void {
     window.clearTimeout(this.swingMeterTimer);
-    this.powerBar.hidden = true;
+    if (!this.tvMode || !this.currentShotState) {
+      this.powerBar.hidden = true;
+      return;
+    }
+    // Keep the left swing bar visible at address with the active lie limit shown.
+    this.showSwingMeter(0, 0, 0, 'SCHWUNG');
   }
 
   private showSwingMeter(power: number, face: number, spin: number, mode: string): void {
-    if (!this.tvMode) return;
+    if (!this.tvMode || !this.currentShotState) return;
     window.clearTimeout(this.swingMeterTimer);
     this.powerBar.hidden = false;
     const strength = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0, 1) : 0;
@@ -1266,7 +1271,7 @@ class GolfGameApp {
     this.swingCurve.setAttribute('d', `M64 222 Q${controlX} ${(222 + endY) / 2} ${endX} ${endY}`);
     this.swingTip.setAttribute('cx', String(endX));
     this.swingTip.setAttribute('cy', String(endY));
-    const over = strength > swingLimit(this.currentShotState.ball.surface);
+    const over = strength > swingLimit(this.currentShotState.ball.surface, club);
     this.swingModeText.textContent = over ? 'ÜBERZOGEN' : mode;
     this.swingPowerText.style.color = over ? '#ff7968' : '';
     this.swingPowerText.textContent = `${Math.round(strength * 100)} %`;
@@ -1353,7 +1358,7 @@ class GolfGameApp {
         );
 
         const shapeEl = document.getElementById('hud-last-shape')!;
-        if (shot.power > swingLimit(state.ball.surface) && swingLimit(state.ball.surface) < 1) {
+        if (shot.power > swingLimit(state.ball.surface, club) && swingLimit(state.ball.surface, club) < 1) {
           shapeEl.textContent = 'Überzogen';
           this.showCallout('ÜBERZOGEN', 'hazard', 1100);
         } else if (club.isPutter || club.isChip) shapeEl.textContent = club.isPutter ? 'Putt' : 'Chip';
@@ -1540,7 +1545,7 @@ class GolfGameApp {
         state.ball.pos,
         club,
         this.aimYawRad,
-        swingLimit(state.ball.surface),
+        swingLimit(state.ball.surface, club),
         this.spinMode,
         effectiveMax,
         this.playerProfile,
@@ -1840,12 +1845,15 @@ class GolfGameApp {
     const clubNameEl = document.getElementById('hud-club-name');
     if (clubNameEl) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
     const clubMaxEl = document.getElementById('hud-club-max');
-    const limit = swingLimit(state.ball.surface);
+    const limit = swingLimit(state.ball.surface, club);
     const warning = limit < 1 ? ` · Limit ${limit * 100} %` : '';
     if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m${warning}`;
     document.getElementById('drag-risk')!.style.height = `${100 * (1 - limit)}%`;
     document.getElementById('click-risk')!.style.width = `${86 * (1 - limit)}%`;
     document.getElementById('tv-risk')!.setAttribute('height', String(200 * (1 - limit)));
+    if (this.tvMode && !this.shotInProgress && !this.swingPreviewActive && !this.practiceResultShown) {
+      this.showSwingMeter(0, 0, 0, 'SCHWUNG');
+    }
     const clubDescEl = document.getElementById('hud-club-desc');
     if (clubDescEl) {
       clubDescEl.textContent = club.isPutter

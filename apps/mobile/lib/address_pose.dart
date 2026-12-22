@@ -32,7 +32,7 @@ class AddressPose {
     final accelerationError = (magnitude - 9.81).abs();
     if (ready) {
       // Keep the button enabled through short disturbances such as a thumb tap.
-      if (tiltCos >= 0.883 && accelerationError <= 2.5) {
+      if (tiltCos >= 0.90 && accelerationError <= 2.5) {
         _outsideSince = null;
       } else {
         _outsideSince ??= us;
@@ -43,14 +43,15 @@ class AddressPose {
       }
       return;
     }
-    if (tiltCos < 0.94 ||
-        accelerationError > 1.4 ||
-        speed > 0.65 ||
+    // Require a brief calm hold at the calibrated start pose before enabling swings.
+    if (tiltCos < 0.96 ||
+        accelerationError > 1.0 ||
+        speed > 0.35 ||
         magnitude == 0) {
       _stableSince = null;
       return;
     }
     _stableSince ??= us;
-    ready = us - _stableSince! >= 160000;
+    ready = us - _stableSince! >= 450000;
   }
 }

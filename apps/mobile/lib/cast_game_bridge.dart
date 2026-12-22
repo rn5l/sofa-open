@@ -325,6 +325,8 @@ class CastGameBridge extends ChangeNotifier {
       : lie == 'rough'
       ? 0.75
       : 1;
+  double swingLimitFor(String? clubId) =>
+      lie == 'rough' && clubId == 'chip' ? 1 : swingLimit;
   bool canPlayClub(String id) {
     if (id == 'driver') return lie == 'tee' && strokes == 0;
     return !(lie == 'bunker' && id == '3w');

@@ -53,6 +53,9 @@ assert.ok(canPlayClub(CLUB_BAG[1], 'rough', 1));
 const chip = CLUB_BAG.find(c => c.isChip)!;
 assert.equal(getEffectiveClubMaxMeters(chip, 4, 'fairway'), 26);
 assert.equal(getEffectiveClubMaxMeters(chip, 21, 'fairway'), 26);
+assert.equal(swingLimit('rough', chip), 1);
+assert.equal(getEffectiveClubMaxMeters(chip, 21, 'rough'), 26);
+assert.equal(swingLimit('bunker', chip), 0.5);
 const iron = CLUB_BAG.find(c => c.id === '7i')!;
 const teeBall = createInitialBallState(green, green.teeMen.x, green.teeMen.z);
 const yaw = Math.atan2(pin.x - teeBall.pos.x, pin.z - teeBall.pos.z);
@@ -73,9 +76,13 @@ for (const lie of ['rough', 'bunker'] as const) {
     return ball.vel;
   };
   const safe = strike(limit, 1);
+  const mid = strike((limit + 1) / 2, 1);
   const over = strike(1, 1);
+  const straightOver = strike(1, 0);
   assert.ok(Math.abs(over.length() - safe.length()) < 1e-6);
-  assert.ok(Math.abs(over.x) > Math.abs(safe.x) * 10);
+  assert.ok(Math.abs(straightOver.x) < 1e-6, `${lie} straight over-swing stays straight`);
+  assert.ok(Math.abs(mid.x) > Math.abs(safe.x) && Math.abs(mid.x) < Math.abs(over.x), `${lie} scales smoothly`);
+  assert.ok(Math.abs(over.x) > Math.abs(safe.x) * 2.5, `${lie} strongly amplifies deviation at 100%`);
   assert.ok(over.x * strike(1, -1).x < 0);
 }
 

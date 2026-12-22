@@ -228,8 +228,10 @@ export function getScaledClubSpec(club: ClubSpec, profile?: PlayerSkillProfile):
   };
 }
 
-export function swingLimit(surface: SurfaceType): number {
-  return surface === 'bunker' ? 0.5 : surface === 'rough' ? 0.75 : 1;
+export function swingLimit(surface: SurfaceType, club?: Pick<ClubSpec, 'isChip'>): number {
+  if (surface === 'bunker') return 0.5;
+  if (surface === 'rough') return club?.isChip ? 1 : 0.75;
+  return 1;
 }
 
 export function canPlayClub(club: ClubSpec, surface: SurfaceType, strokes: number): boolean {
@@ -249,7 +251,7 @@ export function getEffectiveClubMaxMeters(
       return Math.max(5, Math.min(28, Math.ceil(distanceToPin * 1.65 + 1.5)));
     }
   }
-  return Math.round(getScaledClubSpec(club, profile).nominalMeters * swingLimit(surface));
+  return Math.round(getScaledClubSpec(club, profile).nominalMeters * swingLimit(surface, club));
 }
 
 export function selectRecommendedClubIndex(

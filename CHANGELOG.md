@@ -4,6 +4,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Deutsche Bäume, Waldrand-Detail, dynamisches Rough/Bunker & Schwungsteuerung](plans/review/2026-12-22-baeume-rough-schwung.md)
+
+- [web] `SceneryAssets.ts`: Schiefes `PineTree_3.glb` (18 % Seitenversatz) aus `clubhouse-conifer` und `sunlit-lush` entfernt und durch geraden deutschen Baum-Mix (`PineTree_1/2`, `CommonTree_1/3`, `BirchTree_1`) ersetzt.
+- [web] `SummerWood.ts`, `Neighbourhood.ts`, `CourseBuilder.ts`: Detailliertere Waldränder (`high`: 6 statt 4 Loben = 480 tris/Standort, 4× leichter als ursprünglich 1.920; Dortmund `tv`/`medium`: 3 statt 2 Loben dank FPS-Puffer; Castrop `tv`/`medium` bleibt bei 2 Loben; `belt()` 8 Segmente mit häufigeren Schulterkronen und Unterholz).
+- [golf-core] [web] [mobile] `swingLimit(surface, club)` (`clubs.ts`, `GolfPhysics.ts`, `main.ts`, `cast_game_bridge.dart`, `play_controller_page.dart`): Chipper ignoriert die 75 %-Rough-Regel (`100 %`, 26 m).
+- [golf-core] `GolfPhysics.ts`: Harte fixe `breakout`-Ablenkung im Rough/Bunker entfernt; stattdessen skalieren Richtungsabweichung und Spin/Slice dynamisch über die Grenze hinaus (`1.0 → 2.8×` im Rough, `1.0 → 3.4×` im Bunker). Komplett gerade Schläge bleiben gerade.
+- [web] `main.ts`, `main.css`: TV-Schwungbalken links (`#tv-power`) unterhalb der Minimap dauerhaft eingeblendet (nur in `in-flight`/`finished` ausgeblendet, Minimap bleibt sichtbar).
+- [mobile] `swing.dart`, `address_pose.dart`, `play_controller_page.dart`: Leistung vorwiegend über den Ausholwinkel (`tempoFactor = 1.0` im normalen Bereich `0.55–1.65×`, nur sehr langsame/schnelle Abschwünge passen leicht an). Ruhigeres Halten an der Startposition (`450 ms`, `tiltCos ≥ 0.96`, `speed ≤ 0.35`), 250 ms Sperrzeit beim Auto-Probe-Arming und `0.72 rad/s` Startschwelle für volle Schwünge (`0.22` für Putts).
+- **Checks:** `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, dynamisches Rough/Bunker + gerader Schlag + Chipper-Ausnahme + OB, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`715,98 kB` gzip), `npm run build`, `flutter analyze` (0 Befunde) & `flutter test` (39/39).
+
 ## 2026-12-22 — [Wald-Optik, Vegetations-Performance, Außen-OB & OLED-Benchmarks](plans/review/2026-12-22-wald-performance-oob.md)
 
 - [web] `Neighbourhood.ts`: Entfernte Baumgürtel (`belt()`) von sechseckigen Haus-Prismen auf organisch abgerundete, mehrstufige Kronen-Hügel mit weichen radialen Normalen umgebaut (Gebäude behalten flache Flächennormalen).

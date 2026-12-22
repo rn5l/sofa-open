@@ -88,7 +88,7 @@ export function neighbourhood(course: 'dortmund' | 'castrop'): THREE.Group {
   // horizon forests read organically instead of flat-walled blocks.
   function belt(x0: number, z0: number, x1: number, z1: number, height: number) {
     const foliage = ['#385c2f', '#466a31', '#567638', '#3e6234', '#607f3a', '#4d6b2b'];
-    const segs = 7;
+    const segs = 8;
     const crownMound = (cx: number, cy: number, cz: number, rx: number, rz: number, h: number, hex: string, shade = 1) => {
       paint.set(hex).multiplyScalar(shade);
       const rings: Array<[number, number, number]> = [
@@ -144,14 +144,22 @@ export function neighbourhood(course: 'dortmund' | 'castrop'): THREE.Group {
       const rz = rx * (0.82 + random() * 0.28);
       const hex = pick(foliage);
       crownMound(x, y, z, rx, rz, h, hex, 0.94 + random() * 0.14);
-      // Stagger a lower shoulder crown on ~60% of sites for a lush undulating ridge
-      if (random() < 0.6) {
+      // Stagger a lower shoulder crown and occasional under-shrub for a rich undulating ridge
+      if (random() < 0.78) {
         const yaw = random() * Math.PI * 2;
         const off = rx * 0.55;
         const sx = x + Math.cos(yaw) * off;
         const sz = z + Math.sin(yaw) * off;
         crownMound(sx, sampleMacroTerrainHeight(sx, sz), sz,
           rx * 0.72, rz * 0.72, h * (0.58 + random() * 0.25), pick(foliage), 0.86 + random() * 0.14);
+      }
+      if (random() < 0.42) {
+        const yaw = random() * Math.PI * 2;
+        const off = rx * 0.7;
+        const ux = x + Math.cos(yaw) * off;
+        const uz = z + Math.sin(yaw) * off;
+        crownMound(ux, sampleMacroTerrainHeight(ux, uz), uz,
+          rx * 0.58, rz * 0.58, h * 0.38, pick(foliage), 0.72 + random() * 0.12);
       }
     }
   }

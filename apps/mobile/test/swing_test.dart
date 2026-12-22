@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swing/swing.dart';
 
@@ -38,8 +40,19 @@ void main() {
       speed: 8,
       reference: 150,
     );
-    expect(normal, closeTo(0.599, 0.003));
-    expect(personal, closeTo(0.439, 0.003));
+    expect(normal, closeTo(0.607, 0.005));
+    expect(personal, closeTo(0.445, 0.005));
+  });
+  test('Ausholwinkel bestimmt Stärke bei normalem Abschwungtempo direkt', () {
+    final ref = 1.15 * 180 / math.pi / 110.0;
+    final steady = replayPower(putt: false, arc: 1.15, speed: 4.5);
+    final verySlow = replayPower(putt: false, arc: 1.15, speed: 1.2);
+    final veryFast = replayPower(putt: false, arc: 1.15, speed: 9.5);
+    expect(steady, closeTo(ref, 0.005));
+    expect(verySlow, lessThan(steady));
+    expect(verySlow, greaterThan(steady * 0.8));
+    expect(veryFast, greaterThan(steady));
+    expect(veryFast, lessThanOrEqualTo(steady * 1.11));
   });
   test('Gleicher Startwinkel mit Links-, Rechts- und neutralem Spin', () {
     SwingResult rollShot(double roll, {bool left = false, bool putt = false}) {
@@ -95,10 +108,10 @@ void main() {
         speed: speed,
       );
       expect(short, inInclusiveRange(0.20, 0.30));
-      expect(medium, inInclusiveRange(0.50, 0.60));
+      expect(medium, inInclusiveRange(0.50, 0.62));
       expect(full, closeTo(1.0, 0.01));
       expect(
-        replayPower(putt: putt, arc: putt ? 0.22 : 1.05, speed: speed / 3),
+        replayPower(putt: putt, arc: putt ? 0.22 : 1.05, speed: putt ? 0.5 : 1.2),
         lessThan(medium),
       );
     });
