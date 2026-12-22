@@ -341,3 +341,29 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   setActiveCourse('dortmund');
   console.log('Pebble Beach USGS 3DEP heightmap, coastline & 18-hole checks passed.');
 }
+
+// Marine Golf Club Sylt DGM1 heightmap, pond, pot bunkers & 18-hole checks
+{
+  const sylt = setActiveCourse('sylt');
+  assert.ok(sylt.heightmap, 'Sylt LVermGeo SH DGM1 heightmap should be loaded');
+  assert.ok(sylt.heightmap.cols > 300 && sylt.heightmap.rows > 300, 'Sylt heightmap resolution');
+  assert.equal(sylt.holes.length, 18, 'Sylt must have 18 holes');
+  assert.equal(sylt.par, 73, 'Sylt must be Par 73');
+  assert.ok((sylt.environment?.referenceOverlays?.length ?? 0) >= 2, 'Sylt reference overlays present');
+  const totalBunkers = sylt.holes.reduce((sum, h) => sum + h.bunkers.length, 0);
+  assert.ok(totalBunkers >= 60, `Sylt should have >= 60 pot bunkers (got ${totalBunkers})`);
+  for (const h of sylt.holes) {
+    assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Sylt ${h.name} green center`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Sylt ${h.name} teeMen on land`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Sylt ${h.name} teeWomen on land`);
+    const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);
+    for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      assert.ok(
+        Math.abs(sampleMacroTerrainHeight(h.teeMen.x + dx, h.teeMen.z + dz) - y0) < 0.08,
+        `Sylt ${h.name} teeMen should be flat inside 2 m`
+      );
+    }
+  }
+  setActiveCourse('dortmund');
+  console.log(`Sylt LVermGeo SH DGM1, pond, ${totalBunkers} pot bunkers & 18-hole checks passed.`);
+}

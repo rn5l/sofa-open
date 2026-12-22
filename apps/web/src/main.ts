@@ -539,6 +539,7 @@ class GolfGameApp {
       setActiveCourse(requestedCourse.id);
       this.courseBuilder.rebuild('tv');
     }
+    document.title = `Sofa Open · ${getActiveCourse().name}`;
     const initialHoleParam = Number(params.get('hole') || '1');
     const holes = getActiveHoles();
     const startIdx = Math.max(0, Math.min(holes.length - 1, initialHoleParam - 1));

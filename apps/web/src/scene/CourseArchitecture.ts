@@ -252,3 +252,141 @@ export function coastalVilla(w: number, d: number, h: number, tv: boolean): THRE
   }
   return b.mesh(tv);
 }
+
+/**
+ * Iconic octagonal/round wooden Marine Golf Club Sylt clubhouse (reference_image3.jpg):
+ * warm honey-larch vertical timber facade, standing-seam zinc pyramidal roof,
+ * central glazed cupola lantern, white-mullioned bay windows, and Sylt Strandkörbe.
+ */
+export function syltClubhouse(radius: number, height: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const wood = '#c89b62';
+  const woodDark = '#a87d48';
+  const zinc = '#77848e';
+  const zincLight = '#92a0aa';
+  const white = '#f4f2ea';
+  const glass = '#4c6776';
+  const deck = '#b7976e';
+  const strandBlue = '#2c5c8f';
+
+  // Slightly raised timber terrace deck extending outward for Strandkörbe
+  b.add(new THREE.CylinderGeometry(radius + 4.4, radius + 5.0, 0.7, tv ? 8 : 12), deck, 0, 0.25, 0);
+
+  // Octagonal timber main body
+  const sides = 8;
+  b.add(new THREE.CylinderGeometry(radius, radius + 0.2, height, sides), wood, 0, height * 0.5 + 0.3, 0);
+
+  // Standing-seam zinc octagonal roof overhanging slightly
+  const roofH = Math.max(3.6, height * 0.88);
+  b.add(new THREE.ConeGeometry(radius + 2.4, roofH, sides), zinc, 0, height + roofH * 0.5 + 0.15, 0);
+
+  // Central glazed cupola / lantern with tiny zinc cap
+  const cupR = radius * 0.22;
+  const cupY = height + roofH - 0.1;
+  b.add(new THREE.CylinderGeometry(cupR, cupR * 1.06, 2.3, sides), white, 0, cupY + 0.9, 0);
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
+    const g = new THREE.BoxGeometry(cupR * 0.92, 1.35, 0.18);
+    g.rotateY(-a);
+    b.add(g, glass, Math.sin(a) * (cupR * 0.92), cupY + 0.95, Math.cos(a) * (cupR * 0.92));
+  }
+  b.add(new THREE.ConeGeometry(cupR + 0.75, 1.3, sides), zincLight, 0, cupY + 2.55, 0);
+
+  // White-mullioned bay windows wrapping around the timber walls
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
+    const dist = radius * 0.93;
+    const fx = Math.sin(a) * dist;
+    const fz = Math.cos(a) * dist;
+    const wFrame = new THREE.BoxGeometry(radius * 0.52, height * 0.68, 0.42);
+    wFrame.rotateY(-a);
+    b.add(wFrame, white, fx, height * 0.48 + 0.3, fz);
+
+    const wPane = new THREE.BoxGeometry(radius * 0.44, height * 0.58, 0.46);
+    wPane.rotateY(-a);
+    b.add(wPane, glass, fx, height * 0.48 + 0.3, fz);
+
+    // Subtle timber ridge battens on the zinc roof
+    if (!tv) {
+      const ba = (i / sides) * Math.PI * 2;
+      const rib = new THREE.BoxGeometry(0.18, roofH * 1.08, 0.18);
+      rib.rotateX(-Math.atan2(radius + 2.2, roofH));
+      rib.rotateY(-ba);
+      b.add(rib, zincLight, Math.sin(ba) * ((radius + 1.4) * 0.5), height + roofH * 0.5, Math.cos(ba) * ((radius + 1.4) * 0.5));
+      // Subtle vertical post trim
+      b.box(woodDark, Math.sin(ba) * (radius + 0.08), height * 0.5 + 0.3, Math.cos(ba) * (radius + 0.08), 0.32, height, 0.32);
+    }
+  }
+
+  // Iconic blue-and-white striped Sylt Strandkörbe outside the roof overhang on the sunlit north/west terrace
+  for (const angDeg of [-155, -135, -115, 165, 145]) {
+    const a = THREE.MathUtils.degToRad(angDeg);
+    const sx = Math.sin(a) * (radius + 3.15);
+    const sz = Math.cos(a) * (radius + 3.15);
+    const hood = new THREE.BoxGeometry(1.5, 1.65, 1.1);
+    hood.rotateY(-a + Math.PI);
+    b.add(hood, white, sx, 1.4, sz);
+    const stripe = new THREE.BoxGeometry(1.46, 0.6, 1.14);
+    stripe.rotateY(-a + Math.PI);
+    b.add(stripe, strandBlue, sx, 1.56, sz);
+  }
+  return b.mesh(tv);
+}
+
+/** Classic timber / dark-roof Sylt golf shelter (Schutzhütte). */
+export function syltShelter(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const timber = '#8f6840';
+  const roof = '#4f463c';
+  const trim = '#d9ccb2';
+  b.box(timber, 0, 1.35, -1.3, 4.6, 2.7, 0.35);
+  b.box(timber, -2.15, 1.35, 0, 0.35, 2.7, 2.9);
+  b.box(timber, 2.15, 1.35, 0, 0.35, 2.7, 2.9);
+  b.box(trim, 0, 0.45, -0.7, 3.8, 0.25, 0.65);
+  const rGeo = new THREE.ConeGeometry(3.8, 1.75, 4);
+  rGeo.rotateY(Math.PI / 4);
+  rGeo.scale(1.18, 1.0, 0.85);
+  b.add(rGeo, roof, 0, 3.55, 0);
+  return b.mesh(tv);
+}
+
+/** Sylt Airport / Fliegerhorsthalle wide-span slate hangar landmark. */
+export function syltHangar(w: number, d: number, h: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const wall = '#aeb3b8';
+  const roof = '#343a40';
+  const door = '#545c64';
+  b.box(wall, 0, h * 0.5, 0, w, h, d);
+  b.box(door, 0, h * 0.38, d * 0.5 + 0.12, w * 0.84, h * 0.72, 0.28);
+  const gable = new THREE.BoxGeometry(w + 1.4, 0.75, d * 0.55);
+  gable.rotateX(0.14);
+  b.add(gable, roof, 0, h + 0.75, d * 0.24);
+  const gableBack = new THREE.BoxGeometry(w + 1.4, 0.75, d * 0.55);
+  gableBack.rotateX(-0.14);
+  b.add(gableBack, roof, 0, h + 0.75, -d * 0.24);
+  return b.mesh(tv);
+}
+
+/** Iconic red-and-white striped Sylt coastal lighthouse (Distant North Sea horizon). */
+export function syltLighthouse(height: number, radius: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const red = '#b83228';
+  const white = '#f4f2ec';
+  const iron = '#2c3438';
+  const glass = '#fff0b3';
+  const bands = 5;
+  const bandH = (height * 0.8) / bands;
+  for (let i = 0; i < bands; i++) {
+    const t0 = i / bands;
+    const t1 = (i + 1) / bands;
+    const r0 = radius * (1 - t0 * 0.42);
+    const r1 = radius * (1 - t1 * 0.42);
+    b.add(new THREE.CylinderGeometry(r1, r0, bandH, tv ? 10 : 16), i % 2 === 0 ? white : red, 0, bandH * (i + 0.5), 0);
+  }
+  const topY = height * 0.8;
+  const topR = radius * 0.58;
+  b.add(new THREE.CylinderGeometry(topR + 1.1, topR + 0.8, 0.85, 12), iron, 0, topY + 0.4, 0);
+  b.add(new THREE.CylinderGeometry(topR * 0.82, topR * 0.82, height * 0.11, 12), glass, 0, topY + 0.85 + height * 0.055, 0);
+  b.add(new THREE.ConeGeometry(topR + 0.35, height * 0.11, 12), iron, 0, topY + 0.85 + height * 0.165, 0);
+  return b.mesh(tv);
+}

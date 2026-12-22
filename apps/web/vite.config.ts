@@ -25,7 +25,8 @@ function devSavePlugin(): Plugin {
             const ALLOWED_COURSES: Record<string, string> = {
               castrop: 'castrop.course.json',
               dortmund: 'dortmund.course.json',
-              'pebble-beach': 'pebble-beach.course.json'
+              'pebble-beach': 'pebble-beach.course.json',
+              sylt: 'sylt.course.json'
             };
             const requestedId =
               parsed && typeof parsed === 'object' && typeof parsed.courseId === 'string'

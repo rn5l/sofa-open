@@ -101,6 +101,10 @@ export interface StructureEntity {
     | 'pier'
     | 'sea_rock'
     | 'villa'
+    | 'sylt_clubhouse'
+    | 'sylt_shelter'
+    | 'sylt_hangar'
+    | 'lighthouse'
     | 'practice_flag';
   x: number;
   z: number;

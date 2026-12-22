@@ -11,6 +11,8 @@ function createGolfPreview(castContext, namespace) {
   function courseDisplayName(courseId) {
     if (courseId === 'castrop') return 'Golfclub Castrop-Rauxel';
     if (courseId === 'dortmund') return 'Golfrange Dortmund';
+    if (courseId === 'pebble-beach') return 'Pebble Beach Golf Links';
+    if (courseId === 'sylt') return 'Marine Golf Club Sylt';
     return '';
   }
 

@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 import { WoodlandGrid } from './SummerWood';
 import { neighbourhood } from './Neighbourhood';
-import { coastalPier, coastalSeaRock, coastalVilla, dortmundGrandstand, PaintedParts } from './CourseArchitecture';
+import {
+  coastalPier,
+  coastalSeaRock,
+  coastalVilla,
+  dortmundGrandstand,
+  PaintedParts,
+  syltClubhouse,
+  syltHangar,
+  syltLighthouse,
+  syltShelter
+} from './CourseArchitecture';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   getActiveCourse,
@@ -1097,6 +1107,25 @@ export class CourseBuilder {
         villa.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.3, st.z);
         villa.rotation.y = st.yaw ?? 0;
         this.backdropGroup.add(villa);
+      } else if (st.kind === 'sylt_clubhouse') {
+        const club = syltClubhouse(st.radius ?? 15.5, st.height ?? 5.2, tv);
+        club.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.25, st.z);
+        club.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(club);
+      } else if (st.kind === 'sylt_shelter') {
+        const hut = syltShelter(tv);
+        hut.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.15, st.z);
+        hut.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(hut);
+      } else if (st.kind === 'sylt_hangar') {
+        const hangar = syltHangar(st.width ?? 44, st.depth ?? 22, st.height ?? 9.5, tv);
+        hangar.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.3, st.z);
+        hangar.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(hangar);
+      } else if (st.kind === 'lighthouse') {
+        const tower = syltLighthouse(st.height ?? 38, st.radius ?? 4.2, tv);
+        tower.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.4, st.z);
+        this.backdropGroup.add(tower);
       }
     };
 
@@ -1136,6 +1165,17 @@ export class CourseBuilder {
 
     if (!isCoastal) {
       // Soft rolling distant countryside hills skirt outside the course terrain bounds for parkland courses
+      // On Sylt, keep the distant western horizon as a shimmering North Sea band!
+      const isSylt = course.id === 'sylt';
+      if (isSylt) {
+        const seaGeo = new THREE.PlaneGeometry(3600, 1200);
+        seaGeo.rotateX(-Math.PI / 2);
+        const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a7fa1', fog: true });
+        const seaStrip = new THREE.Mesh(seaGeo, seaMat);
+        seaStrip.position.set(midX - 1550, (env?.baseElevation ?? 0) + 1.8, midZ - 200);
+        seaStrip.rotation.y = Math.PI * 0.48;
+        this.backdropGroup.add(seaStrip);
+      }
       const baseY = env?.baseElevation ?? 0;
       const halfW = spanX * 0.5 + 140;
       const halfD = spanZ * 0.5 + 140;
@@ -1147,7 +1187,7 @@ export class CourseBuilder {
       const hScale = Math.min(1.6, Math.max(1.0, halfW / 680));
       // The eastern valley lies more than 30 m below the central datum.
       // Sink the start of the hill ring below it to avoid a floating horizon.
-      const hillFoot = course.id === 'castrop' ? baseY - 44 : baseY - 1.5;
+      const hillFoot = course.id === 'castrop' ? baseY - 44 : isSylt ? baseY - 18 : baseY - 1.5;
       const hillPos: number[] = [];
       const hillIdx: number[] = [];
       for (let i = 0; i <= hillSegs; i++) {
@@ -1859,8 +1899,8 @@ export class CourseBuilder {
       },
       uHasSandyShore: { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 },
       uColSandyShore: { value: new THREE.Color('#e8dec0') },
-      uColRough: { value: new THREE.Color(p.rough) },
-      uColRoughAccent: { value: new THREE.Color(p.roughAccent) },
+      uColRough: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#c2ae6d' : p.rough) },
+      uColRoughAccent: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#92884f' : p.roughAccent) },
       uColFairwayA: { value: new THREE.Color(p.fairwayA) },
       uColFairwayB: { value: new THREE.Color(p.fairwayB) },
       uColGreenA: { value: new THREE.Color(p.greenA) },
@@ -2809,10 +2849,13 @@ export class CourseBuilder {
             void main() {
               float rad = clamp(length(vLocal / uRadii), 0.0, 1.15);
               float shoreRim = smoothstep(0.62, 1.02, rad);
-              float ripple = sin(vLocal.x * 1.1 + uTime * 1.4) * cos(vLocal.y * 0.9 - uTime * 1.1);
-              float shimmer = smoothstep(0.70, 0.98, ripple * 0.5 + 0.5);
-              vec3 col = mix(uDeepColor, uShallowColor, 0.28 + 0.52 * shoreRim + 0.14 * ripple);
-              col += vec3(0.45, 0.58, 0.65) * shimmer * 0.42;
+              float w1 = sin(dot(vLocal, vec2(0.18, 0.09)) + uTime * 1.15);
+              float w2 = sin(dot(vLocal, vec2(-0.11, 0.24)) - uTime * 0.9);
+              float w3 = sin(dot(vLocal, vec2(0.31, -0.22)) + uTime * 1.4);
+              float ripple = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
+              float shimmer = smoothstep(0.76, 0.98, ripple);
+              vec3 col = mix(uDeepColor, uShallowColor, 0.22 + 0.54 * shoreRim + 0.14 * ripple);
+              col += vec3(0.38, 0.48, 0.54) * shimmer * 0.26;
               gl_FragColor = vec4(col, 1.0);
             }
           `
