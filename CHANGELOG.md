@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Marine Golf Club Sylt — Runde 3: Exakter 884-Bunker-DGM1-Fit (`-0,525° / 0,64052`) & `+50 %` Dünen-Relief-Boost](plans/review/2026-12-22-sylt-rework.md)
+
+- [tools] `tools/import_sylt_dem.py`, `tools/refine_sylt_course.py`: **1,32°-Drehungsfehler (`+0,792° → -0,525°`) und `2,6 %` Skalierungsfehler (`0,65732 → 0,64052 m/px`)** durch Kreuzkorrelation über **884 reale Sandbunker-Pixel** (+ Teich & Sportplatz-Oval) vollständig behoben (`CENTER_E = 457790,90`, `CENTER_N = 6086562,25`; Bunker-Match-Score **`0,041 → 0,248`**, Restfehler über **alle 9 Zonen** nur noch **`0–2 px`**!). Scorekarten-Längen stimmen jetzt metergenau (`A5`: `505 vs. 505 m`, `A9`: `469 vs. 470 m`, `B8`: `363 vs. 367 m`, `A4 Rot`: `122 vs. 122 m`).
+- [tools] **+50 %-Dünen-Relief-Boost (`VERTICAL_BOOST = 1.50`):** Hebt Sylts authentische Dünenwellen (`span = 33,06 m`, `sigma = 0,65`) sichtbar hervor, ohne spielbare Grüns (`< 14 %`) oder flache Tees zu brechen; `bunker.depth` auf `0,65 m` abgestimmt, weil alle `78` Potbunker jetzt sub-pixelgenau in ihren echten `1,5×` vertieften DGM1-Mulden sitzen.
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Sylt mit `78` Potbunkern, `166` Dünen-Zonen, `12` Strauchzonen & `195` Büschen/Kiefern, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.161,33 kB` gzip), `npm run build` sowie Live-Browser-QA (`play.html?course=sylt&hole=8`, 0 Konsolenfehler).
+
+---
+
 ## 2026-12-22 — [Marine Golf Club Sylt — Runde 2: DGM1-Feinabgleich, exakte Wege, Küstensträucher, Zäune, Meer/Leuchtturm & gelbgrünes Rough](plans/review/2026-12-22-sylt-rework.md)
 
 - [tools] `tools/import_sylt_dem.py`, `tools/refine_sylt_course.py`: **`CENTER_E` um `+2,5 m` auf `457791,60`** feinkalibriert (Brückendurchlass am Teich, Sportplatz-Oval & `B6`-Bunker sub-metergenau); **alle 8 Straßen & Cart-Paths** direkt am Satellitenbild nachgezeichnet (inkl. NE-Kurve der Oststraße, Parkplatz, Westweg und beiden Cart-Paths **rund um den Teich** ohne Wasser-Überschnitt!). `A4`-`pinOffset` leicht auf `{1,6, -1,2}` gesetzt (bisher traf der Carry-Test exakt die Fahne mit `0,052 m` Ablenkung).

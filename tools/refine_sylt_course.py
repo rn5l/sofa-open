@@ -44,14 +44,15 @@ OUT_COURSE = REPO_ROOT / "packages/golf-core/src/course/sylt.course.json"
 OUT_INSPECT_DIR = REPO_ROOT / "tools/dgm1/out"
 
 # Exact isotropic frame locked to LVermGeo SH 1 m DGM1 & course_satellite.jpg (2200 x 1451)
+# Fitted via 884 real bunker sand pixels + pond + oval (residual 0-2 px across entire 1.4 km course!)
 SAT_W = 2200.0
 SAT_H = 1451.0
 IMG_CX = 1100.0
 IMG_CY = 725.5
-SCALE = 0.65732  # m/px (verified pixel-perfect on pond, creek, oval, airport & NE road)
-ROT_DEG = 0.792
-CENTER_E = 457791.60  # Fine +2.5m Easting lock verified on pond bridge, oval rim & NE B6 bunkers
-CENTER_N = 6086565.88
+SCALE = 0.64052  # m/px
+ROT_DEG = -0.525
+CENTER_E = 457790.90
+CENTER_N = 6086562.25
 
 # Exact fitted SAT -> SKETCH (2558 x 1672) transform (verified on roads, pond, oval & buildings)
 SK_W, SK_H = 2558.0, 1672.0
@@ -61,7 +62,7 @@ SK_ROT_DEG = 0.017
 SK_TX = 1298.91
 SK_TY = 835.51
 
-BOUNDS = {"minX": -760, "maxX": 760, "minZ": -510, "maxZ": 510}
+BOUNDS = {"minX": -740, "maxX": 740, "minZ": -500, "maxZ": 500}
 
 
 def sk_to_sat(sx: float, sy: float) -> tuple[float, float]:
@@ -383,7 +384,7 @@ def extract_sketch_bunkers(sk: np.ndarray) -> list[dict[str, Any]]:
             "rx": rx,
             "rz": rz,
             "rotation": round(angle, 3),
-            "depth": 0.92,  # Deep iconic Sylt revetted pot bunker (balanced with real 1m DGM1)
+            "depth": 0.65,  # Sub-pixel aligned on 1.5x boosted real 1m DGM1 pot-bunker bowls!
         }
         if len(contour) >= 5:
             bk["contour"] = contour
