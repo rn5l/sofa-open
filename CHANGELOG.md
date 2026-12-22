@@ -4,6 +4,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Desktop-Mehrspieler, Editor-Überarbeitung, Deploy-/Lokal-Trennung & On-Demand-Rendering](plans/done/2026-12-22-desktop-multiplayer-editoren-cleanup.md)
+
+- [web] `play.html`, `main.ts`, `main.css`: Vollständige Desktop-Mehrspieler-Verwaltung im Menü (1–8 Spieler im Wechsel mit Name, 8-Farben-Trikotwahl, `Mann`/`Frau`-Abschlag inkl. Avatar-Geschlecht & Schlägerweiten, Handicap `0–54`, `localStorage`-Persistenz unter `golf2.desktopPlayers`) sowie wählbare Rundenlänge (`3`/`6`/`9`/`18` Löcher). `onHoleFinished()` prüft `this.players.length === 1` statt `this.playerCount === 1`.
+- [web] `play.html`, `SwingInputManager.ts`, `main.css`: Desktop-HUD, Schwungpanel und Menü komplett auf Deutsch vereinheitlicht und aufgeräumt (klare Sektionen, sichtbare Schläger-Pfeile `‹`/`›` statt `width: 0` bei Hover, größeres Drag-Pad `74 px`, kompaktes Schwungpanel ohne Umbruch bei `941 px`, korrigierter Tastaturhinweis `W/S Höhe · ↑/↓ Schläger`, doppelten CSS-Block `dialog-footer` entfernt).
+- [web] `vite.config.ts`, `play.html`, `main.ts`: Saubere Trennung zwischen **Deploy-Build** (`RECEIVER_ONLY=1`, `__LOCAL_TOOLS__ = false` — Editoren werden weder gebaut noch im Menü angezeigt, `[data-local-only]` wird aus dem DOM entfernt) und **lokalem Modus** (`npm run dev` / `npm run build` — zeigt klar gekennzeichneten `LOKAL`-Block mit Links zu Platz- und Avatar-Editor).
+- [web] `course-editor.html`, `courseEditor.ts`: Ruhiger 1-zeiliger Header (passt auch bei `941 px` ohne Überlauf), neue gruppierte linke Werkzeugleiste (`Ansicht & Karte`, `Gelände & Kontur`, `Hinzufügen`, `Schnellauswahl`), schwebende Zeichen-Leiste (`#path-tools`), deutsche Beschriftungen, Tastaturkürzel (`Strg/⌘+S`, `Strg/⌘+Z`, `Strg/⌘+Umschalt+Z`, `Esc`, `F`) sowie **On-Demand-3D-Rendering** (`previewDirty`) und `setPixelRatio(Math.min(dpr, 2))`.
+- [web] `avatar-editor.html`, `avatarEditor.ts`: Einheitliches Dark-Slate-UI auf Deutsch mit gruppierten Karten, 2-Spalten-Farbraster, aktiven Pose-/Kamera-Markierungen, `Strg/⌘+S` sowie **On-Demand-Rendering** im Leerlauf (`dirtyFrames`) und `setPixelRatio(Math.min(dpr, 2))`.
+- [web] `main.ts`: Gecachte Dialog-Referenzen (`menuDialog`, `scorecardDialog`) statt wiederholtem `document.querySelector('dialog[open]')` im Render-Loop.
+- **Checks:** `npm run test:golf` (108 Carry-Fälle, 0 m Fehler, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`717,77 kB` gzip, ohne Editor-HTMLs), `npm run build` (mit Editor-HTMLs) sowie Browser-Sichtprüfung auf `941×939` (`play.html`, `course-editor.html`, `avatar-editor.html`, 0 Konsolenfehler).
+
 ## 2026-12-22 — [Deutsche Bäume, Waldrand-Detail, dynamisches Rough/Bunker & Schwungsteuerung](plans/review/2026-12-22-baeume-rough-schwung.md)
 
 - [web] `SceneryAssets.ts`: Schiefes `PineTree_3.glb` (18 % Seitenversatz) aus `clubhouse-conifer` und `sunlit-lush` entfernt und durch geraden deutschen Baum-Mix (`PineTree_1/2`, `CommonTree_1/3`, `BirchTree_1`) ersetzt.

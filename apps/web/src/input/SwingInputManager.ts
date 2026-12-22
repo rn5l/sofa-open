@@ -88,8 +88,8 @@ export class SwingInputManager implements SwingController {
     this.dragEls.wrap.hidden = !isDrag;
     this.clickEls.wrap.hidden = isDrag;
     this.dragEls.prompt.textContent = isDrag
-      ? 'Pull down to load, flick up to swing (or Space in 3-Click)'
-      : 'Press Space or Start Swing → Lock Power → Hit Sweet Spot';
+      ? 'Ziehen & schnippen'
+      : 'Leertaste → Leistung → Treffpunkt';
     this.callbacks.onModeChange(mode);
   }
 
@@ -124,7 +124,7 @@ export class SwingInputManager implements SwingController {
     this.clickEls.fill.style.width = '0%';
     this.clickEls.target.style.opacity = '0';
     this.clickEls.cursor.style.left = '14%';
-    this.clickEls.button.textContent = 'Start Swing (Space)';
+    this.clickEls.button.textContent = 'Schwung starten (Leertaste)';
 
     this.dragging = false;
     this.dragPointerId = null;
@@ -133,7 +133,7 @@ export class SwingInputManager implements SwingController {
     this.lateralAccum = 0;
     this.dragEls.arc.style.blockSize = '0%';
     this.dragEls.handle.style.transform = 'translate(0px, 0px)';
-    this.dragEls.stats.textContent = 'Power: 0% • Face: Square';
+    this.dragEls.stats.textContent = '0 % · Gerade';
 
     this.callbacks.onPreviewUpdate({ backswing: 0, faceAngleDeg: 0, active: false });
   }
@@ -151,7 +151,7 @@ export class SwingInputManager implements SwingController {
       this.meterPos = 0.14;
       this.meterDir = 1;
       this.clickEls.target.style.opacity = '0';
-      this.clickEls.button.textContent = 'Set Power!';
+      this.clickEls.button.textContent = 'Leistung setzen!';
       this.lastTickMs = performance.now();
       this.loopClickMeter();
     } else if (this.clickPhase === 'power') {
@@ -160,7 +160,7 @@ export class SwingInputManager implements SwingController {
       this.meterDir = -1;
       this.clickEls.target.style.left = `${this.meterPos * 100}%`;
       this.clickEls.target.style.opacity = '1';
-      this.clickEls.button.textContent = 'Impact Timing!';
+      this.clickEls.button.textContent = 'Treffpunkt!';
     } else if (this.clickPhase === 'accuracy') {
       cancelAnimationFrame(this.rafId);
       const err = this.meterPos - 0.14; // 0 is center of sweet spot
@@ -199,7 +199,7 @@ export class SwingInputManager implements SwingController {
       }
       const pNorm = Math.max(0, (this.meterPos - 0.14) / 0.86);
       this.clickEls.fill.style.width = `${pNorm * 86}%`;
-      this.clickEls.stats.textContent = `Power: ${Math.round(pNorm * 100)}%`;
+      this.clickEls.stats.textContent = `Leistung: ${Math.round(pNorm * 100)} %`;
       this.callbacks.onPreviewUpdate({ backswing: pNorm, faceAngleDeg: 0, active: true });
     } else {
       if (this.meterPos <= 0.02) {
@@ -214,7 +214,7 @@ export class SwingInputManager implements SwingController {
         });
         return;
       }
-      this.clickEls.stats.textContent = `Power: ${Math.round(this.lockedPowerNorm * 100)}% • Hit Green Zone!`;
+      this.clickEls.stats.textContent = `Leistung: ${Math.round(this.lockedPowerNorm * 100)} % · Grüne Zone treffen!`;
     }
 
     this.clickEls.cursor.style.left = `${this.meterPos * 100}%`;
@@ -271,8 +271,8 @@ export class SwingInputManager implements SwingController {
       this.dragEls.handle.style.transform = `translate(${clampX}px, ${clampY}px)`;
 
       const faceLabel =
-        Math.abs(faceDeg) < 2 ? 'Square' : faceDeg < 0 ? `Draw ${Math.abs(Math.round(faceDeg))}°` : `Fade ${Math.round(faceDeg)}°`;
-      this.dragEls.stats.textContent = `Power: ${Math.round(backswing * 100)}% • Face: ${faceLabel}`;
+        Math.abs(faceDeg) < 2 ? 'Gerade' : faceDeg < 0 ? `Draw ${Math.abs(Math.round(faceDeg))}°` : `Fade ${Math.round(faceDeg)}°`;
+      this.dragEls.stats.textContent = `${Math.round(backswing * 100)} % · ${faceLabel}`;
 
       this.callbacks.onPreviewUpdate({ backswing, faceAngleDeg: faceDeg, active: true });
 

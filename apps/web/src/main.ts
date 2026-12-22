@@ -66,7 +66,56 @@ import {
 } from './ui/ScorecardView';
 
 const PLAYER_COLORS = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#a78bfa', '#f87171', '#a3e635'];
+const PLAYER_COLOR_NAMES = ['Blau', 'Rosa', 'Gelb', 'Türkis', 'Orange', 'Violett', 'Rot', 'Grün'];
 const HANDICAP_STORAGE_KEY = 'golf2.handicap';
+const DESKTOP_PLAYERS_STORAGE_KEY = 'golf2.desktopPlayers';
+declare const __LOCAL_TOOLS__: boolean;
+const LOCAL_TOOLS_ENABLED = typeof __LOCAL_TOOLS__ === 'boolean' && __LOCAL_TOOLS__;
+
+interface DesktopPlayerDraft {
+  name: string;
+  color: string;
+  handicap: number;
+  tee: TeeBoxCategory;
+}
+
+function sanitizePlayers(raw: unknown): DesktopPlayerDraft[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const result: DesktopPlayerDraft[] = [];
+  for (let i = 0; i < Math.min(PLAYER_COLORS.length, raw.length); i++) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 18) : '';
+    const color =
+      typeof item.color === 'string' && /^#[0-9a-f]{6}$/i.test(item.color)
+        ? item.color
+        : PLAYER_COLORS[i % PLAYER_COLORS.length];
+    const hcpNum = Number(item.handicap);
+    const handicap = Number.isFinite(hcpNum) ? Math.max(0, Math.min(54, Math.round(hcpNum))) : DEFAULT_PLAYER_PROFILE.handicap;
+    const tee: TeeBoxCategory = item.tee === 'women' ? 'women' : 'men';
+    result.push({ name, color, handicap, tee });
+  }
+  return result.length > 0 ? result : null;
+}
+
+function loadSavedDesktopPlayers(): DesktopPlayerDraft[] | null {
+  try {
+    const raw = window.localStorage.getItem(DESKTOP_PLAYERS_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizePlayers(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function saveDesktopPlayers(players: DesktopPlayerDraft[]): void {
+  try {
+    window.localStorage.setItem(DESKTOP_PLAYERS_STORAGE_KEY, JSON.stringify(players));
+    if (players[0]) window.localStorage.setItem(HANDICAP_STORAGE_KEY, String(players[0].handicap));
+  } catch {
+    // Ignore storage access errors in restricted frames
+  }
+}
 
 function loadSavedHandicap(): number {
   try {
@@ -242,6 +291,12 @@ class GolfGameApp {
   // Timing
   private lastFrameMs = performance.now();
   private elapsedSec = 0;
+  private readonly menuDialog = document.getElementById('menu-dialog') as HTMLDialogElement | null;
+  private readonly scorecardDialog = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+  private draftPlayers: DesktopPlayerDraft[] = [];
+  private isDialogOpen(): boolean {
+    return Boolean(this.menuDialog?.open || this.scorecardDialog?.open);
+  }
   private keysPressed = new Set<string>();
 
   constructor() {
@@ -452,6 +507,21 @@ class GolfGameApp {
 
     setActiveCourse('dortmund');
     this.syncCourseSelectorOptions();
+
+    if (!this.tvMode) {
+      const savedPlayers = loadSavedDesktopPlayers();
+      if (savedPlayers) {
+        this.applyPlayerRoster(savedPlayers);
+      }
+    }
+
+    for (const el of document.querySelectorAll<HTMLElement>('[data-local-only]')) {
+      if (LOCAL_TOOLS_ENABLED && !this.tvMode) {
+        el.hidden = false;
+      } else {
+        el.remove();
+      }
+    }
 
     this.applyQualitySettings();
     this.applyTheme(this.activeTheme.id, true);
@@ -740,15 +810,187 @@ class GolfGameApp {
     }
   }
 
+  private applyPlayerRoster(roster: DesktopPlayerDraft[]): void {
+    this.playerCount = Math.max(1, Math.min(PLAYER_COLORS.length, roster.length));
+    this.customPlayerNames = roster.map((p) => p.name.trim());
+    this.customColors = roster.map((p) => p.color);
+    this.customHandicaps = roster.map((p) => p.handicap);
+    this.customTees = roster.map((p) => p.tee);
+    this.teeCategory = roster[0]?.tee ?? 'men';
+    this.playerProfile = {
+      handicap: roster[0]?.handicap ?? this.playerProfile.handicap,
+      tee: this.teeCategory
+    };
+  }
+
+  private getCurrentRosterDraft(): DesktopPlayerDraft[] {
+    return Array.from({ length: Math.max(1, this.playerCount) }, (_, idx) => ({
+      name: this.customPlayerNames[idx] ?? '',
+      color: this.customColors[idx] ?? PLAYER_COLORS[idx % PLAYER_COLORS.length],
+      handicap: this.customHandicaps[idx] ?? this.playerProfile.handicap,
+      tee: this.customTees[idx] ?? this.teeCategory
+    }));
+  }
+
+  private renderDesktopPlayersEditor(): void {
+    const listEl = document.getElementById('desktop-players-list');
+    const countEl = document.getElementById('desktop-player-count');
+    const addBtn = document.getElementById('btn-add-player') as HTMLButtonElement | null;
+    if (!listEl) return;
+    if (countEl) countEl.textContent = String(this.draftPlayers.length);
+    if (addBtn) addBtn.disabled = this.draftPlayers.length >= PLAYER_COLORS.length;
+
+    listEl.replaceChildren();
+    this.draftPlayers.forEach((player, idx) => {
+      const row = document.createElement('div');
+      row.className = 'player-editor-row';
+
+      const colorBtn = document.createElement('button');
+      colorBtn.type = 'button';
+      colorBtn.className = 'player-color-btn';
+      colorBtn.style.background = player.color;
+      colorBtn.title = `Farbe wechseln (${PLAYER_COLOR_NAMES[Math.max(0, PLAYER_COLORS.indexOf(player.color))] ?? 'Farbe'})`;
+      colorBtn.setAttribute('aria-label', `Trikotfarbe für Spieler ${idx + 1} wechseln`);
+      colorBtn.addEventListener('click', () => {
+        const curIdx = PLAYER_COLORS.findIndex((c) => c.toLowerCase() === player.color.toLowerCase());
+        player.color = PLAYER_COLORS[(curIdx + 1) % PLAYER_COLORS.length];
+        colorBtn.style.background = player.color;
+        const name = PLAYER_COLOR_NAMES[(curIdx + 1) % PLAYER_COLORS.length];
+        colorBtn.title = `Farbe wechseln (${name})`;
+      });
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'player-name-input';
+      nameInput.maxLength = 18;
+      nameInput.value = player.name;
+      nameInput.placeholder = `Spieler ${idx + 1}`;
+      nameInput.setAttribute('aria-label', `Name für Spieler ${idx + 1}`);
+      nameInput.addEventListener('input', () => {
+        player.name = nameInput.value;
+      });
+
+      const teeGroup = document.createElement('div');
+      teeGroup.className = 'player-tee-group';
+      teeGroup.setAttribute('role', 'group');
+      teeGroup.setAttribute('aria-label', `Abschlag für Spieler ${idx + 1}`);
+
+      const makeTeeBtn = (tee: TeeBoxCategory, label: string, dotColor: string) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `player-tee-btn${player.tee === tee ? ' is-active' : ''}`;
+        const dot = document.createElement('span');
+        dot.className = 'tee-dot';
+        dot.style.background = dotColor;
+        btn.append(dot, document.createTextNode(label));
+        btn.addEventListener('click', () => {
+          player.tee = tee;
+          this.renderDesktopPlayersEditor();
+          this.updateDraftHandicapPreview();
+        });
+        return btn;
+      };
+      teeGroup.append(makeTeeBtn('men', 'Mann', '#eab308'), makeTeeBtn('women', 'Frau', '#ef4444'));
+
+      const hcpLabel = document.createElement('label');
+      hcpLabel.className = 'player-hcp-wrap';
+      hcpLabel.title = 'Handicap (0–54)';
+      const hcpText = document.createElement('span');
+      hcpText.textContent = 'HCP';
+      const hcpSelect = document.createElement('select');
+      hcpSelect.setAttribute('aria-label', `Handicap für Spieler ${idx + 1}`);
+      for (let h = 0; h <= 54; h++) {
+        hcpSelect.add(new Option(String(h), String(h)));
+      }
+      hcpSelect.value = String(player.handicap);
+      hcpSelect.addEventListener('change', () => {
+        player.handicap = Math.max(0, Math.min(54, Math.round(Number(hcpSelect.value) || 0)));
+        this.updateDraftHandicapPreview();
+      });
+      hcpLabel.append(hcpText, hcpSelect);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'player-remove-btn';
+      removeBtn.textContent = '×';
+      removeBtn.title = `Spieler ${idx + 1} entfernen`;
+      removeBtn.setAttribute('aria-label', `Spieler ${idx + 1} entfernen`);
+      removeBtn.disabled = this.draftPlayers.length <= 1;
+      removeBtn.addEventListener('click', () => {
+        if (this.draftPlayers.length <= 1) return;
+        this.draftPlayers.splice(idx, 1);
+        this.renderDesktopPlayersEditor();
+        this.updateDraftHandicapPreview();
+      });
+
+      const topLine = document.createElement('div');
+      topLine.className = 'player-row-top';
+      topLine.append(colorBtn, nameInput, removeBtn);
+
+      const bottomLine = document.createElement('div');
+      bottomLine.className = 'player-row-bottom';
+      bottomLine.append(teeGroup, hcpLabel);
+
+      row.append(topLine, bottomLine);
+      listEl.appendChild(row);
+    });
+  }
+
+  private updateDraftHandicapPreview(): void {
+    const previewEl = document.getElementById('handicap-preview');
+    const first = this.draftPlayers[0];
+    if (!previewEl || !first) return;
+    const profile: PlayerSkillProfile = { handicap: first.handicap, tee: first.tee };
+    const ids = ['driver', '7i', 'pw', 'lw'];
+    const parts = ids
+      .map((id) => CLUB_BAG.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .map((c) => `${c.shortName} ${getScaledClubSpec(c, profile).nominalMeters} m`);
+    const prefix = this.draftPlayers.length > 1 ? `${first.name.trim() || 'Spieler 1'}: ` : '';
+    previewEl.textContent = prefix + parts.join(' · ');
+  }
+
+  private openMenuDialog(): void {
+    const qualitySel = document.getElementById('select-quality') as HTMLSelectElement | null;
+    if (qualitySel) qualitySel.value = this.quality;
+    const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
+    if (themeSel) themeSel.value = this.activeTheme.id;
+    const soundChk = document.getElementById('toggle-sound') as HTMLInputElement | null;
+    if (soundChk) soundChk.checked = this.sound.enabled;
+    const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
+    if (lengthSel) {
+      const len = this.roundHoles.length;
+      lengthSel.value = isRoundLength(len) ? String(len) : getActiveCourse().id === 'castrop' ? '18' : '9';
+    }
+    this.draftPlayers = this.getCurrentRosterDraft();
+    this.renderDesktopPlayersEditor();
+    this.updateDraftHandicapPreview();
+    this.syncCourseSelectorOptions();
+    this.menuDialog?.showModal();
+  }
+
   private bindUIEvents(): void {
-    const menuDialog = document.getElementById('menu-dialog') as HTMLDialogElement | null;
-    const scorecardDialog = document.getElementById('scorecard-dialog') as HTMLDialogElement | null;
+    const menuDialog = this.menuDialog;
+    const scorecardDialog = this.scorecardDialog;
 
     document.getElementById('btn-menu')?.addEventListener('click', () => {
-      const qualitySel = document.getElementById('select-quality') as HTMLSelectElement | null;
-      if (qualitySel) qualitySel.value = this.quality;
-      this.syncCourseSelectorOptions();
-      menuDialog?.showModal();
+      this.openMenuDialog();
+    });
+
+    document.getElementById('btn-add-player')?.addEventListener('click', () => {
+      if (this.draftPlayers.length >= PLAYER_COLORS.length) return;
+      const used = new Set(this.draftPlayers.map((p) => p.color.toLowerCase()));
+      const nextColor =
+        PLAYER_COLORS.find((c) => !used.has(c.toLowerCase())) ??
+        PLAYER_COLORS[this.draftPlayers.length % PLAYER_COLORS.length];
+      this.draftPlayers.push({
+        name: '',
+        color: nextColor,
+        handicap: DEFAULT_PLAYER_PROFILE.handicap,
+        tee: 'men'
+      });
+      this.renderDesktopPlayersEditor();
+      this.updateDraftHandicapPreview();
     });
 
     for (const closeBtn of document.querySelectorAll<HTMLElement>('[data-close-dialog]')) {
@@ -774,23 +1016,6 @@ class GolfGameApp {
         }
       });
     }
-
-    const hcpInput = document.getElementById('range-handicap') as HTMLInputElement | null;
-    hcpInput?.addEventListener('input', () => {
-      const hcp = Math.max(0, Math.min(54, Math.round(Number(hcpInput.value) || 0)));
-      this.playerProfile = { ...this.playerProfile, handicap: hcp };
-      try {
-        window.localStorage.setItem(HANDICAP_STORAGE_KEY, String(hcp));
-      } catch {
-        // Ignore storage errors
-      }
-      this.cachedMarkers = null;
-      this.syncHandicapUI();
-      if (this.holeStates.length > 0 && !this.shotInProgress) {
-        this.updateAimVisuals();
-        this.updateHUD();
-      }
-    });
 
     document.getElementById('btn-aim-left')?.addEventListener('click', () => this.adjustAim(0.045));
     document.getElementById('btn-aim-right')?.addEventListener('click', () => this.adjustAim(-0.045));
@@ -820,19 +1045,25 @@ class GolfGameApp {
 
     const courseSel = document.getElementById('select-course') as HTMLSelectElement | null;
     courseSel?.addEventListener('change', () => {
-      this.syncHoleOptions(playableCourse(courseSel.value) ?? getActiveCourse());
+      const nextCourse = playableCourse(courseSel.value) ?? getActiveCourse();
+      this.syncHoleOptions(nextCourse);
+      const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
+      if (lengthSel) {
+        lengthSel.value = nextCourse.id === 'castrop' ? '18' : '9';
+      }
     });
 
     document.getElementById('btn-apply-new-round')?.addEventListener('click', () => {
-      const playersSel = document.getElementById('select-players') as HTMLSelectElement;
-      const teeSel = document.getElementById('select-tee') as HTMLSelectElement;
       const holeSel = document.getElementById('select-start-hole') as HTMLSelectElement;
+      const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
       const qualitySel = document.getElementById('select-quality') as HTMLSelectElement;
       const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement;
       const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
       const soundChk = document.getElementById('toggle-sound') as HTMLInputElement;
 
       const selectedHole = Number(holeSel.value);
+      const parsedLength = Number(lengthSel?.value);
+      const roundLength = isRoundLength(parsedLength) ? parsedLength : undefined;
       const prevCourseId = getActiveCourse().id;
       const requestedCourseId = courseSel?.value ?? prevCourseId;
       const courseChanged = requestedCourseId !== prevCourseId;
@@ -847,10 +1078,16 @@ class GolfGameApp {
       const nextAvatarStyle = avatarSel.value as AvatarStyle | 'tour' | 'tour-pro';
       const themeChanged = nextThemeId !== this.activeTheme.id;
 
-      this.playerCount = Number(playersSel.value);
-      this.teeCategory = teeSel.value as TeeBoxCategory;
-      this.customTees = [];
-      this.playerProfile = { ...this.playerProfile, tee: this.teeCategory };
+      const roster = this.draftPlayers.length > 0 ? this.draftPlayers : this.getCurrentRosterDraft();
+      const cleanRoster = roster.map((p, idx) => ({
+        name: p.name.trim().slice(0, 18),
+        color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
+        handicap: Math.max(0, Math.min(54, Math.round(p.handicap))),
+        tee: p.tee
+      }));
+      this.applyPlayerRoster(cleanRoster);
+      saveDesktopPlayers(cleanRoster);
+      this.cachedMarkers = null;
       this.quality = this.tvMode ? this.quality : qualitySel.value as GameQuality;
       this.sound.enabled = soundChk.checked;
 
@@ -887,7 +1124,8 @@ class GolfGameApp {
       menuDialog?.close();
       const holes = getActiveHoles();
       const targetIdx = Math.max(0, Math.min(holes.length - 1, selectedHole - 1));
-      this.startNewRound(targetIdx);
+      const useCustomRound = roundLength !== undefined && roundLength !== holes.length;
+      this.startNewRound(targetIdx, undefined, useCustomRound ? roundLength : undefined);
     });
 
     // Canvas horizontal drag for quick aiming / camera glance
@@ -911,7 +1149,7 @@ class GolfGameApp {
     this.canvas.addEventListener(
       'wheel',
       (e) => {
-        if (this.tvMode || document.querySelector('dialog[open]')) return;
+        if (this.tvMode || this.isDialogOpen()) return;
         e.preventDefault();
         this.adjustCameraZoom(e.deltaY * 0.004);
       },
@@ -943,8 +1181,8 @@ class GolfGameApp {
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT')) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (this.isDialogOpen()) return;
 
       this.keysPressed.add(e.code);
 
@@ -984,8 +1222,7 @@ class GolfGameApp {
         const next = order[(order.indexOf(this.spinMode) + 1) % order.length];
         this.setSpinMode(next);
       } else if (e.code === 'KeyM') {
-        this.syncCourseSelectorOptions();
-        (document.getElementById('menu-dialog') as HTMLDialogElement | null)?.showModal();
+        this.openMenuDialog();
       }
     });
 
@@ -1766,10 +2003,11 @@ class GolfGameApp {
       if (s !== null && holes[idx]) totalDiff += s - holes[idx].par;
     });
 
-    document.getElementById('hc-result-label')!.textContent = this.playerCount === 1 ? label : 'LOCH BEENDET';
+    const isSolo = this.players.length === 1;
+    document.getElementById('hc-result-label')!.textContent = isSolo ? label : 'LOCH BEENDET';
     document.getElementById('hc-title')!.textContent = `Loch ${holeLabel(hole)} beendet`;
     document.getElementById('hc-summary')!.textContent =
-      this.playerCount === 1
+      isSolo
         ? `${strokes} Schläge · Gesamt ${formatRelativeToPar(totalDiff)}`
         : this.players.map((p, idx) => `${p.name}: ${p.scores[this.activeHoleIdx] ?? this.holeStates[idx].strokes}`).join(' · ');
 
@@ -1954,7 +2192,8 @@ class GolfGameApp {
 
     const camBtn = document.getElementById('btn-flyover');
     if (camBtn) {
-      camBtn.textContent = this.cameraMode === 'address' ? 'Cam: Shot' : this.cameraMode === 'green' ? 'Cam: Green' : 'Cam: Fly';
+      camBtn.textContent =
+        this.cameraMode === 'address' ? 'Kamera: Schlag' : this.cameraMode === 'green' ? 'Kamera: Grün' : 'Kamera: Flug';
     }
 
     this.updateDirectionHUD();
@@ -2645,7 +2884,7 @@ class GolfGameApp {
     this.elapsedSec += dt;
 
     // Continuous keyboard aiming & camera height adjustment
-    if (!this.shotInProgress && this.keysPressed.size > 0 && !document.querySelector('dialog[open]')) {
+    if (!this.shotInProgress && this.keysPressed.size > 0 && !this.isDialogOpen()) {
       const aimStep = (CLUB_BAG[this.clubIdx].isPutter ? 0.28 : 1.1) * dt;
       if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) {
         this.adjustAim(aimStep);

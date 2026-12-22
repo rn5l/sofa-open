@@ -199,6 +199,7 @@ class CourseEditorApp {
   private orbitYaw = 0.6;
   private orbitPitch = 0.55;
   private orbitDist = 75;
+  private previewDirty = true;
 
   private readonly courseSelect = document.getElementById('course-select') as HTMLSelectElement | null;
   private readonly holeSelect = document.getElementById('hole-select') as HTMLSelectElement;
@@ -216,6 +217,7 @@ class CourseEditorApp {
     const initialTheme = resolveCourseTheme('golden-hour');
     this.renderer = new THREE.WebGLRenderer({ canvas: this.previewCanvas, antialias: true });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.skyMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1400, 24, 16),
       new THREE.MeshBasicMaterial({ map: createThemedSkyDomeTexture(initialTheme), side: THREE.BackSide, fog: false })
@@ -359,6 +361,7 @@ class CourseEditorApp {
     if (editCoastBtn) editCoastBtn.hidden = !this.course.environment?.coastline;
 
     this.courseBuilder.rebuild('tv');
+    this.previewDirty = true;
     this.selectHole(0);
     this.lastEdit = this.savedEdit = JSON.stringify({ ...this.course, heightmap: undefined });
     this.savedCourses.set(this.course.id, this.savedEdit);
@@ -381,6 +384,7 @@ class CourseEditorApp {
     this.sunLight.intensity = theme.lighting.sunIntensity;
     this.sunLight.position.set(...theme.lighting.sunPos);
     this.courseBuilder.setTheme(theme);
+    this.previewDirty = true;
   }
 
   private get hole(): HoleDefinition {
@@ -729,6 +733,33 @@ class CourseEditorApp {
       a.click();
       URL.revokeObjectURL(a.href);
       this.updateEditStatus(`Downloaded ${this.course.id}.course.json`);
+    });
+    window.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
+      const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
+      if (e.key === 'Escape' && this.draftPoints) {
+        this.updateDraft();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        document.getElementById('btn-save')?.click();
+        return;
+      }
+      if (inInput) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        this.restoreEdit(e.shiftKey ? 'redo' : 'undo');
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        this.restoreEdit('redo');
+        return;
+      }
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        this.fitHole();
+      }
     });
   }
 
@@ -1120,6 +1151,7 @@ class CourseEditorApp {
       this.orbitPitch = Math.max(0.18, Math.min(1.4, this.orbitPitch + (e.clientY - lastY) * 0.008));
       lastX = e.clientX;
       lastY = e.clientY;
+      this.previewDirty = true;
     });
     window.addEventListener('pointerup', () => {
       orbiting = false;
@@ -1127,6 +1159,7 @@ class CourseEditorApp {
     this.previewCanvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.orbitDist = Math.max(24, Math.min(260, this.orbitDist * (e.deltaY > 0 ? 1.08 : 0.92)));
+      this.previewDirty = true;
     });
   }
 
@@ -1141,6 +1174,7 @@ class CourseEditorApp {
     setActiveCourseData(this.course);
     this.courseBuilder.rebuild('tv');
     this.courseBuilder.setActiveHole(this.hole);
+    this.previewDirty = true;
     this.updateEditStatus(statusMsg);
     this.drawMap();
     this.renderInspector();
@@ -2229,11 +2263,19 @@ class CourseEditorApp {
     this.camera.aspect = pw / ph;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(pw, ph, false);
+    this.previewDirty = true;
   }
 
+  private lastPreviewFocus: Vec2 | null = null;
   private loop = (): void => {
     requestAnimationFrame(this.loop);
     const g = this.previewFocus ?? this.hole.green;
+    if (g !== this.lastPreviewFocus) {
+      this.lastPreviewFocus = g;
+      this.previewDirty = true;
+    }
+    if (!this.previewDirty) return;
+    this.previewDirty = false;
     const focusY = sampleMacroTerrainHeight(g.x, g.z);
     this.camera.position.set(
       g.x + Math.cos(this.orbitYaw) * Math.cos(this.orbitPitch) * this.orbitDist,

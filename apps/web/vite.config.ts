@@ -89,6 +89,9 @@ const receiverOnly = process.env.RECEIVER_ONLY === '1';
 
 export default defineConfig({
   base: './',
+  define: {
+    __LOCAL_TOOLS__: JSON.stringify(!receiverOnly)
+  },
   plugins: [devSavePlugin()],
   server: {
     host: true,

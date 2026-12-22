@@ -74,9 +74,9 @@
       </div>
 
       <!-- BOTTOM-LEFT: Minimal Club Pill + 3-Step Spin Toggle -->
-      <section class="hud-bottom-left" aria-label="Club & Spin Selector">
+      <section class="hud-bottom-left" aria-label="Schläger &amp; Spin">
         <div id="hud-club-pill" class="hud-club-pill">
-          <button id="btn-club-prev" type="button" class="club-step-mini" title="Previous Club ([ / ↓)">‹</button>
+          <button id="btn-club-prev" type="button" class="club-step-mini" title="Längerer Schläger (↓ / Q)">‹</button>
           <svg class="club-flag-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 20V4l11 4.2-11 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -85,14 +85,14 @@
           <span id="hud-club-max" class="club-dist">225 m</span>
           <span id="tv-pin-power" hidden></span>
           <span id="tv-spin-mode" class="tv-spin-mode">Normal</span>
-          <button id="btn-club-next" type="button" class="club-step-mini" title="Next Club (] / ↑)">›</button>
+          <button id="btn-club-next" type="button" class="club-step-mini" title="Kürzerer Schläger (↑ / E)">›</button>
         </div>
-        <div id="hud-spin-pill" class="hud-spin-pill" role="group" aria-label="Ball Spin (C)">
-          <button type="button" class="spin-step-btn" data-spin="roll" title="Low spin — more roll (C)">Roll</button>
-          <button type="button" class="spin-step-btn is-active" data-spin="normal" title="Normal spin (C)">Norm</button>
-          <button type="button" class="spin-step-btn" data-spin="bite" title="High backspin — stops fast (C)">Bite</button>
+        <div id="hud-spin-pill" class="hud-spin-pill" role="group" aria-label="Ball-Spin (C)">
+          <button type="button" class="spin-step-btn" data-spin="roll" title="Wenig Spin — mehr Roll (C)">Roll</button>
+          <button type="button" class="spin-step-btn is-active" data-spin="normal" title="Normaler Spin (C)">Norm</button>
+          <button type="button" class="spin-step-btn" data-spin="bite" title="Viel Rückspin — stoppt schnell (C)">Stopp</button>
         </div>
-        <span id="hud-club-desc" hidden>Maximum tee distance</span>
+        <span id="hud-club-desc" hidden>Maximale Abschlagweite</span>
       </section>
 
       <!-- Shared right-hand distance stack; desktop controls sit below it. -->
@@ -113,17 +113,17 @@
             <small>ZUR FAHNE</small><strong id="tv-range"></strong>
           </div>
         </section>
-        <section id="hud-swing-corner" class="hud-swing-corner" aria-label="Swing Controls">
-          <div id="swing-stats" class="swing-corner-stats">Pull &amp; flick up (or Space)</div>
+        <section id="hud-swing-corner" class="hud-swing-corner" aria-label="Schwungsteuerung">
+          <div id="swing-stats" class="swing-corner-stats">Ziehen &amp; nach oben schnippen</div>
 
           <div id="drag-swing-wrap" class="drag-swing-wrap">
-            <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Pull down to load, flick up to swing">
+            <div id="drag-swing-pad" class="drag-swing-pad" role="slider" aria-label="Nach unten ziehen, dann nach oben schwingen">
               <div id="drag-risk" class="swing-risk"></div>
               <div class="drag-guide-line"></div>
-              <div id="drag-roll-line" class="drag-roll-line" title="Rollout stop at pin"></div>
-              <div id="drag-pin-line" class="drag-pin-line" title="First ground touch (Carry) at pin"></div>
+              <div id="drag-roll-line" class="drag-roll-line" title="Ausroll-Stopp an der Fahne"></div>
+              <div id="drag-pin-line" class="drag-pin-line" title="Erster Bodenkontakt (Flug) an der Fahne"></div>
               <div id="drag-power-arc" class="drag-power-arc"></div>
-              <div id="drag-handle" class="drag-handle">DRAG TO SWING</div>
+              <div id="drag-handle" class="drag-handle">ZIEHEN ZUM SCHWINGEN</div>
             </div>
           </div>
 
@@ -133,15 +133,15 @@
               <div class="click-meter-zone sweet"></div>
               <div id="click-meter-fill" class="click-meter-fill"></div>
               <div id="click-meter-target" class="click-meter-target"></div>
-              <div id="click-meter-roll" class="click-meter-roll" title="Rollout stop at pin"></div>
-              <div id="click-meter-pin" class="click-meter-pin" title="First ground touch (Carry) at pin"></div>
+              <div id="click-meter-roll" class="click-meter-roll" title="Ausroll-Stopp an der Fahne"></div>
+              <div id="click-meter-pin" class="click-meter-pin" title="Erster Bodenkontakt (Flug) an der Fahne"></div>
               <div id="click-meter-cursor" class="click-meter-cursor"></div>
             </div>
-            <button id="btn-click-swing" type="button" class="swing-action-btn">Swing (Space)</button>
+            <button id="btn-click-swing" type="button" class="swing-action-btn">Schwung (Leertaste)</button>
           </div>
 
           <div id="swing-telemetry-row" class="swing-telemetry-row">
-            <span id="swing-prompt" class="swing-prompt-mini">Aim: ← / → · Club: ↑ / ↓</span>
+            <span id="swing-prompt" class="swing-prompt-mini">←/→ Zielen · ↑/↓ Schläger · M Menü</span>
             <span class="tel-pill"><span id="hud-last-dist">—</span> · <span id="hud-last-shape">—</span></span>
           </div>
         </section>
@@ -167,155 +167,143 @@
       <!-- HOLE COMPLETE CARD -->
       <section id="hole-complete-card" class="hole-complete-card" hidden>
         <div class="hole-complete-badge" id="hc-result-label">PAR</div>
-        <h2 id="hc-title">Hole Complete</h2>
-        <p id="hc-summary">Finished in 4 strokes.</p>
+        <h2 id="hc-title">Loch beendet</h2>
+        <p id="hc-summary">Mit 4 Schlägen beendet.</p>
         <p id="hc-tv-hint" class="hc-tv-hint">Weiter auf dem Smartphone</p>
         <div class="hole-complete-actions">
           <button id="btn-view-card" type="button" class="secondary-btn">Scorecard</button>
-          <button id="btn-next-hole" type="button" class="primary-btn">Next Hole →</button>
+          <button id="btn-next-hole" type="button" class="primary-btn">Nächstes Loch →</button>
         </div>
       </section>
     </div>
 
-    <!-- MENU DIALOG (Style Packs, Quick Tools, Scorecard, Game Setup) -->
+    <!-- MENU DIALOG (Schnellzugriff, Spieler, Platz & Runde, Darstellung & Kamera) -->
     <dialog id="menu-dialog" class="game-dialog" closedby="any">
       <div class="dialog-header">
-        <img src="/sofa-open.svg" width="38" height="38" alt="Sofa Open" style="margin-right:12px"><h2 style="margin-right:auto" id="menu-course-title">Sofa Open</h2>
-        <button id="btn-close-menu" type="button" class="close-btn" data-close-dialog="menu-dialog">✕</button>
+        <img src="/sofa-open.svg" width="34" height="34" alt="Sofa Open" style="margin-right:10px">
+        <h2 style="margin-right:auto" id="menu-course-title">Sofa Open</h2>
+        <button id="btn-close-menu" type="button" class="close-btn" data-close-dialog="menu-dialog" aria-label="Menü schließen">✕</button>
       </div>
 
       <div class="dialog-body">
-        <!-- Quick HUD tools relocated cleanly inside Menu so the canvas stays clutter-free -->
         <div class="quick-tools-grid">
-          <button id="btn-flyover" type="button" class="secondary-btn">Cam: Shot</button>
-          <button id="btn-green-grid" type="button" class="secondary-btn">Green Grid</button>
+          <button id="btn-flyover" type="button" class="secondary-btn">Kamera: Schlag</button>
+          <button id="btn-green-grid" type="button" class="secondary-btn">Grün-Raster</button>
           <button id="btn-scorecard" type="button" class="secondary-btn">Scorecard</button>
-          <div class="mode-switch-inline" role="group" aria-label="Swing Control Mode">
-            <button id="mode-drag-btn" type="button" class="seg-btn is-active">Drag</button>
-            <button id="mode-click-btn" type="button" class="seg-btn">3-Click</button>
+          <div class="mode-switch-inline" role="group" aria-label="Schwungmodus">
+            <button id="mode-drag-btn" type="button" class="seg-btn is-active">Ziehen</button>
+            <button id="mode-click-btn" type="button" class="seg-btn">3-Klick</button>
           </div>
           <div class="aim-step-inline">
-            <button id="btn-aim-left" type="button" class="seg-btn" title="Aim Left">↺ Aim</button>
-            <button id="btn-aim-right" type="button" class="seg-btn" title="Aim Right">Aim ↻</button>
+            <button id="btn-aim-left" type="button" class="seg-btn" title="Links zielen (A / ←)">↺ Links</button>
+            <button id="btn-aim-right" type="button" class="seg-btn" title="Rechts zielen (D / →)">Rechts ↻</button>
           </div>
         </div>
 
-        <label class="form-row">
-          <span>Course</span>
-          <select id="select-course">
-            <option value="dortmund">Golfrange Dortmund (9 Holes)</option>
-
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Style Pack</span>
-          <select id="select-theme">
-            <option value="golden-hour">Golden-Hour Clubhouse</option>
-            <option value="sunlit">Tageslicht</option>
-            <option value="nordic">Nordic Architectural Minimal</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Avatar Style</span>
-          <select id="select-avatar-style">
-            <option value="tour-pro" selected>Tour Pro · Seamless Comic</option>
-            <option value="tour">Tour · Classic Polo</option>
-            <option value="solid">Solid Golf Pro</option>
-            <option value="translucent">Translucent Frosted Silhouette</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Start Hole</span>
-          <select id="select-start-hole">
-            <option value="1">Hole 1 — Par 4 (262 m)</option>
-            <option value="2">Hole 2 — Par 4 (250 m)</option>
-            <option value="3">Hole 3 — Par 3 (158 m)</option>
-            <option value="4">Hole 4 — Par 3 (148 m)</option>
-            <option value="5">Hole 5 — Par 3 (135 m)</option>
-            <option value="6">Hole 6 — Par 4 (295 m)</option>
-            <option value="7">Hole 7 — Par 3 (125 m)</option>
-            <option value="8">Hole 8 — Par 4 (272 m)</option>
-            <option value="9">Hole 9 — Par 5 (452 m)</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Players</span>
-          <select id="select-players">
-            <option value="1">1 Spieler</option>
-            <option value="2">2 Spieler</option>
-            <option value="3">3 Spieler</option>
-            <option value="4">4 Spieler</option>
-            <option value="5">5 Spieler</option>
-            <option value="6">6 Spieler</option>
-            <option value="7">7 Spieler</option>
-            <option value="8">8 Spieler</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Tee Box</span>
-          <select id="select-tee">
-            <option value="men">Men's (Gelb)</option>
-            <option value="women">Women's (Rot)</option>
-          </select>
-        </label>
-
-        <label class="form-row">
-          <span>Handicap</span>
-          <div class="range-control">
-            <input id="range-handicap" type="range" min="0" max="54" step="1" value="18" />
-            <span id="val-handicap" class="range-val">HCP 18</span>
+        <section class="menu-section" aria-labelledby="menu-players-heading">
+          <div class="menu-section-head">
+            <h3 id="menu-players-heading">Spieler (<span id="desktop-player-count">1</span>/8)</h3>
+            <button id="btn-add-player" type="button" class="secondary-btn btn-sm">+ Spieler</button>
           </div>
-        </label>
-        <div id="handicap-preview" class="handicap-preview">1W 202 m · 7I 129 m · PW 86 m · LW 39 m</div>
+          <div id="desktop-players-list" class="desktop-players-list"></div>
+          <p class="menu-help-note">Farbpunkt klickbar für Trikotfarbe · Mann (Gelb) / Frau (Rot) setzt Abschlag &amp; Weiten.</p>
+          <div id="handicap-preview" class="handicap-preview">1W 202 m · 7I 129 m · PW 86 m · LW 39 m</div>
+        </section>
 
-        <label class="form-row">
-          <span>Camera Zoom</span>
-          <div class="range-control">
-            <input id="range-cam-zoom" type="range" min="-1.6" max="5.5" step="0.1" value="0" />
-            <span id="val-cam-zoom" class="range-val">+0.0 m</span>
+        <section class="menu-section" aria-labelledby="menu-round-heading">
+          <h3 id="menu-round-heading">Platz &amp; Runde</h3>
+          <label class="form-row">
+            <span>Platz</span>
+            <select id="select-course">
+              <option value="dortmund">Golfrange Dortmund (9 Löcher)</option>
+            </select>
+          </label>
+
+          <label class="form-row">
+            <span>Rundenlänge</span>
+            <select id="select-round-length">
+              <option value="3">3 Löcher</option>
+              <option value="6">6 Löcher</option>
+              <option value="9" selected>9 Löcher</option>
+              <option value="18">18 Löcher</option>
+            </select>
+          </label>
+
+          <label class="form-row">
+            <span>Startloch</span>
+            <select id="select-start-hole">
+              <option value="1">Loch 1 — Par 4 (262 m)</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="menu-section" aria-labelledby="menu-view-heading">
+          <h3 id="menu-view-heading">Darstellung &amp; Kamera</h3>
+          <label class="form-row">
+            <span>Stilpaket</span>
+            <select id="select-theme">
+              <option value="golden-hour">Abendstimmung (Golden Hour)</option>
+              <option value="sunlit">Tageslicht</option>
+              <option value="nordic">Nordisch Minimal</option>
+            </select>
+          </label>
+
+          <label class="form-row">
+            <span>Avatar-Stil</span>
+            <select id="select-avatar-style">
+              <option value="tour-pro" selected>Tour Pro · Comic</option>
+              <option value="tour">Tour · Klassisches Polo</option>
+              <option value="solid">Klassisch (Solid)</option>
+              <option value="translucent">Halbtransparent</option>
+            </select>
+          </label>
+
+          <label class="form-row">
+            <span>Grafikqualität</span>
+            <select id="select-quality">
+              <option value="high">Hoch (Desktop)</option>
+              <option value="medium">Mittel (TV 1080p · Standard)</option>
+              <option value="tv">Niedrig (TV 720p)</option>
+            </select>
+          </label>
+
+          <label class="form-row">
+            <span>Kamera-Zoom</span>
+            <div class="range-control">
+              <input id="range-cam-zoom" type="range" min="-1.6" max="5.5" step="0.1" value="0" />
+              <span id="val-cam-zoom" class="range-val">+0.0 m</span>
+            </div>
+          </label>
+
+          <label class="form-row">
+            <span>Kamerahöhe</span>
+            <div class="range-control">
+              <input id="range-cam-height" type="range" min="-1.1" max="4.5" step="0.1" value="0" />
+              <span id="val-cam-height" class="range-val">+0.0 m</span>
+            </div>
+          </label>
+
+          <div class="camera-tools-row">
+            <span class="shortcut-hint">W/S Höhe · −/+ Zoom · A/D Zielen · ↑/↓ Schläger · C Spin · G Raster · V Kamera</span>
+            <button id="btn-reset-cam" type="button" class="secondary-btn btn-sm">Reset (R)</button>
           </div>
-        </label>
 
-        <label class="form-row">
-          <span>Camera Height</span>
-          <div class="range-control">
-            <input id="range-cam-height" type="range" min="-1.1" max="4.5" step="0.1" value="0" />
-            <span id="val-cam-height" class="range-val">+0.0 m</span>
-          </div>
-        </label>
+          <label class="form-row checkbox-row">
+            <span>Soundeffekte</span>
+            <input id="toggle-sound" type="checkbox" checked />
+          </label>
+        </section>
 
-        <div class="camera-tools-row">
-          <span class="shortcut-hint">↑/↓ or W/S height · −/+ or Scroll zoom · R reset</span>
-          <button id="btn-reset-cam" type="button" class="secondary-btn">Reset Camera (R)</button>
-        </div>
-
-        <label class="form-row">
-          <span>Render Quality</span>
-          <select id="select-quality">
-            <option value="high">High (Desktop)</option>
-            <option value="medium">Medium (TV 1080p · Standard)</option>
-            <option value="tv">Low (TV 720p)</option>
-          </select>
-        </label>
-
-        <label class="form-row checkbox-row">
-          <span>Sound Effects</span>
-          <input id="toggle-sound" type="checkbox" checked />
-        </label>
-
-        <div class="dialog-links">
-          <a href="./course-editor.html">Course Editor</a>
-          <a href="./avatar-editor.html">Player Model Editor</a>
+        <div id="local-tools-section" class="dialog-links local-tools-bar" data-local-only hidden>
+          <span class="local-tools-badge">Lokal</span>
+          <a href="./course-editor.html">Platz-Editor öffnen →</a>
+          <a href="./avatar-editor.html">Avatar-Editor öffnen →</a>
         </div>
       </div>
 
       <div class="dialog-footer">
-        <button id="btn-apply-new-round" type="button" class="primary-btn">Apply &amp; Start</button>
+        <button type="button" class="secondary-btn" data-close-dialog="menu-dialog">Abbrechen</button>
+        <button id="btn-apply-new-round" type="button" class="primary-btn">Runde starten</button>
       </div>
     </dialog>
 

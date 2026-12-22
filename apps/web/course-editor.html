@@ -1,58 +1,181 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Golfrange Dortmund — Course Editor</title>
+    <link rel="icon" href="/sofa-open.svg" type="image/svg+xml" />
+    <title>Sofa Open — Platz-Editor</title>
     <style>
+      :root {
+        --bg: #0b141a;
+        --panel: #111c24;
+        --panel-2: #16242f;
+        --border: #243542;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #b6e369;
+        --accent-bg: #2f7d4d;
+        --accent-border: #4aa36c;
+        --sky: #7dd3fc;
+        --danger-bg: #7f1d1d;
+        --danger-border: #b91c1c;
+      }
       * { box-sizing: border-box; }
       body {
         margin: 0;
         height: 100vh;
         display: grid;
-        grid-template-rows: auto 1fr;
-        background: #0b141a;
-        color: #e2e8f0;
-        font: 12px/1.35 system-ui, -apple-system, sans-serif;
+        grid-template-rows: 52px 1fr;
+        background: var(--bg);
+        color: var(--text);
+        font: 12.5px/1.35 system-ui, -apple-system, sans-serif;
         overflow: hidden;
       }
       header {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 5px;
-        padding: 7px 12px;
-        background: #111c24;
-        border-bottom: 1px solid #243542;
+        gap: 6px;
+        padding: 0 10px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        overflow: hidden;
       }
-      header h1 { font-size: 14px; margin: 0 4px 0 0; color: #b6e369; white-space: nowrap; }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-right: 2px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .brand img { width: 20px; height: 20px; }
+      header h1 { font-size: 13px; margin: 0; color: var(--accent); font-weight: 800; }
+      .header-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+      }
+      .divider {
+        width: 1px;
+        height: 20px;
+        background: var(--border);
+        margin: 0 1px;
+        flex-shrink: 0;
+      }
       select, button, a.nav-link {
         background: #1a2a36;
         color: #f1f5f9;
         border: 1px solid #304758;
-        border-radius: 6px;
-        padding: 4px 7px;
+        border-radius: 7px;
+        padding: 4px 8px;
         font: inherit;
         font-size: 11.5px;
         white-space: nowrap;
         cursor: pointer;
         text-decoration: none;
+        transition: background-color 0.12s ease, border-color 0.12s ease;
       }
-      header select { max-width: 148px; }
-      button:hover, a.nav-link:hover { background: #233848; }
-      button.primary { background: #2f7d4d; border-color: #4aa36c; font-weight: 700; }
-      button.danger { background: #7f1d1d; border-color: #b91c1c; }
-      .spacer { flex: 1; }
-      .status { color: #94a3b8; font-size: 11.5px; white-space: nowrap; max-width: 165px; overflow: hidden; text-overflow: ellipsis; }
+      #course-select { max-width: 138px; }
+      #hole-select { max-width: 142px; }
+      #theme-select { max-width: 112px; }
+      button:hover:not(:disabled), a.nav-link:hover { background: #233848; }
+      button:disabled { opacity: 0.42; cursor: not-allowed; }
+      button.primary, button.is-active {
+        background: var(--accent-bg);
+        border-color: var(--accent-border);
+        font-weight: 700;
+        color: #ffffff;
+      }
+      button.danger { background: var(--danger-bg); border-color: var(--danger-border); }
+      .spacer { flex: 1; min-width: 4px; }
+      .status {
+        color: var(--muted);
+        font-size: 11px;
+        white-space: nowrap;
+        max-width: 118px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+      }
+      @media (max-width: 1120px) {
+        .status { display: none; }
+        main { grid-template-columns: 184px 1fr 310px; }
+      }
       main {
         display: grid;
-        grid-template-columns: 1fr 380px;
+        grid-template-columns: 204px 1fr 370px;
         min-height: 0;
       }
+      /* Left Tool Dock */
+      .tool-dock {
+        background: var(--panel);
+        border-right: 1px solid var(--border);
+        overflow-y: auto;
+        padding: 12px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .tool-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .tool-section h2 {
+        margin: 0;
+        padding: 0 2px;
+        font-size: 10.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--sky);
+      }
+      .tool-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      .tool-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .tool-dock button {
+        width: 100%;
+        text-align: left;
+        padding: 6px 8px;
+        font-size: 11.5px;
+      }
+      .tool-grid button { text-align: center; padding: 6px 5px; }
+      .tool-dock label.dock-field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .tool-dock label.dock-check {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 2px;
+        font-size: 11.5px;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .tool-dock input[type='range'] { width: 100%; accent-color: var(--accent); }
+      .tool-dock select { width: 100%; padding: 5px 6px; font-size: 11.5px; }
+
+      /* Center Map */
       .map-wrap {
         position: relative;
         background: #122119;
         overflow: hidden;
+        min-width: 0;
       }
       #map-canvas {
         width: 100%;
@@ -60,75 +183,83 @@
         display: block;
         cursor: crosshair;
       }
+      .map-draft-bar {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        background: rgba(11, 20, 26, 0.92);
+        border: 1px solid var(--accent-border);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        z-index: 6;
+      }
       .map-hint {
         position: absolute;
         left: 12px;
         bottom: 12px;
         padding: 6px 10px;
-        border-radius: 6px;
-        background: rgba(11, 20, 26, 0.8);
+        border-radius: 7px;
+        background: rgba(11, 20, 26, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         color: #cbd5e1;
-        font-size: 12px;
+        font-size: 11.5px;
         pointer-events: none;
       }
-      .map-overlay-bar {
-        position: absolute;
-        top: 12px;
-        left: 12px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-        max-width: calc(100% - 24px);
-        padding: 6px 10px;
-        border-radius: 8px;
-        background: rgba(11, 20, 26, 0.86);
-        border: 1px solid #243542;
-        color: #e2e8f0;
-        font-size: 12px;
-        z-index: 4;
-      }
-      .map-overlay-bar select {
-        padding: 3px 8px;
-        font-size: 12px;
-      }
-      .map-overlay-bar input[type='range'] {
-        width: 90px;
-        accent-color: #b6e369;
-      }
+      .track-warning { bottom: 48px; color: #fed7aa; border-color: rgba(251, 146, 60, 0.45); }
+
+      /* Right Sidebar */
       .sidebar {
         display: grid;
-        grid-template-rows: 240px auto minmax(0, 1fr);
-        background: #111c24;
-        border-left: 1px solid #243542;
+        grid-template-rows: 230px auto minmax(0, 1fr);
+        background: var(--panel);
+        border-left: 1px solid var(--border);
         min-height: 0;
       }
       .preview-box {
         position: relative;
-        border-bottom: 1px solid #243542;
+        border-bottom: 1px solid var(--border);
         background: #0d1921;
       }
-      #preview-canvas { width: 100%; height: 100%; display: block; }
+      #preview-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
       .preview-label {
         position: absolute;
         top: 8px;
         left: 10px;
         font-size: 11px;
         font-weight: 700;
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: 999px;
         background: rgba(11, 20, 26, 0.78);
-        color: #7dd3fc;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: var(--sky);
+        pointer-events: none;
       }
-      .feature-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px 14px; }
+      .feature-bar {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 7px;
+        align-items: center;
+        padding: 9px 12px;
+        background: var(--panel-2);
+        border-bottom: 1px solid var(--border);
+      }
+      .feature-bar label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
       .inspector {
-        padding: 14px;
+        padding: 13px 14px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 9px;
       }
-      .inspector h2 { margin: 0; font-size: 14px; color: #b6e369; }
+      .inspector h2 { margin: 0 0 2px; font-size: 13.5px; color: var(--accent); }
       .field {
         display: grid;
         grid-template-columns: 110px 1fr;
@@ -137,104 +268,144 @@
       }
       .field input, .field select {
         width: 100%;
-        background: #0b141a;
+        background: var(--bg);
         color: #f8fafc;
         border: 1px solid #304758;
         border-radius: 6px;
         padding: 5px 8px;
         font: inherit;
       }
-      .track-warning { bottom: 72px; color: #fed7aa; }
-      .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
+      [hidden] { display: none !important; }
     </style>
   </head>
   <body>
     <header>
-      <h1>Course Editor</h1>
-      <select id="course-select" aria-label="Select Course">
-        <option value="dortmund">Golfrange Dortmund (9H)</option>
-        <option value="pebble-beach">Pebble Beach (18H)</option>
-      </select>
-      <select id="hole-select" aria-label="Select Hole"></select>
-      <select id="theme-select" aria-label="Visual Theme">
-        <option value="golden-hour">Golden-Hour Clubhouse</option>
-        <option value="sunlit">Sunlit Diorama</option>
-        <option value="nordic">Nordic Minimal</option>
-      </select>
-      <button id="btn-edit-track" type="button">Inner Track</button>
-      <button id="btn-edit-outer-track" type="button">Outer Track</button>
-      <button id="btn-edit-coast" type="button">Edit Coast</button>
-      <button id="btn-add-fairway" type="button">+ Fairway Pt</button>
-      <button id="btn-reshape-fairway" type="button">Reshape Fairway</button>
-      <button id="btn-reshape-green" type="button">Reshape Green</button>
-      <button id="btn-add-height" type="button">+ Höhenpunkt</button>
-      <button id="btn-toggle-contours" type="button" aria-pressed="false">Höhen</button>
-      <button id="btn-green-heights" type="button">Grün prüfen</button>
-      <button id="btn-add-bunker" type="button">+ Bunker</button>
-      <button id="btn-add-water" type="button">+ Water</button>
-      <button id="draw-path" type="button">+ Weg</button>
-      <button id="draw-forest" type="button">+ Wald</button>
-      <span id="path-tools" hidden><span id="draft-help"></span>
-        <button id="path-back" type="button">Zurück</button>
-        <button id="path-finish" type="button">Fertig</button>
-        <button id="path-cancel" type="button">Abbrechen</button>
-      </span>
-      <button id="btn-add-deep-rough" type="button">+ Deep Rough</button>
-      <button id="btn-add-tree" type="button">+ Tree</button>
-      <button id="btn-add-bush" type="button">+ Bush</button>
-      <label>Asset <select id="structure-select" aria-label="Course asset"></select></label>
-      <label>Wald / Rough <select id="rough-select" aria-label="Deep rough zone"></select></label>
+      <div class="brand">
+        <img src="/sofa-open.svg" alt="" />
+        <h1>Platz-Editor</h1>
+      </div>
+      <div class="header-group">
+        <select id="course-select" aria-label="Platz wählen">
+          <option value="dortmund">Golfrange Dortmund (9L)</option>
+          <option value="pebble-beach">Pebble Beach (18L)</option>
+        </select>
+        <select id="hole-select" aria-label="Loch wählen"></select>
+        <select id="theme-select" aria-label="Stilpaket">
+          <option value="golden-hour">Abendstimmung</option>
+          <option value="sunlit">Tageslicht</option>
+          <option value="nordic">Nordisch Minimal</option>
+        </select>
+      </div>
       <span class="spacer"></span>
-      <button id="btn-undo" type="button" disabled>Undo</button>
-      <button id="btn-redo" type="button" disabled>Redo</button>
-      <span id="save-status" class="status">Ready</span>
-      <button id="btn-save" type="button" class="primary">Save</button>
-      <button id="btn-export" type="button">JSON</button>
-      <a class="nav-link" href="./avatar-editor.html">Player</a>
-      <a class="nav-link" href="./play.html">Play →</a>
+      <div class="header-group">
+        <button id="btn-undo" type="button" disabled title="Rückgängig (Strg/⌘+Z)">↶</button>
+        <button id="btn-redo" type="button" disabled title="Wiederholen (Strg/⌘+Umschalt+Z)">↷</button>
+        <span id="save-status" class="status">Bereit</span>
+        <button id="btn-save" type="button" class="primary" title="Speichern (Strg/⌘+S)">Speichern</button>
+        <button id="btn-export" type="button" title="Als JSON exportieren">JSON</button>
+      </div>
+      <span class="divider"></span>
+      <div class="header-group">
+        <a class="nav-link" href="./avatar-editor.html">Avatar</a>
+        <a class="nav-link" href="./play.html">Spielen →</a>
+      </div>
     </header>
+
     <main>
+      <nav class="tool-dock" aria-label="Editor-Werkzeuge">
+        <section class="tool-section">
+          <h2>Ansicht &amp; Karte</h2>
+          <div class="tool-grid">
+            <button id="btn-fit-hole" type="button" title="Loch einpassen (F)">Loch</button>
+            <button id="btn-fit-course" type="button" title="Ganzen Platz einpassen">Platz</button>
+            <button id="btn-toggle-contours" type="button" aria-pressed="false">Höhen</button>
+            <button id="btn-green-heights" type="button">Grün</button>
+          </div>
+          <label class="dock-field">
+            <span>Referenzkarte</span>
+            <select id="overlay-select" aria-label="Referenzkarte">
+              <option value="none">Aus</option>
+              <option value="satellite">Satellit</option>
+              <option value="sketch">Skizze</option>
+            </select>
+          </label>
+          <label class="dock-field">
+            <span>Deckkraft</span>
+            <input id="overlay-opacity" type="range" min="0.15" max="1" step="0.05" value="1" aria-label="Referenz-Deckkraft" />
+          </label>
+          <label class="dock-check">
+            <input id="outline-only" type="checkbox" />
+            <span>Nur Umrisse</span>
+          </label>
+        </section>
+
+        <section class="tool-section">
+          <h2>Gelände &amp; Kontur</h2>
+          <div class="tool-stack">
+            <button id="btn-add-fairway" type="button">+ Fairway-Punkt</button>
+            <button id="btn-reshape-fairway" type="button">Fairway-Kontur</button>
+            <button id="btn-reshape-green" type="button">Grün-Kontur</button>
+            <button id="btn-add-height" type="button">+ Höhenpunkt</button>
+            <button id="btn-edit-track" type="button">Innenbahn</button>
+            <button id="btn-edit-outer-track" type="button">Außenbahn</button>
+            <button id="btn-edit-coast" type="button">Küstenlinie</button>
+          </div>
+        </section>
+
+        <section class="tool-section">
+          <h2>Hinzufügen</h2>
+          <div class="tool-grid">
+            <button id="btn-add-bunker" type="button">+ Bunker</button>
+            <button id="btn-add-water" type="button">+ Wasser</button>
+            <button id="draw-path" type="button">+ Weg</button>
+            <button id="draw-forest" type="button">+ Wald</button>
+            <button id="btn-add-tree" type="button">+ Baum</button>
+            <button id="btn-add-bush" type="button">+ Busch</button>
+          </div>
+          <button id="btn-add-deep-rough" type="button">+ Deep Rough</button>
+        </section>
+
+        <section class="tool-section">
+          <h2>Schnellauswahl</h2>
+          <label class="dock-field">
+            <span>Bauwerk / Asset</span>
+            <select id="structure-select" aria-label="Bauwerk wählen"></select>
+          </label>
+          <label class="dock-field">
+            <span>Wald / Deep Rough</span>
+            <select id="rough-select" aria-label="Wald oder Deep Rough wählen"></select>
+          </label>
+        </section>
+      </nav>
+
       <div class="map-wrap">
         <canvas id="map-canvas"></canvas>
-        <div class="map-overlay-bar">
-          <label for="overlay-select">Reference:</label>
-          <select id="overlay-select" aria-label="Reference Map Overlay">
-            <option value="none">Overlay: Off</option>
-            <option value="satellite">Satellite</option>
-            <option value="sketch">Sketch</option>
-          </select>
-          <input
-            id="overlay-opacity"
-            type="range"
-            min="0.15"
-            max="1"
-            step="0.05"
-            value="1"
-            aria-label="Reference Overlay Opacity"
-          />
-          <label><input id="outline-only" type="checkbox"> Outlines only</label>
-          <button id="btn-fit-hole" type="button">Fit hole</button>
-          <button id="btn-fit-course" type="button">Fit course</button>
+        <div id="path-tools" class="map-draft-bar" hidden>
+          <span id="draft-help"></span>
+          <button id="path-back" type="button">Zurück</button>
+          <button id="path-finish" type="button" class="primary">Fertig</button>
+          <button id="path-cancel" type="button">Abbrechen</button>
         </div>
         <div id="track-warning" class="map-hint track-warning" role="status" hidden></div>
         <div id="terrain-hint" class="map-hint" hidden>
-          <strong id="height-value"></strong><br>
-          <span id="height-step"></span> · Pfeile bergab ·
+          <strong id="height-value"></strong> · <span id="height-step"></span> · Pfeile bergab ·
           <span style="color:#90f4c5">bis 2 %</span> /
           <span style="color:#ffdc75">bis 4 %</span> /
           <span style="color:#ff9087">über 4 %</span>
         </div>
-        <div id="map-help" class="map-hint">Click to select · Drag handles/contour points · Scroll to zoom · Right-drag or Alt+drag to pan</div>
+        <div id="map-help" class="map-hint">Klick: Auswählen · Ziehen: Punkte verschieben · Scroll: Zoom · Rechts-/Alt+Ziehen: Karte schieben · F: Loch</div>
       </div>
+
       <aside class="sidebar">
         <div class="preview-box">
           <canvas id="preview-canvas"></canvas>
-          <div class="preview-label">Live 3D Preview (drag to orbit)</div>
+          <div class="preview-label">3D-Vorschau (ziehen zum Drehen)</div>
         </div>
         <div class="feature-bar">
-          <label for="feature-select">Feature</label>
+          <label for="feature-select">Element</label>
           <select id="feature-select"></select>
-          <button id="btn-focus-feature" type="button">Focus</button>
+          <button id="btn-focus-feature" type="button">Fokus</button>
         </div>
         <div id="inspector" class="inspector"></div>
       </aside>

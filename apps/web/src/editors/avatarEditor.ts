@@ -30,6 +30,12 @@ class AvatarEditorApp {
   private clubIndex = 0;
   private lastMs = performance.now();
   private elapsedSec = 0;
+  private orbiting = false;
+  private dirtyFrames = 45;
+
+  private markDirty(frames = 6): void {
+    if (frames > this.dirtyFrames) this.dirtyFrames = frames;
+  }
 
   private readonly statusEl = document.getElementById('save-status') as HTMLSpanElement;
   private readonly statsEl = document.getElementById('stage-stats') as HTMLDivElement | null;
@@ -40,13 +46,14 @@ class AvatarEditorApp {
     if (!this.statsEl) return;
     const { triangles, meshes } = this.avatar.getStats();
     const tier = this.avatar.getQuality();
-    const tierLabel = tier === 'tv' ? 'Performance' : tier === 'medium' ? 'Medium' : 'High';
-    this.statsEl.textContent = `${triangles.toLocaleString('de-DE')} tris · ${meshes} meshes · ${tierLabel}`;
+    const tierLabel = tier === 'tv' ? 'Performance' : tier === 'medium' ? 'Mittel' : 'Hoch';
+    this.statsEl.textContent = `${triangles.toLocaleString('de-DE')} Dreiecke · ${meshes} Meshes · ${tierLabel}`;
   }
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     this.scene.add(new THREE.HemisphereLight('#f8fafc', '#3b6e44', 1.65));
     const keyLight = new THREE.DirectionalLight('#fff8eb', 1.9);
@@ -120,11 +127,14 @@ class AvatarEditorApp {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-pose]')) {
       button.addEventListener('click', () => {
         this.showPose(Number(button.dataset.pose), button.textContent ?? '');
+        for (const poseBtn of document.querySelectorAll<HTMLButtonElement>('[data-pose]')) {
+          poseBtn.setAttribute('aria-pressed', String(poseBtn === button));
+        }
       });
     }
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-camera]')) {
       button.addEventListener('click', () => {
-        if (this.frontView) this.showPose(0, 'Address');
+        if (this.frontView) this.showPose(0, 'Setup');
         this.gripCloseUp = button.dataset.camera === 'grip';
         this.orbitYaw = this.gripCloseUp ? 1.2 : Number(button.dataset.camera);
         this.orbitPitch = this.gripCloseUp ? 0.38 : 0.24;
@@ -132,13 +142,18 @@ class AvatarEditorApp {
         for (const camera of document.querySelectorAll<HTMLButtonElement>('[data-camera]')) {
           camera.setAttribute('aria-pressed', String(camera === button));
         }
+        this.markDirty(12);
       });
     }
 
     document.getElementById('btn-play-swing')!.addEventListener('click', () => {
-      this.scrubValue.textContent = 'Playing';
+      this.scrubValue.textContent = 'Läuft …';
       this.frontView = false;
-      this.avatar.triggerSwing(0.9, 0, () => {}, () => this.showPose(0, 'Address'));
+      this.markDirty(90);
+      this.avatar.triggerSwing(0.9, 0, () => {}, () => {
+        this.showPose(0, 'Setup');
+        this.markDirty(12);
+      });
     });
 
     const bindRange = (id: string, valId: string, getter: (v: number) => void, suffix = '') => {
@@ -249,7 +264,7 @@ class AvatarEditorApp {
     }
 
     document.getElementById('btn-save')!.addEventListener('click', async () => {
-      this.statusEl.textContent = 'Saving...';
+      this.statusEl.textContent = 'Speichert …';
       try {
         const res = await fetch('/__dev/save-avatar', {
           method: 'POST',
@@ -257,10 +272,17 @@ class AvatarEditorApp {
           body: JSON.stringify(this.config)
         });
         this.statusEl.textContent = res.ok
-          ? 'Saved to avatarConfig.json'
-          : 'Save requires npm run dev (use Download JSON)';
+          ? 'In avatarConfig.json gespeichert'
+          : 'Speichern nur in npm run dev (JSON nutzen)';
       } catch {
-        this.statusEl.textContent = 'Save requires npm run dev (use Download JSON)';
+        this.statusEl.textContent = 'Speichern nur in npm run dev (JSON nutzen)';
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        document.getElementById('btn-save')?.click();
       }
     });
 
@@ -273,7 +295,7 @@ class AvatarEditorApp {
       a.download = 'avatarConfig.json';
       a.click();
       URL.revokeObjectURL(a.href);
-      this.statusEl.textContent = 'Downloaded avatarConfig.json';
+      this.statusEl.textContent = 'avatarConfig.json heruntergeladen';
     });
   }
 
@@ -287,11 +309,13 @@ class AvatarEditorApp {
       if (phase > 0.14) previewPhase = 0.14 + (phase - 0.14) * 0.55;
     }
     this.avatar.setScrubPose(previewPhase);
+    this.markDirty(10);
   }
 
   private applyAndRefresh(): void {
     this.avatar.applyConfig(this.config);
     this.alignAvatar();
+    this.markDirty(45);
     if (this.frontView && this.isTourPreset()) {
       this.avatar.showReference();
       this.updateStats();
@@ -342,27 +366,29 @@ class AvatarEditorApp {
   }
 
   private bindOrbit(): void {
-    let orbiting = false;
     let lastX = 0;
     let lastY = 0;
     this.canvas.addEventListener('pointerdown', (e) => {
-      orbiting = true;
+      this.orbiting = true;
       lastX = e.clientX;
       lastY = e.clientY;
+      this.markDirty(4);
     });
     window.addEventListener('pointermove', (e) => {
-      if (!orbiting) return;
+      if (!this.orbiting) return;
       this.orbitYaw -= (e.clientX - lastX) * 0.012;
       this.orbitPitch = Math.max(-0.15, Math.min(1.15, this.orbitPitch + (e.clientY - lastY) * 0.01));
       lastX = e.clientX;
       lastY = e.clientY;
+      this.markDirty(4);
     });
     window.addEventListener('pointerup', () => {
-      orbiting = false;
+      this.orbiting = false;
     });
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.orbitDist = Math.max(this.gripCloseUp ? 0.25 : 1.8, Math.min(this.gripCloseUp ? 1.2 : 6.0, this.orbitDist * (e.deltaY > 0 ? 1.08 : 0.92)));
+      this.markDirty(4);
     });
   }
 
@@ -372,12 +398,16 @@ class AvatarEditorApp {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.markDirty(4);
   }
 
   private loop = (nowMs: number): void => {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, (nowMs - this.lastMs) / 1000);
     this.lastMs = nowMs;
+    const active = this.orbiting || this.avatar.getIsSwinging() || !this.isTourPreset();
+    if (!active && this.dirtyFrames <= 0) return;
+    if (this.dirtyFrames > 0) this.dirtyFrames -= 1;
     this.elapsedSec += dt;
 
     this.avatar.update(dt, this.elapsedSec);
