@@ -684,7 +684,7 @@ function getSurfaceRestitution(surface: Contact): number {
     case 'track':
       return 0.37;
     case 'rough':
-      return 0.17;
+      return 0.23;
     case 'bunker':
       return 0.05;
     default:
@@ -721,7 +721,7 @@ function getSurfaceBounceDamp(surface: Contact): number {
     case 'bunker':
       return 0.18;
     case 'rough':
-      return 0.43;
+      return 0.56;
     case 'green':
       return 0.68;
     case 'fringe':
@@ -750,7 +750,7 @@ function getSurfaceFriction(surface: Contact): number {
     case 'track':
       return 4.0;
     case 'rough':
-      return 7.2;
+      return 5.2;
     case 'bunker':
       return 15.0;
     default:

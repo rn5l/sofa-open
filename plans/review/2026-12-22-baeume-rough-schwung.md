@@ -30,7 +30,7 @@ depends_on: [2026-12-22-wald-performance-oob]
 1. Schiefes Tannen-Asset (`PineTree_3.glb`, 18 % Seitenversatz) entfernen und durch typisch deutsche Baumarten (`PineTree_1/2`, `CommonTree_1/3`, `BirchTree_1`) ersetzen.
 2. Waldränder (`SummerWood.ts`, `Neighbourhood.ts`) dort detaillierter gestalten, wo genügend Leistungsreserve besteht (`high`: 6 Loben, Dortmund `tv`/`medium`: 3 Loben, Castrop `tv`/`medium`: 2 Loben; `belt()`: 8 Segmente + Schulterkronen + Unterholz).
 3. Chipper von der 75 %-Rough-Regel ausnehmen (`swingLimit(surface, club)`).
-4. Überziehen im Rough/Bunker dynamisch gestalten (kein fixer `breakout`, stattdessen sanft steigender Multiplikator für Abweichung/Spin/Slice; gerader Schlag bleibt gerade).
+4. Überziehen im Rough/Bunker dynamisch gestalten (kein fixer `breakout`, stattdessen sanft steigender Multiplikator für Abweichung/Spin/Slice; gerader Schlag bleibt gerade). Rough bremst natürlicher (`restitution 0.17 → 0.23`, `bounceDamp 0.43 → 0.56`, `friction 7.2 → 5.2`).
 5. TV-Schwungbalken links dauerhaft einblenden (unterhalb der Minimap, bei `in-flight`/`finished` ausgeblendet).
 6. Schwungsteuerung beruhigen (450 ms ruhiges Halten, 250 ms Probe-Sperrzeit, `0.72 rad/s` Schwungschwelle) und Schlagstärke primär über Ausholwinkel bestimmen.
 
