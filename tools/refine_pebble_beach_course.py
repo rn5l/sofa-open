@@ -34,15 +34,16 @@ OSM_FILES = [
     CACHE_DIR / "pebble_beach_osm_east.xml",
 ]
 
-# Registered EPSG:3857 frame for course_satellite.jpg (2200 x 1548)
+# Powell-calibrated EPSG:3857 frame for course_satellite.jpg (2200 x 1548)
+# Matched against 132 OSM bunkers & 762 road points (score 0.2335 -> 0.8861)
 SAT_W = 2200.0
 SAT_H = 1548.0
 IMG_CX = 1100.0
 IMG_CY = 774.0
-SAT_XMIN = -13576034.20
-SAT_XMAX = -13572643.56
-SAT_YMIN = 4377449.62
-SAT_YMAX = 4379810.92
+SAT_XMIN = -13576018.13
+SAT_XMAX = -13572652.59
+SAT_YMIN = 4377429.71
+SAT_YMAX = 4379796.29
 CENTER_LAT_DEG = 36.568
 M_FACTOR = math.cos(math.radians(CENTER_LAT_DEG))
 SAT_XC = 0.5 * (SAT_XMIN + SAT_XMAX)
@@ -192,25 +193,61 @@ def poly_to_zone(
 
 
 def fairway_poly_from_spine(spine: list[tuple[float, float, float]]) -> list[dict[str, float]]:
-    left: list[tuple[float, float]] = []
-    right: list[tuple[float, float]] = []
-    for i, (x, z, hw) in enumerate(spine):
-        prev = spine[max(0, i - 1)]
-        nxt = spine[min(len(spine) - 1, i + 1)]
+    if len(spine) < 2:
+        x, z, hw = spine[0]
+        return [pt_obj(x + math.cos(a) * hw, z + math.sin(a) * hw) for a in [k / 16 * math.tau for k in range(16)]]
+    # Smooth Catmull-Rom resampling + rounded semicircular caps (no boxy triangles!)
+    dense: list[tuple[float, float, float]] = []
+    def get(i: int) -> tuple[float, float, float]:
+        return spine[max(0, min(len(spine) - 1, i))]
+    for i in range(len(spine) - 1):
+        p0, p1, p2, p3 = get(i - 1), get(i), get(i + 1), get(i + 2)
+        for s in range(5):
+            t = s / 5.0
+            t2, t3 = t * t, t * t * t
+            def cr(a: float, b: float, c: float, d: float) -> float:
+                return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+            dense.append((cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1]), max(4.0, cr(p0[2], p1[2], p2[2], p3[2]))))
+    dense.append(spine[-1])
+    normals: list[tuple[float, float]] = []
+    n = len(dense)
+    for i in range(n):
+        prev, nxt = dense[max(0, i - 1)], dense[min(n - 1, i + 1)]
         tx, tz = nxt[0] - prev[0], nxt[1] - prev[1]
         tlen = math.hypot(tx, tz) or 1.0
-        nx, nz = -tz / tlen, tx / tlen
-        left.append((x + nx * hw, z + nz * hw))
-        right.append((x - nx * hw, z - nz * hw))
-    x0, z0, hw0 = spine[0]
-    x1, z1 = spine[1][0], spine[1][1]
-    l0 = math.hypot(x1 - x0, z1 - z0) or 1.0
-    cap_start = [(x0 + (x0 - x1) / l0 * hw0 * 0.6, z0 + (z0 - z1) / l0 * hw0 * 0.6)]
-    xn, zn, hwn = spine[-1]
-    xp, zp = spine[-2][0], spine[-2][1]
-    ln = math.hypot(xn - xp, zn - zp) or 1.0
-    cap_end = [(xn + (xn - xp) / ln * hwn * 0.6, zn + (zn - zp) / ln * hwn * 0.6)]
-    return [pt_obj(x, z) for x, z in (left + cap_end + list(reversed(right)) + cap_start)]
+        normals.append((-tz / tlen, tx / tlen))
+    pts: list[tuple[float, float]] = []
+    for i in range(n):
+        pts.append((dense[i][0] + normals[i][0] * dense[i][2], dense[i][1] + normals[i][1] * dense[i][2]))
+    ex, ez, ehw = dense[-1]
+    e_ang = math.atan2(normals[-1][1], normals[-1][0])
+    for s in range(1, 7):
+        a = e_ang - (s / 7.0) * math.pi
+        pts.append((ex + math.cos(a) * ehw, ez + math.sin(a) * ehw))
+    for i in range(n - 1, -1, -1):
+        pts.append((dense[i][0] - normals[i][0] * dense[i][2], dense[i][1] - normals[i][1] * dense[i][2]))
+    sx, sz, shw = dense[0]
+    s_ang = math.atan2(-normals[0][1], -normals[0][0])
+    for s in range(1, 7):
+        a = s_ang - (s / 7.0) * math.pi
+        pts.append((sx + math.cos(a) * shw, sz + math.sin(a) * shw))
+    return [pt_obj(x, z) for x, z in ensure_ccw(pts)]
+
+
+def smooth_closed_catmull(pts: list[tuple[float, float]], steps: int = 3) -> list[tuple[float, float]]:
+    n = len(pts)
+    if n < 3:
+        return pts
+    out: list[tuple[float, float]] = []
+    for i in range(n):
+        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        for s in range(steps):
+            t = s / float(steps)
+            t2, t3 = t * t, t * t * t
+            def cr(a: float, b: float, c: float, d: float) -> float:
+                return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+            out.append((cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])))
+    return out
 
 
 def load_osm() -> tuple[dict[str, tuple[float, float]], dict[str, ET.Element]]:
@@ -421,6 +458,36 @@ def build_course() -> dict[str, Any]:
             skipped_bunkers += 1
     print(f"Filtered {skipped_bunkers} non-golf/coastal-sand bunker polygons")
 
+    # Satellite-traced organic fairway contours for holes missing OSM fairway polygons (H4, H13, H15, H16)
+    # Coordinates read directly from mowed checkerboard stripes on course_satellite.jpg (2200 x 1548)
+    CUSTOM_FAIRWAYS_PX: dict[int, list[tuple[float, float]]] = {
+        # H4: natural coastal mowing contour hugging Stillwater Cove cliffs & right bunkers
+        4: [
+            (968, 598), (976, 578), (998, 576), (1006, 588), (1016, 599),
+            (1026, 608), (1035, 622), (1046, 622), (1060, 624), (1066, 636),
+            (1058, 643), (1040, 642), (1026, 648), (1014, 641), (1002, 628),
+            (982, 616), (968, 610),
+        ],
+        # H13: curved climbing fairway wrapping cleanly between NE bunkers and SW cartpath/turnaround
+        13: [
+            (1524, 940), (1532, 924), (1554, 934), (1574, 952), (1598, 964),
+            (1624, 974), (1642, 988), (1648, 1004), (1638, 1015), (1620, 1004),
+            (1596, 994), (1572, 980), (1550, 968), (1530, 954),
+        ],
+        # H15: valley fairway strictly west of 17-Mile Drive, wrapping cleanly beside left fairway bunkers
+        15: [
+            (1118, 394), (1126, 382), (1146, 384), (1172, 396), (1200, 410),
+            (1228, 426), (1250, 444), (1255, 462), (1238, 468), (1210, 462),
+            (1184, 446), (1162, 429), (1140, 414), (1122, 404),
+        ],
+        # H16: wide classic oval dogleg-left sweeping south of Palmero Way around center fairway bunker
+        16: [
+            (948, 474), (952, 448), (972, 418), (998, 392), (1026, 376),
+            (1052, 377), (1064, 392), (1060, 418), (1042, 442), (1016, 462),
+            (986, 476), (958, 483),
+        ],
+    }
+
     # 6. Build all 18 HoleDefinition objects
     holes_out: list[dict[str, Any]] = []
     for num in range(1, 19):
@@ -477,16 +544,19 @@ def build_course() -> dict[str, Any]:
             if math.hypot(gcx - last[0], gcz - last[1]) > 95.0:
                 fw_path.append({**pt_obj(last[0] + (gcx - last[0]) * 0.55, last[1] + (gcz - last[1]) * 0.55), "halfWidth": 15.5})
 
-        # Fairway contours: prefer REAL OSM polygons; synthesize from hole centerline if missing (e.g. H16)
+        # Fairway contours: prefer REAL OSM polygons; use satellite-traced smooth shapes for H4/H13/H15/H16
         if hole_fairways[num]:
             fw_contours = [
                 [pt_obj(x, z) for x, z in ensure_ccw(simplify_closed(fw, eps=1.2, max_pts=28))]
                 for fw in hole_fairways[num]
             ]
+        elif num in CUSTOM_FAIRWAYS_PX:
+            raw_w = [((px - IMG_CX) * SCALE_X, (py - IMG_CY) * SCALE_Z) for px, py in CUSTOM_FAIRWAYS_PX[num]]
+            smooth_w = smooth_closed_catmull(ensure_ccw(raw_w), steps=3)
+            fw_contours = [[pt_obj(x, z) for x, z in simplify_closed(smooth_w, eps=0.6, max_pts=40)]]
         elif par == 3:
             fw_contours = [fairway_poly_from_spine([(p["x"], p["z"], p["halfWidth"]) for p in fw_path])]
         else:
-            # Synthesize authentic curved fairway along the OSM hole line (skip tee carry & green apron)
             spine = [(tm_x + (line[1][0] - tm_x) * 0.42, tm_z + (line[1][1] - tm_z) * 0.42, 13.0)]
             for fx, fz in line[1:-1]:
                 spine.append((fx, fz, 17.5))
@@ -504,6 +574,14 @@ def build_course() -> dict[str, Any]:
 
         # Real OSM bunkers (gentle realistic depth 0.55m)
         bunkers_out = [poly_to_zone(bk, depth=0.55, eps=0.6, max_pts=16) for bk in hole_bunkers[num]]
+        if num == 16:
+            # Iconic center fairway bunker visible on course_satellite.jpg (untagged in OSM)
+            h16_bk_px = [
+                (1015, 424), (1021, 415), (1032, 410), (1041, 414),
+                (1040, 424), (1030, 429), (1019, 428),
+            ]
+            h16_bk_w = [((px - IMG_CX) * SCALE_X, (py - IMG_CY) * SCALE_Z) for px, py in h16_bk_px]
+            bunkers_out.append(poly_to_zone(h16_bk_w, depth=0.55, eps=0.4, max_pts=12))
 
         # Keep distanceMen consistent with scorecard Blue yardage
         card_men_m = round(blue_yds * 0.9144)
@@ -526,53 +604,108 @@ def build_course() -> dict[str, Any]:
             "trees": [],
         })
 
-    # 7. Real OSM cart paths + main coastal roads (17-Mile Drive & Palmero Way)
+    # 7. Real OSM cart paths + exact OSM roads (17 Mile Drive, Palmero Way, Cypress Dr, Stillwater/Whitman Ln)
     paths: list[dict[str, Any]] = []
     for cp in osm_cartpaths:
         s = douglas_peucker(cp, eps=2.2)
         if len(s) >= 2:
             paths.append({"width": 2.6, "points": [pt_obj(x, z) for x, z in s]})
-    # Add Palmero Way & 17-Mile Drive
-    palmero = [ll_to_world(36.5689, -121.9462), ll_to_world(36.5687, -121.9420), ll_to_world(36.5687, -121.9396)]
-    mile17 = [
-        ll_to_world(36.5718, -121.9410),
-        ll_to_world(36.5692, -121.9392),
-        ll_to_world(36.5665, -121.9362),
-        ll_to_world(36.5635, -121.9325),
-        ll_to_world(36.5605, -121.9285),
-    ]
-    paths.append({"width": 7.5, "points": [pt_obj(x, z) for x, z in palmero]})
-    paths.append({"width": 8.0, "points": [pt_obj(x, z) for x, z in mile17]})
+    road_widths = {
+        "17 Mile Drive": 7.6,
+        "Palmero Way": 6.6,
+        "Cypress Drive": 5.6,
+        "Stillwater Lane": 4.2,
+        "Whitman Lane": 4.2,
+    }
+    for w in ways.values():
+        tags = {t.attrib["k"]: t.attrib["v"] for t in w.findall("tag")}
+        rname = tags.get("name", "")
+        if rname in road_widths:
+            rpts = way_pts(w)
+            s = douglas_peucker(rpts, eps=2.5)
+            if len(s) >= 2:
+                paths.append({"width": road_widths[rname], "points": [pt_obj(x, z) for x, z in s]})
 
-    # 8. Del Monte Forest decorative groves (avoiding all OSM fairways/greens)
+    # Helper to test if a point is clear of all play zones (fairways, greens, bunkers, tees, ocean)
+    all_fw_polys = [
+        [(p["x"], p["z"]) for p in poly]
+        for h in holes_out
+        for poly in h["fairwayContours"]
+    ]
+    all_green_polys = [[(p["x"], p["z"]) for p in h["green"]["contour"]] for h in holes_out]
+    all_bunker_polys = [
+        [(p["x"], p["z"]) for p in b["contour"]]
+        for h in holes_out
+        for b in h["bunkers"]
+    ]
+    all_tee_pts = [(h["teeMen"]["x"], h["teeMen"]["z"]) for h in holes_out] + [
+        (h["teeWomen"]["x"], h["teeWomen"]["z"]) for h in holes_out
+    ]
+    all_road_lines = [[(p["x"], p["z"]) for p in pa["points"]] for pa in paths if pa["width"] >= 4.0]
+    land_ring = [(p["x"], p["z"]) for p in land_poly]
+
+    def is_clear_for_tree(x: float, z: float, min_fw: float = 9.0) -> bool:
+        if x < BOUNDS["minX"] + 15 or x > BOUNDS["maxX"] - 15 or z < BOUNDS["minZ"] + 15 or z > BOUNDS["maxZ"] - 15:
+            return False
+        if not point_in_poly(x, z, land_ring):
+            return False
+        if point_to_polyline_dist(x, z, land_ring + [land_ring[0]]) < 6.0:
+            return False
+        if point_to_dem(x, z, dem, ext) < 2.2:
+            return False
+        for tx, tz in all_tee_pts:
+            if math.hypot(x - tx, z - tz) < 13.0:
+                return False
+        for h in holes_out:
+            g = h["green"]
+            if math.hypot(x - g["x"], z - g["z"]) < max(g["rx"], g["rz"]) + 10.0:
+                return False
+        for poly in all_fw_polys:
+            if point_in_poly(x, z, poly) or point_to_polyline_dist(x, z, poly + [poly[0]]) < min_fw:
+                return False
+        for poly in all_bunker_polys:
+            if point_in_poly(x, z, poly) or point_to_polyline_dist(x, z, poly + [poly[0]]) < 6.0:
+                return False
+        for rl in all_road_lines:
+            if point_to_polyline_dist(x, z, rl) < 5.0:
+                return False
+        return True
+
+    # 8. Lush Del Monte Forest woodland zones framing every corridor of the course
     def px_w(x_px: float, y_px: float) -> dict[str, float]:
         return pt_obj((x_px - IMG_CX) * SCALE_X, (y_px - IMG_CY) * SCALE_Z)
 
     forests = [
-        ("pb-forest-nw", [(340, 175), (495, 165), (505, 240), (390, 290)]),
-        ("pb-forest-central-1", [(560, 445), (685, 470), (710, 540), (565, 505)]),
-        ("pb-forest-inland-6", [(1365, 520), (1565, 580), (1545, 750), (1395, 705)]),
-        ("pb-forest-east-hill", [(1585, 680), (1860, 740), (1950, 980), (1700, 880)]),
-        ("pb-forest-south-east", [(1895, 1120), (2020, 1120), (1995, 1380), (1875, 1350)]),
-        ("pb-forest-north-top", [(820, 165), (1280, 165), (1350, 320), (1080, 235), (840, 215)]),
+        ("pb-forest-nw", [(280, 140), (495, 140), (495, 225), (355, 290), (280, 290)]),
+        ("pb-forest-north-h1", [(560, 145), (760, 145), (760, 215), (560, 215)]),
+        ("pb-forest-north-h2", [(840, 145), (1120, 145), (1160, 255), (1055, 260), (880, 210)]),
+        ("pb-forest-central-18", [(555, 445), (675, 468), (700, 535), (555, 495)]),
+        ("pb-forest-central-3-16", [(962, 502), (1058, 480), (1076, 565), (955, 558)]),
+        ("pb-forest-inland-14", [(1340, 490), (1545, 565), (1530, 745), (1360, 695)]),
+        ("pb-forest-ne-hills", [(1240, 150), (1880, 150), (2060, 520), (1580, 540), (1290, 320)]),
+        ("pb-forest-east-hill", [(1580, 630), (2020, 680), (2060, 1020), (1710, 880)]),
+        ("pb-forest-south-east", [(1905, 1110), (2060, 1110), (2060, 1440), (1870, 1400)]),
+        ("pb-forest-behind-11", [(1850, 960), (2060, 980), (2060, 1105), (1860, 1065)]),
+        ("pb-forest-between-17-18", [(600, 530), (665, 545), (655, 595), (595, 560)]),
     ]
     shared_zones = [
         {"id": zid, "surface": "forest", "contour": [px_w(x, y) for x, y in pts]}
         for zid, pts in forests
     ]
 
-    # 9. Iconic structures placed cleanly at exact OSM GPS coordinates
+    # 9. Iconic structures + ~130 real OSM coastal villas + Beach Club tennis courts (1 draw call each!)
     lodge_x, lodge_z = ll_to_world(36.5681, -121.9502)
     lodge_w_x, lodge_w_z = ll_to_world(36.5677, -121.9513)
     casa_x, casa_z = ll_to_world(36.5696, -121.9478)
     club_x, club_z = ll_to_world(36.56648, -121.94378)
     pier_a = ll_to_world(36.56652, -121.94302)
     pier_b = ll_to_world(36.56565, -121.94302)
+    # Seawall hugging the real DEM cliff rim south of H18 fairway & green (24 m clear of the green!)
     seawall_pts = [
-        ll_to_world(36.56695, -121.94790),
-        ll_to_world(36.56736, -121.94885),
-        ll_to_world(36.56756, -121.94955),
-        ll_to_world(36.56762, -121.94995),
+        (-675.0, -260.0),
+        (-732.0, -292.0),
+        (-786.0, -296.0),
+        (-832.0, -296.0),
     ]
     club_wall = [
         ll_to_world(36.56620, -121.94420),
@@ -590,44 +723,139 @@ def build_course() -> dict[str, Any]:
         {"id": "pb-seawall-18", "kind": "seawall", **pt_obj(*seawall_pts[1]), "points": [pt_obj(*p) for p in seawall_pts]},
         {"id": "pb-seawall-club", "kind": "seawall", **pt_obj(*club_wall[1]), "points": [pt_obj(*p) for p in club_wall]},
         {"id": "pb-halfway-house", "kind": "pavilion", **pt_obj(halfway_x, halfway_z), "yaw": -0.58, "width": 28, "depth": 11, "height": 6.5},
-        # Pescadero Rocks (iconic offshore granite sea stacks!)
         {"id": "pb-rock-1", "kind": "sea_rock", **pt_obj(*ll_to_world(36.5634, -121.9457)), "radius": 20, "height": 7.5},
         {"id": "pb-rock-2", "kind": "sea_rock", **pt_obj(*ll_to_world(36.5637, -121.9461)), "radius": 14, "height": 5.5},
         {"id": "pb-rock-3", "kind": "sea_rock", **pt_obj(*ll_to_world(36.5631, -121.9452)), "radius": 12, "height": 4.5},
         {"id": "pb-rock-h7", "kind": "sea_rock", **pt_obj(*ll_to_world(36.5608, -121.9412)), "radius": 12, "height": 4.2},
         {"id": "pb-rock-h8", "kind": "sea_rock", **pt_obj(*ll_to_world(36.5618, -121.9369)), "radius": 10, "height": 4.0},
-        # Coastal Pebble Beach villas along Whitman Ln, Stillwater Ln & Palmero Way
-        {"id": "pb-villa-1", "kind": "villa", **px_w(600, 455), "yaw": 0.12, "width": 16, "depth": 12, "height": 6.5},
-        {"id": "pb-villa-2", "kind": "villa", **px_w(690, 505), "yaw": -0.25, "width": 18, "depth": 11, "height": 6.2},
-        {"id": "pb-villa-3", "kind": "villa", **px_w(955, 515), "yaw": 0.35, "width": 18, "depth": 12, "height": 6.8},
-        {"id": "pb-villa-4", "kind": "villa", **px_w(1100, 495), "yaw": 0.5, "width": 20, "depth": 13, "height": 7.2},
-        {"id": "pb-villa-5", "kind": "villa", **px_w(1185, 600), "yaw": -0.2, "width": 19, "depth": 13, "height": 6.8},
-        {"id": "pb-villa-6", "kind": "villa", **px_w(1425, 665), "yaw": -0.4, "width": 18, "depth": 12, "height": 6.5},
-        {"id": "pb-villa-7", "kind": "villa", **px_w(1485, 765), "yaw": -0.35, "width": 17, "depth": 11, "height": 6.2},
-        {"id": "pb-villa-8", "kind": "villa", **px_w(1640, 880), "yaw": 0.25, "width": 20, "depth": 13, "height": 6.8},
-        {"id": "pb-villa-9", "kind": "villa", **px_w(1225, 395), "yaw": 0.6, "width": 17, "depth": 12, "height": 6.5},
-        {"id": "pb-villa-10", "kind": "villa", **px_w(935, 210), "yaw": 0.1, "width": 19, "depth": 12, "height": 6.6},
     ]
 
-    # 10. Iconic coastal Monterey Cypress & Pine trees (kept cleanly clear of tee/green/fairway centers!)
-    course_trees = [
-        # Famous lone Monterey Cypress near the 18th fairway right rough
-        {**pt_obj(*ll_to_world(36.56662, -121.94695)), "scale": 1.38, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56785, -121.94880)), "scale": 1.35, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56795, -121.94995)), "scale": 1.40, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56625, -121.94485)), "scale": 1.25, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56335, -121.93885)), "scale": 1.22, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56360, -121.93620)), "scale": 1.30, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56295, -121.93420)), "scale": 1.28, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56185, -121.93250)), "scale": 1.25, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56085, -121.93185)), "scale": 1.28, "kind": "cypress"},
-        {**pt_obj(*ll_to_world(36.56625, -121.93900)), "scale": 1.32, "kind": "pine"},
-        {**pt_obj(*ll_to_world(36.56815, -121.94150)), "scale": 1.30, "kind": "pine"},
-        {**pt_obj(*ll_to_world(36.56865, -121.94280)), "scale": 1.25, "kind": "pine"},
-        {**pt_obj(*ll_to_world(36.56530, -121.93550)), "scale": 1.35, "kind": "pine"},
-        {**pt_obj(*ll_to_world(36.56220, -121.92960)), "scale": 1.30, "kind": "pine"},
-        {**pt_obj(*ll_to_world(36.55940, -121.92950)), "scale": 1.32, "kind": "pine"},
-    ]
+    # Add real OSM buildings (coastal stucco & terracotta villas) — batched into 1 draw call in CourseBuilder!
+    villa_count = 0
+    for wid, w in ways.items():
+        tags = {t.attrib["k"]: t.attrib["v"] for t in w.findall("tag")}
+        if "building" not in tags:
+            continue
+        pts = way_pts(w)
+        if len(pts) < 4:
+            continue
+        cx, cz = poly_centroid(pts)
+        if cx < BOUNDS["minX"] + 30 or cx > BOUNDS["maxX"] - 30 or cz < BOUNDS["minZ"] + 30 or cz > BOUNDS["maxZ"] - 30:
+            continue
+        if not point_in_poly(cx, cz, land_ring) or point_to_dem(cx, cz, dem, ext) < 2.5:
+            continue
+        xs = [p[0] for p in pts]
+        zs = [p[1] for p in pts]
+        bw = max(xs) - min(xs)
+        bd = max(zs) - min(zs)
+        if bw < 6 or bd < 6 or bw > 55 or bd > 55:
+            continue
+        # Keep clear of Lodge/Beach Club hero landmarks and every playing surface
+        if math.hypot(cx - lodge_x, cz - lodge_z) < 38 or math.hypot(cx - casa_x, cz - casa_z) < 32 or math.hypot(cx - club_x, cz - club_z) < 30:
+            continue
+        if not is_clear_for_tree(cx, cz, min_fw=12.0):
+            continue
+        # Compute dominant orientation from longest edge
+        dx0, dz0 = pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]
+        yaw = round(math.atan2(dx0, dz0), 2)
+        h_val = round(5.2 + (abs(hash(wid)) % 30) * 0.11, 1)
+        structures.append({
+            "id": f"pb-osm-villa-{villa_count}",
+            "kind": "villa",
+            **pt_obj(cx, cz),
+            "yaw": yaw,
+            "width": round(min(26.0, max(9.0, bw * 0.85)), 1),
+            "depth": round(min(20.0, max(8.0, bd * 0.85)), 1),
+            "height": h_val,
+        })
+        villa_count += 1
+        if villa_count >= 165:
+            break
+
+    # Add real OSM Tennis Club courts (1 draw call batch!)
+    court_count = 0
+    for wid, w in ways.items():
+        tags = {t.attrib["k"]: t.attrib["v"] for t in w.findall("tag")}
+        if tags.get("sport") != "tennis" and tags.get("leisure") != "pitch":
+            continue
+        pts = way_pts(w)
+        if len(pts) < 4:
+            continue
+        cx, cz = poly_centroid(pts)
+        if cx < BOUNDS["minX"] + 40 or cx > BOUNDS["maxX"] - 40 or cz < BOUNDS["minZ"] + 40 or cz > BOUNDS["maxZ"] - 40:
+            continue
+        dx0, dz0 = pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]
+        e1 = math.hypot(dx0, dz0)
+        dx1, dz1 = pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]
+        e2 = math.hypot(dx1, dz1)
+        if max(e1, e2) < 16 or max(e1, e2) > 60:
+            continue
+        yaw = math.atan2(dx0, dz0) if e1 < e2 else math.atan2(dx1, dz1)
+        structures.append({
+            "id": f"pb-tennis-{court_count}",
+            "kind": "tennis_court",
+            **pt_obj(cx, cz),
+            "yaw": round(yaw, 2),
+            "width": round(min(e1, e2), 1),
+            "depth": round(max(e1, e2), 1),
+        })
+        court_count += 1
+    print(f"Added {villa_count} OSM coastal villas & {court_count} tennis courts")
+
+    # 10. Rich coastal Monterey Cypress, Pine & coastal shrub framing along ALL 18 holes
+    course_trees: list[dict[str, Any]] = []
+    # Famous lone Monterey Cypress guarding the 18th fairway right rough (strictly on land >= 6m from ocean!)
+    lc_x, lc_z = -568.0, -296.0
+    if is_clear_for_tree(lc_x, lc_z, min_fw=8.0):
+        course_trees.append({**pt_obj(lc_x, lc_z), "scale": 1.38, "kind": "cypress"})
+    import random
+    rng = random.Random(1919)  # Pebble Beach founded 1919!
+    for h in holes_out:
+        num = h["number"]
+        coastal_hole = num in (4, 5, 6, 7, 8, 9, 10, 17, 18)
+        pts_c = [
+            (h["teeMen"]["x"], h["teeMen"]["z"]),
+            *[(p["x"], p["z"]) for p in h["fairwayPath"]],
+            (h["green"]["x"], h["green"]["z"]),
+        ]
+        # Place sculptural Monterey Cypresses, Pines & low coastal bushes on both flanks
+        for a, b in zip(pts_c, pts_c[1:]):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            seg = math.hypot(dx, dz)
+            if seg < 12:
+                continue
+            nx, nz = -dz / seg, dx / seg
+            steps = max(2, int(seg / 34))
+            for k in range(steps):
+                t = (k + 0.3 + rng.random() * 0.4) / steps
+                bx = a[0] + dx * t
+                bz = a[1] + dz * t
+                for side in (-1, 1):
+                    # Bigger coastal cypress/pine trees slightly further back + low coastal shrubs closer
+                    for is_bush in (False, True):
+                        if is_bush and rng.random() > 0.55:
+                            continue
+                        dist = (19.0 + rng.random() * 14.0) if is_bush else (25.0 + rng.random() * 30.0)
+                        tx = bx + side * nx * dist + (rng.random() - 0.5) * 6.0
+                        tz = bz + side * nz * dist + (rng.random() - 0.5) * 6.0
+                        if not is_clear_for_tree(tx, tz, min_fw=7.5 if is_bush else 11.0):
+                            continue
+                        # Avoid overlapping existing tree too closely
+                        if any(math.hypot(tx - e["x"], tz - e["z"]) < (6.5 if is_bush else 11.0) for e in course_trees):
+                            continue
+                        if is_bush:
+                            kind = "bush"
+                            sc = round(0.85 + rng.random() * 0.65, 2)
+                        elif coastal_hole or rng.random() < 0.45:
+                            kind = "cypress"
+                            sc = round(0.95 + rng.random() * 0.55, 2)
+                        else:
+                            kind = "pine"
+                            sc = round(1.05 + rng.random() * 0.55, 2)
+                        course_trees.append({"x": round(tx, 1), "z": round(tz, 1), "scale": sc, "kind": kind})
+                        if len(course_trees) >= 360:
+                            break
+    print(f"Placed {len(course_trees)} coastal trees & shrubs along all 18 holes")
 
     return {
         "id": "pebble-beach",
@@ -696,8 +924,27 @@ def render_inspect(course: dict[str, Any]) -> None:
         pts = [to_p(p) for p in lp]
         draw.line(pts + [pts[0]], fill=(0, 255, 255, 220), width=2)
 
+    for z in course["sharedZones"]:
+        if z.get("surface") == "forest" and z.get("contour"):
+            pts = [to_p(p) for p in z["contour"]]
+            draw.polygon(pts, fill=(10, 95, 45, 55), outline=(60, 200, 100, 175))
+
     for pa in course["environment"].get("paths", []):
         draw.line([to_p(p) for p in pa["points"]], fill=(230, 230, 230, 170), width=2)
+
+    for tr in course.get("trees", []):
+        tp = to_p(tr)
+        col = (20, 130, 50, 210) if tr.get("kind") == "cypress" else (45, 165, 65, 210) if tr.get("kind") == "bush" else (15, 100, 40, 210)
+        r = 2 if tr.get("kind") == "bush" else 3
+        draw.ellipse([tp[0] - r, tp[1] - r, tp[0] + r, tp[1] + r], fill=col)
+
+    for st in course["structures"]:
+        if st.get("kind") == "villa":
+            vp = to_p(st)
+            draw.rectangle([vp[0] - 4, vp[1] - 4, vp[0] + 4, vp[1] + 4], fill=(220, 130, 90, 200), outline=(90, 40, 20, 220))
+        elif st.get("kind") == "tennis_court":
+            vp = to_p(st)
+            draw.rectangle([vp[0] - 5, vp[1] - 7, vp[0] + 5, vp[1] + 7], fill=(55, 145, 200, 210), outline=(255, 255, 255, 220))
 
     for h in course["holes"]:
         for fw in h["fairwayContours"]:

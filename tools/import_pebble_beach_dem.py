@@ -28,10 +28,10 @@ CACHE_DIR = REPO_ROOT / "tools/dgm1/cache"
 # Registered EPSG:3857 bounds of apps/web/public/pebble-beach/course_satellite.jpg (2200 x 1548)
 SAT_W = 2200
 SAT_H = 1548
-SAT_XMIN = -13576034.20
-SAT_XMAX = -13572643.56
-SAT_YMIN = 4377449.62
-SAT_YMAX = 4379810.92
+SAT_XMIN = -13576018.13
+SAT_XMAX = -13572652.59
+SAT_YMIN = 4377429.71
+SAT_YMAX = 4379796.29
 CENTER_LAT_DEG = 36.568
 M_FACTOR = math.cos(math.radians(CENTER_LAT_DEG))
 

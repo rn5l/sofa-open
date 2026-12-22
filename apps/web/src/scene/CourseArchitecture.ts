@@ -253,6 +253,76 @@ export function coastalVilla(w: number, d: number, h: number, tv: boolean): THRE
   return b.mesh(tv);
 }
 
+/** Unit-scaled coastal villa geometry for batched InstancedMesh rendering (1 draw call for 100+ houses). */
+export function buildCoastalVillaBatch(
+  villas: ReadonlyArray<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }>,
+  tv: boolean
+): THREE.InstancedMesh {
+  const b = new PaintedParts();
+  b.box('#efe5d2', 0, 0.5, 0, 1.0, 1.0, 1.0);
+  b.box('#d9ccb2', 0, 1.03, 0, 1.06, 0.06, 1.06);
+  const roof = new THREE.ConeGeometry(0.76, 0.52, 4);
+  roof.rotateY(Math.PI / 4);
+  b.add(roof, '#a85a3a', 0, 1.31, 0);
+  if (!tv) {
+    for (const side of [-1, 1]) {
+      for (const wx of [-0.28, 0, 0.28]) {
+        b.box('#3b4e5a', wx, 0.56, side * 0.51, 0.15, 0.30, 0.03);
+      }
+    }
+  }
+  const geo = b.geometry();
+  const mat = tv
+    ? new THREE.MeshLambertMaterial({ vertexColors: true })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+  const mesh = new THREE.InstancedMesh(geo, mat, villas.length);
+  mesh.castShadow = !tv;
+  mesh.receiveShadow = !tv;
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const palette = [0xffffff, 0xf7eee0, 0xf0e6d8, 0xe8dfd0, 0xfaf3e8];
+  villas.forEach((v, i) => {
+    dummy.position.set(v.x, v.y - 0.5, v.z);
+    dummy.rotation.set(0, v.yaw, 0);
+    dummy.scale.set(v.w, v.h, v.d);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, tint.setHex(palette[i % palette.length]));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/** Pebble Beach Tennis Club hard court with crisp white lines (1 draw call). */
+export function buildTennisCourtsBatch(
+  courts: ReadonlyArray<{ x: number; y: number; z: number; yaw: number; w: number; d: number }>,
+  tv: boolean
+): THREE.InstancedMesh {
+  const b = new PaintedParts();
+  b.box('#4d6b56', 0, 0.06, 0, 1.0, 0.12, 1.0); // Outer apron
+  b.box('#356782', 0, 0.13, 0, 0.62, 0.04, 0.72); // Inner court blue
+  b.box('#f2f4f0', 0, 0.16, 0, 0.64, 0.02, 0.025); // Center net line
+  const geo = b.geometry();
+  const mat = tv
+    ? new THREE.MeshLambertMaterial({ vertexColors: true })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
+  const mesh = new THREE.InstancedMesh(geo, mat, courts.length);
+  mesh.receiveShadow = !tv;
+  const dummy = new THREE.Object3D();
+  courts.forEach((c, i) => {
+    dummy.position.set(c.x, c.y + 0.02, c.z);
+    dummy.rotation.set(0, c.yaw, 0);
+    dummy.scale.set(c.w, 1, c.d);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
 /**
  * Iconic octagonal/round wooden Marine Golf Club Sylt clubhouse (reference_image3.jpg):
  * warm honey-larch vertical timber facade, standing-seam zinc pyramidal roof,

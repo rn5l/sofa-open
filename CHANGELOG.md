@@ -4,6 +4,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Pebble Beach — Exakte Satelliten-Kalibrierung, Fairways H4/H13/H15/H16 & Üppige Umgebung](plans/review/2026-12-22-pebble-beach-polish-env.md)
+
+- [tools] `tools/refine_pebble_beach_course.py`, `tools/import_pebble_beach_dem.py`: Satelliten-Rahmen per Powell-Optimierung gegen `132` OSM-Bunker & `762` Straßenpunkte exakt kalibriert (Score `0,2335 → 0,8861`; korrigiert `dy = -13,87 m`, `dx = +2,83 m`). USGS-3DEP-Heightmap (`pebble-beach.heightmap.json`, `596×476`, `122,0 KB` zlib) auf den identischen Rahmen neu exportiert.
+- [tools] **Fairways H4, H13, H15, H16 & Straßen:** Die vier geraden Rechteck-Fallbacks durch direkt entlang der gemähten Satelliten-Streifen nachgezeichnete, per geschlossenem Catmull-Rom-Spline geglättete Fairways ersetzt (inkl. fehlendem zentralen Fairway-Bunker auf **Loch 16**, `118` Bunker gesamt) sowie `fairway_poly_from_spine` mit gerundeten Endkappen ausgestattet. Hartcodierte 3-Punkt-Linien durch echte OSM-`highway`-Wege (`17 Mile Drive`, `Palmero Way`, `Cypress Drive`, `Stillwater Lane`, `Whitman Lane`) ersetzt — keine falsche graue Linie mehr quer über die Tennisplätze!
+- [tools] **Dichte Küstenumgebung & Loch-18-Fix:** `11` Del-Monte-Forest-Waldflächen (inkl. freigeschnittenem `pb-forest-central-3-16`), `165` echte OSM-Küstenvillen, `12` Beach-&-Tennis-Club-Plätze und `317` Monterey-Zypressen, Kiefern & Küstensträucher entlang aller 18 Löcher (`0` Bäume im Wasser / `< 5,5 m` zur Küste). `pb-seawall-18` auf den echten DEM-Klippenrand `21,6 m` südlich des 18. Grüns verlegt und die im Meer stehende 18.-Fairway-Zypresse auf Land versetzt.
+- [golf-core] `packages/golf-core/src/types/golf.ts`: Strukturtyp `'tennis_court'` ergänzt.
+- [web] `apps/web/src/scene/CourseArchitecture.ts`, `CourseBuilder.ts`: Ein-Draw-Call-`InstancedMesh`-Batches `buildCoastalVillaBatch()` und `buildTennisCourtsBatch()` (TV-Budget-konform, 1 Draw Call je Batch).
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Castrop/Dortmund-OB, Pebble-Beach- & Sylt-Checks, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.144,29 kB` gzip), `npm run build`, Kontroll-Overlays (`tools/dgm1/out/pb_inspect_*.jpg`) sowie Browser-Sichtprüfung (`course-editor.html` H4/H13/H15/H16/Tennisplätze + `play.html` Loch 16, 4, 18, 7 — inkl. Nachprüfung Loch 18 nach Seawall-/Zypressen-Fix, `0` Konsolenfehler). TV-Cast-Abnahme nach Push auf `main` offen.
+- **Offen:** Echte TV-Cast-Sichtprüfung; optionale Nachbearbeitung der Standard-Abschlagausrichtung auf Dogleg-Par-5s (`H18`) sowie Fensterdetails an der Rückseite des Beach Clubs.
+
 ## 2026-12-22 — [Marine Golf Club Sylt — Neuer 18-Loch-Links-Course, LVermGeo-SH-DGM1 & Sylt-Assets](plans/review/2026-12-22-sylt-course.md)
 
 - [tools] `tools/import_sylt_dem.py`: Amtliche **1-m-DGM1-Höhendaten** des LVermGeo Schleswig-Holstein (`CC BY 4.0`, Stand 2024, Kacheln `32_456..458_6086..6087`) über Grünweg, Links-Teich, Bachlauf und Sportplatz-Oval sub-metergenau auf `course_satellite.jpg` (`2200×1451`, `scale = 0,64134 m/px`, `rot = 0,792°`) registriert und als `pred2d-varint` (`689×497`, `2,5 m`, `178,8 KB` zlib, Spanne `22,50 m`) nach `packages/golf-core/src/course/sylt.heightmap.json` exportiert.

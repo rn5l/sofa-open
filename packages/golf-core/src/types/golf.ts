@@ -101,6 +101,7 @@ export interface StructureEntity {
     | 'pier'
     | 'sea_rock'
     | 'villa'
+    | 'tennis_court'
     | 'sylt_clubhouse'
     | 'sylt_shelter'
     | 'sylt_hangar'

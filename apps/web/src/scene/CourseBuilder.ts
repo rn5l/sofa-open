@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { WoodlandGrid } from './SummerWood';
 import { neighbourhood } from './Neighbourhood';
 import {
+  buildCoastalVillaBatch,
+  buildTennisCourtsBatch,
   coastalPier,
   coastalSeaRock,
-  coastalVilla,
   dortmundGrandstand,
   PaintedParts,
   syltClubhouse,
@@ -967,6 +968,8 @@ export class CourseBuilder {
     const frame = '#36494a';
     const pane = this.theme.id === 'golden-hour' ? '#ab9672' : '#66858d';
     const practiceSpots: Array<[number, number]> = [];
+    const villaBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }> = [];
+    const courtBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number }> = [];
 
     const buildStructure = (st: StructureEntity) => {
       if (st.kind === 'practice_flag') {
@@ -1103,10 +1106,24 @@ export class CourseBuilder {
         rock.position.set(st.x, 0, st.z);
         this.backdropGroup.add(rock);
       } else if (st.kind === 'villa') {
-        const villa = coastalVilla(st.width ?? 18, st.depth ?? 12, st.height ?? 6.5, tv);
-        villa.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.3, st.z);
-        villa.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(villa);
+        villaBatch.push({
+          x: st.x,
+          y: sampleMacroTerrainHeight(st.x, st.z),
+          z: st.z,
+          yaw: st.yaw ?? 0,
+          w: st.width ?? 16,
+          d: st.depth ?? 12,
+          h: st.height ?? 6.2
+        });
+      } else if (st.kind === 'tennis_court') {
+        courtBatch.push({
+          x: st.x,
+          y: sampleMacroTerrainHeight(st.x, st.z),
+          z: st.z,
+          yaw: st.yaw ?? 0,
+          w: st.width ?? 18,
+          d: st.depth ?? 34
+        });
       } else if (st.kind === 'sylt_clubhouse') {
         const club = syltClubhouse(st.radius ?? 15.5, st.height ?? 5.2, tv);
         club.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.25, st.z);
@@ -1131,6 +1148,12 @@ export class CourseBuilder {
 
     for (const st of course.structures ?? []) {
       buildStructure(st);
+    }
+    if (villaBatch.length > 0) {
+      this.backdropGroup.add(buildCoastalVillaBatch(villaBatch, tv));
+    }
+    if (courtBatch.length > 0) {
+      this.backdropGroup.add(buildTennisCourtsBatch(courtBatch, tv));
     }
 
     if (practiceSpots.length > 0) {
