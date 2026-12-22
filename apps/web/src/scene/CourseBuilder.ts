@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WoodlandGrid } from './SummerWood';
 import { neighbourhood } from './Neighbourhood';
-import { dortmundGrandstand, PaintedParts } from './CourseArchitecture';
+import { coastalPier, coastalSeaRock, coastalVilla, dortmundGrandstand, PaintedParts } from './CourseArchitecture';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   getActiveCourse,
@@ -745,14 +745,17 @@ export class CourseBuilder {
           varying vec3 vWorldPos;
           void main() {
             vec2 p = vWorldPos.xz;
-            float w1 = sin(p.x * 0.055 + p.y * 0.022 + uTime * 1.15);
-            float w2 = sin(-p.x * 0.031 + p.y * 0.072 - uTime * 0.95);
-            float w3 = sin(p.x * 0.095 + p.y * 0.088 + uTime * 1.45);
-            float swell = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
-            float crest = smoothstep(0.74, 0.98, swell);
-            float distFade = smoothstep(420.0, 2100.0, length(p));
-            vec3 waterCol = mix(uShallowOcean, uDeepOcean, 0.28 + 0.58 * smoothstep(220.0, 1050.0, length(p)));
-            waterCol += vec3(0.32, 0.42, 0.48) * (swell * 0.14 + crest * 0.20);
+            // Rotated organic swell harmonics (avoids visible checkerboard dot grid)
+            float w1 = sin(dot(p, vec2(0.032, 0.019)) + uTime * 1.1);
+            float w2 = sin(dot(p, vec2(-0.021, 0.044)) - uTime * 0.85);
+            float w3 = sin(dot(p, vec2(0.068, -0.052)) + uTime * 1.35);
+            float w4 = sin(dot(p, vec2(0.015, -0.088)) - uTime * 0.95);
+            float swell = (w1 * 0.36 + w2 * 0.28 + w3 * 0.20 + w4 * 0.16) * 0.5 + 0.5;
+            float crest = smoothstep(0.76, 0.98, swell);
+            float distFade = smoothstep(550.0, 2200.0, length(p));
+            float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
+            vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
+            waterCol += vec3(0.14, 0.26, 0.32) * swell * 0.18 + vec3(0.45, 0.56, 0.60) * crest * 0.20;
             waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
             gl_FragColor = vec4(waterCol, 1.0);
           }
@@ -936,11 +939,11 @@ export class CourseBuilder {
     const castLandmarkShadow = true;
     const receiveLandmarkShadow = this.quality === 'high';
     const wallMat = this.makeCourseMat({
-      color: p.clubhouseWall,
+      color: isCoastal ? '#efe4ce' : p.clubhouseWall,
       roughness: isNordic ? 0.92 : 0.78
     });
     const roofMat = this.makeCourseMat({
-      color: p.clubhouseRoof,
+      color: isCoastal ? '#9f5639' : p.clubhouseRoof,
       roughness: isNordic ? 0.88 : 0.72
     });
     const glassMat = this.makeCourseMat({
@@ -1081,6 +1084,19 @@ export class CourseBuilder {
           seg.receiveShadow = receiveLandmarkShadow;
           this.backdropGroup.add(seg);
         }
+      } else if (st.kind === 'pier' && st.points && st.points.length >= 2) {
+        const seaY = env?.coastline?.seaLevelY ?? 0;
+        this.backdropGroup.add(coastalPier(st.points, seaY, tv));
+      } else if (st.kind === 'sea_rock') {
+        const seaY = env?.coastline?.seaLevelY ?? 0;
+        const rock = coastalSeaRock(st.radius ?? 14, st.height ?? 5, st.x * 0.13 + st.z * 0.07, seaY, tv);
+        rock.position.set(st.x, 0, st.z);
+        this.backdropGroup.add(rock);
+      } else if (st.kind === 'villa') {
+        const villa = coastalVilla(st.width ?? 18, st.depth ?? 12, st.height ?? 6.5, tv);
+        villa.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.3, st.z);
+        villa.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(villa);
       }
     };
 
@@ -2095,19 +2111,25 @@ export class CourseBuilder {
             surfCol = mix(surfCol, outerCol, outerMask * 0.92);
           }
 
-          // Coastal cliff rock strata & beach sand coves when coastal links terrain drops into the sea
+          // Coastal cliff rock strata & golden sandy beaches conformed cleanly to USGS terrain
           if (uHasCoastalCliffs > 0.5) {
             float slope = 1.0 - clamp(vWorldNormal.y, 0.0, 1.0);
-            float nearCoast = smoothstep(uSeaLevelY + 3.2, uSeaLevelY - 0.6, vWorldPos.y);
-            float beachMask = (1.0 - smoothstep(0.08, 0.24, slope)) * nearCoast * (1.0 - max(fairwayMask, greenMask));
-            vec3 beachCol = uColBeachSand * (0.94 + 0.08 * microN);
-            surfCol = mix(surfCol, beachCol, beachMask * 0.9);
+            float nearCoast = smoothstep(uSeaLevelY + 3.2, uSeaLevelY + 0.15, vWorldPos.y);
+            float beachMask = (1.0 - smoothstep(0.06, 0.22, slope)) * nearCoast * (1.0 - max(fairwayMask, greenMask));
+            vec3 beachCol = mix(vec3(0.76, 0.68, 0.50), vec3(0.92, 0.85, 0.68), smoothstep(uSeaLevelY + 0.1, uSeaLevelY + 1.6, vWorldPos.y));
+            beachCol *= (0.94 + 0.08 * microN);
+            surfCol = mix(surfCol, beachCol, beachMask * 0.94);
 
-            float rockMask = clamp(smoothstep(0.11, 0.32, slope) + smoothstep(uSeaLevelY + 2.5, uSeaLevelY - 1.5, vWorldPos.y) * smoothstep(0.06, 0.16, slope), 0.0, 1.0);
+            float steepCliff = smoothstep(0.065, 0.22, slope);
+            float lowShoreRock = smoothstep(uSeaLevelY + 3.6, uSeaLevelY - 0.6, vWorldPos.y) * smoothstep(0.035, 0.11, slope);
+            float rockMask = clamp(steepCliff + lowShoreRock, 0.0, 1.0);
             rockMask *= (1.0 - max(fairwayMask, greenMask));
-            float strata = 0.76 + 0.34 * ${cliffNoiseExpr};
-            vec3 cliffCol = uColCliffRock * strata;
-            surfCol = mix(surfCol, cliffCol, rockMask * 0.95);
+            float strata = 0.72 + 0.36 * ${cliffNoiseExpr};
+            float wetZone = smoothstep(uSeaLevelY + 3.8, uSeaLevelY + 0.4, vWorldPos.y);
+            vec3 sandstone = vec3(0.79, 0.66, 0.46) * strata;
+            vec3 darkGranite = vec3(0.25, 0.24, 0.22) * (0.85 + 0.22 * microN);
+            vec3 cliffCol = mix(mix(uColCliffRock * strata, sandstone, 0.68), darkGranite, wetZone * 0.82);
+            surfCol = mix(surfCol, cliffCol, rockMask * 0.96);
           }
 
           // Sunlit sandy shoreline collar outside pond water

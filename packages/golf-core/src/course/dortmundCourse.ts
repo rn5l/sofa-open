@@ -3,6 +3,7 @@ import castropHeightmap from './castrop.heightmap.json';
 import dortmundJson from './dortmund.course.json';
 import dortmundHeightmap from './dortmund.heightmap.json';
 import pebbleBeachJson from './pebble-beach.course.json';
+import pebbleBeachHeightmap from './pebble-beach.heightmap.json';
 import type {
   CoastlineSpec,
   CourseDefinition,
@@ -103,7 +104,11 @@ const COURSE_REGISTRY: Record<string, CourseDefinition> = {
     elevationNodes: [],
     heightmap: castropHeightmap as TerrainHeightmap
   }),
-  'pebble-beach': normalizeCourse(pebbleBeachJson as unknown as CourseDefinition)
+  'pebble-beach': normalizeCourse({
+    ...(pebbleBeachJson as unknown as CourseDefinition),
+    elevationNodes: [],
+    heightmap: pebbleBeachHeightmap as TerrainHeightmap
+  })
 };
 
 let activeCourse: CourseDefinition = COURSE_REGISTRY.dortmund;
@@ -130,7 +135,7 @@ export function getAvailableCourses(): Array<{ id: string; name: string; locatio
 }
 
 export function playableCourse(id: unknown): CourseDefinition | undefined {
-  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop')) return;
+  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach')) return;
   return COURSE_REGISTRY[id];
 }
 

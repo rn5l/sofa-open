@@ -361,36 +361,51 @@ function createNordicCanopyGeo(kind: TreeInstanceInput['kind'], bottomHex: strin
 
 function createCypressTrunkGeo(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const main = new THREE.CylinderGeometry(0.022, 0.048, 0.58, 7);
-  main.rotateZ(-0.18);
-  main.translate(0.045, 0.28, 0);
-  parts.push(main);
+  // Wind-swept leaning Monterey Cypress trunk + sculptural spreading limbs
+  const base = new THREE.CylinderGeometry(0.03, 0.062, 0.34, 7);
+  base.rotateZ(-0.14);
+  base.translate(0.02, 0.16, 0);
+  parts.push(base);
 
-  const limbL = new THREE.CylinderGeometry(0.012, 0.022, 0.28, 6);
-  limbL.rotateZ(0.55);
-  limbL.translate(-0.04, 0.52, 0.03);
+  const mid = new THREE.CylinderGeometry(0.022, 0.032, 0.34, 7);
+  mid.rotateZ(-0.34);
+  mid.translate(0.095, 0.44, 0.01);
+  parts.push(mid);
+
+  const limbL = new THREE.CylinderGeometry(0.011, 0.021, 0.34, 6);
+  limbL.rotateZ(0.68);
+  limbL.translate(-0.04, 0.56, 0.04);
   parts.push(limbL);
 
-  const limbR = new THREE.CylinderGeometry(0.012, 0.02, 0.26, 6);
-  limbR.rotateZ(-0.62);
-  limbR.translate(0.14, 0.5, -0.02);
+  const limbR = new THREE.CylinderGeometry(0.011, 0.02, 0.38, 6);
+  limbR.rotateZ(-0.78);
+  limbR.translate(0.21, 0.54, -0.02);
   parts.push(limbR);
+
+  const limbF = new THREE.CylinderGeometry(0.009, 0.016, 0.24, 5);
+  limbF.rotateX(0.58);
+  limbF.translate(0.07, 0.58, 0.11);
+  parts.push(limbF);
   return mergeBufferGeometries(parts);
 }
 
 function createCypressCanopyGeo(bottomHex: string, topHex: string): THREE.BufferGeometry {
+  // Iconic layered flat bonsai-like Monterey Cypress foliage pads swept by ocean wind
   const pads: Array<[number, number, number, number, number, number]> = [
-    [0.06, 0.66, 0.0, 0.27, 0.09, 0.22],
-    [-0.13, 0.61, 0.06, 0.2, 0.075, 0.17],
-    [0.21, 0.58, -0.04, 0.19, 0.07, 0.16],
-    [0.02, 0.74, -0.02, 0.2, 0.075, 0.17]
+    [0.10, 0.72, 0.00, 0.31, 0.082, 0.24],
+    [-0.16, 0.64, 0.07, 0.23, 0.070, 0.18],
+    [0.32, 0.61, -0.04, 0.25, 0.072, 0.19],
+    [0.02, 0.80, -0.03, 0.22, 0.068, 0.17],
+    [0.10, 0.65, 0.19, 0.18, 0.058, 0.14],
+    [-0.04, 0.60, -0.15, 0.17, 0.055, 0.14],
+    [0.24, 0.70, 0.09, 0.16, 0.052, 0.13]
   ];
   const parts: THREE.BufferGeometry[] = [];
   for (const [px, py, pz, sx, sy, sz] of pads) {
     const pad = new THREE.DodecahedronGeometry(1, 1);
     pad.scale(sx, sy, sz);
     pad.translate(px, py, pz);
-    colorizeVertical(pad, bottomHex, topHex, 0.48, 0.84);
+    colorizeVertical(pad, bottomHex, topHex, 0.50, 0.88);
     parts.push(pad);
   }
   return mergeBufferGeometries(parts);

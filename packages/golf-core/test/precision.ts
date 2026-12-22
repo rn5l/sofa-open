@@ -308,3 +308,36 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   }
   console.log('Perimeter OB checks passed for Castrop and Dortmund.');
 }
+
+// Pebble Beach USGS 3DEP heightmap, coastline & 18-hole integrity checks
+{
+  const pb = setActiveCourse('pebble-beach');
+  assert.ok(pb.heightmap, 'Pebble Beach USGS 3DEP heightmap should be loaded');
+  assert.ok(pb.heightmap.cols > 200 && pb.heightmap.rows > 200, 'Pebble Beach heightmap resolution');
+  assert.equal(pb.holes.length, 18, 'Pebble Beach must have 18 holes');
+  assert.equal(pb.par, 72, 'Pebble Beach must be Par 72');
+  assert.equal(pb.environment?.coastline?.cliffHeightM, 0, 'Real DEM heights must not double-add cliffHeightM');
+  assert.ok((pb.environment?.referenceOverlays?.length ?? 0) >= 1, 'Pebble Beach satellite overlay present');
+  for (const h of pb.holes) {
+    const gSurf = sampleHoleTerrain(h, h.green.x, h.green.z);
+    assert.equal(gSurf.surface, 'green', `Pebble Beach H${h.number} green center must be green`);
+    const tmSurf = sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z);
+    assert.notEqual(tmSurf.surface, 'water', `Pebble Beach H${h.number} teeMen must be on land`);
+    const twSurf = sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z);
+    assert.notEqual(twSurf.surface, 'water', `Pebble Beach H${h.number} teeWomen must be on land`);
+    const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);
+    for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      assert.ok(
+        Math.abs(sampleMacroTerrainHeight(h.teeMen.x + dx, h.teeMen.z + dz) - y0) < 0.08,
+        `Pebble Beach H${h.number} teeMen should be flat inside 2 m`
+      );
+    }
+  }
+  // Offshore Pacific / Stillwater Cove must classify as ocean water hazard
+  assert.equal(sampleHoleTerrain(pb.holes[6], -300, 150).surface, 'water', 'Carmel Bay offshore must be water');
+  assert.equal(sampleHoleTerrain(pb.holes[6], -120, 40).surface, 'water', 'Stillwater Cove offshore must be water');
+  // Inland Del Monte Forest ridge must sit well above sea level (real USGS topography)
+  assert.ok(sampleMacroTerrainHeight(600, -400) > 30, 'Del Monte Forest inland ridge must be > 30 m');
+  setActiveCourse('dortmund');
+  console.log('Pebble Beach USGS 3DEP heightmap, coastline & 18-hole checks passed.');
+}

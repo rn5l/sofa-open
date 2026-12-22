@@ -98,6 +98,9 @@ export interface StructureEntity {
     | 'tunnel'
     | 'lodge'
     | 'seawall'
+    | 'pier'
+    | 'sea_rock'
+    | 'villa'
     | 'practice_flag';
   x: number;
   z: number;

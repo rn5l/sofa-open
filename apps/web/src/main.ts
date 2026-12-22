@@ -534,6 +534,11 @@ class GolfGameApp {
 
     window.addEventListener('resize', () => this.handleResize());
 
+    const requestedCourse = playableCourse(params.get('course'));
+    if (requestedCourse) {
+      setActiveCourse(requestedCourse.id);
+      this.courseBuilder.rebuild('tv');
+    }
     const initialHoleParam = Number(params.get('hole') || '1');
     const holes = getActiveHoles();
     const startIdx = Math.max(0, Math.min(holes.length - 1, initialHoleParam - 1));
@@ -960,7 +965,7 @@ class GolfGameApp {
     const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
     if (lengthSel) {
       const len = this.roundHoles.length;
-      lengthSel.value = isRoundLength(len) ? String(len) : getActiveCourse().id === 'castrop' ? '18' : '9';
+      lengthSel.value = isRoundLength(len) ? String(len) : getActiveCourse().id === 'dortmund' ? '9' : '18';
     }
     this.draftPlayers = this.getCurrentRosterDraft();
     this.renderDesktopPlayersEditor();
@@ -1049,7 +1054,7 @@ class GolfGameApp {
       this.syncHoleOptions(nextCourse);
       const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
       if (lengthSel) {
-        lengthSel.value = nextCourse.id === 'castrop' ? '18' : '9';
+        lengthSel.value = nextCourse.id === 'dortmund' ? '9' : '18';
       }
     });
 
@@ -2296,19 +2301,23 @@ class GolfGameApp {
     } else if (this.cameraMode === 'green') {
       const dirX = Math.sin(this.aimYawRad);
       const dirZ = Math.cos(this.aimYawRad);
-      this.cameraTargetPos.set(pin.x - dirX * 16, hole.green.elevation + 11, pin.z - dirZ * 16);
-      this.cameraLookAt.set(pin.x, hole.green.elevation + 0.3, pin.z);
+      const pinY = this.courseBuilder.sampleRenderedHeight(pin.x, pin.z);
+      const camX = pin.x - dirX * 16;
+      const camZ = pin.z - dirZ * 16;
+      const camY = Math.max(pinY + 11, this.courseBuilder.sampleRenderedHeight(camX, camZ) + 6);
+      this.cameraTargetPos.set(camX, camY, camZ);
+      this.cameraLookAt.set(pin.x, pinY + 0.3, pin.z);
     } else if (this.cameraMode === 'flyover') {
       this.flyoverAngle += 0.45 * dt;
       const cx = (ballPos.x + pin.x) * 0.5;
       const cz = (ballPos.z + pin.z) * 0.5;
+      const midY = this.courseBuilder.sampleRenderedHeight(cx, cz);
       const span = Math.max(45, Math.hypot(pin.x - ballPos.x, pin.z - ballPos.z) * 0.55);
-      this.cameraTargetPos.set(
-        cx + Math.cos(this.flyoverAngle) * span,
-        28 + span * 0.25,
-        cz + Math.sin(this.flyoverAngle) * span
-      );
-      this.cameraLookAt.set(cx, 0.5, cz);
+      const camX = cx + Math.cos(this.flyoverAngle) * span;
+      const camZ = cz + Math.sin(this.flyoverAngle) * span;
+      const camY = Math.max(midY + 28 + span * 0.25, this.courseBuilder.sampleRenderedHeight(camX, camZ) + 18);
+      this.cameraTargetPos.set(camX, camY, camZ);
+      this.cameraLookAt.set(cx, midY + 0.5, cz);
     } else {
       // 3/4 behind-the-shoulder diorama address camera: frames golfer comfortably above bottom edge
       const yaw = this.aimYawRad + this.canvasOrbitYawOffset;

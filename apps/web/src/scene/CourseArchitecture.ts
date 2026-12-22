@@ -82,3 +82,173 @@ export function dortmundGrandstand(tv: boolean, sunset: boolean): THREE.Mesh {
   }
   return b.mesh(tv);
 }
+
+/** Wooden coastal pier (e.g. Stillwater Cove) merged into a single draw call. */
+export function coastalPier(
+  points: ReadonlyArray<{ x: number; z: number }>,
+  seaLevelY: number,
+  tv: boolean
+): THREE.Group {
+  const group = new THREE.Group();
+  const b = new PaintedParts();
+  const deckCol = '#9b8362';
+  const beamCol = '#6f583e';
+  const pilingCol = '#4f463c';
+  const railCol = '#ebe6d8';
+  const deckY = seaLevelY + 2.6;
+  const deckW = 4.6;
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const c = points[i + 1];
+    const dx = c.x - a.x;
+    const dz = c.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1) continue;
+    const yaw = Math.atan2(dx, dz);
+    const nx = -dz / len;
+    const nz = dx / len;
+    const mx = (a.x + c.x) * 0.5;
+    const mz = (a.z + c.z) * 0.5;
+
+    const seg = new PaintedParts();
+    // Deck & underside stringers
+    seg.box(deckCol, 0, deckY, 0, deckW, 0.34, len);
+    seg.box(beamCol, -deckW * 0.42, deckY - 0.32, 0, 0.35, 0.35, len);
+    seg.box(beamCol, deckW * 0.42, deckY - 0.32, 0, 0.35, 0.35, len);
+    // Side railings
+    seg.box(railCol, -deckW * 0.46, deckY + 0.92, 0, 0.14, 0.14, len);
+    seg.box(railCol, deckW * 0.46, deckY + 0.92, 0, 0.14, 0.14, len);
+    seg.box(railCol, -deckW * 0.46, deckY + 0.48, 0, 0.1, 0.1, len);
+    seg.box(railCol, deckW * 0.46, deckY + 0.48, 0, 0.1, 0.1, len);
+
+    const step = tv ? 10 : 6;
+    const count = Math.max(2, Math.round(len / step));
+    for (let k = 0; k <= count; k++) {
+      const z = -len * 0.5 + (k / count) * len;
+      for (const s of [-1, 1]) {
+        const px = s * (deckW * 0.44);
+        seg.box(pilingCol, px, seaLevelY + 0.6, z, 0.42, 4.6, 0.42);
+        seg.box(railCol, s * (deckW * 0.46), deckY + 0.5, z, 0.16, 1.0, 0.16);
+      }
+      seg.box(beamCol, 0, deckY - 0.45, z, deckW + 0.2, 0.35, 0.35);
+    }
+    const mesh = seg.mesh(tv);
+    mesh.position.set(mx, 0, mz);
+    mesh.rotation.y = yaw;
+    group.add(mesh);
+    void nx;
+    void nz;
+  }
+
+  // Pier-end T-head landing platform
+  const tip = points[points.length - 1];
+  if (tip) {
+    b.box(deckCol, tip.x, deckY, tip.z, 11, 0.38, 7);
+    b.box(railCol, tip.x, deckY + 0.95, tip.z + 3.3, 11, 0.14, 0.14);
+    for (const dx of [-4.8, 0, 4.8]) {
+      b.box(pilingCol, tip.x + dx, seaLevelY + 0.6, tip.z + 2.8, 0.48, 4.6, 0.48);
+      b.box(pilingCol, tip.x + dx, seaLevelY + 0.6, tip.z - 2.8, 0.48, 4.6, 0.48);
+    }
+    group.add(b.mesh(tv));
+  }
+  return group;
+}
+
+/** Offshore Monterey granite sea stack (e.g. Pescadero Rocks) with whitewater foam ring. */
+export function coastalSeaRock(
+  radius: number,
+  height: number,
+  seed: number,
+  seaLevelY: number,
+  tv: boolean
+): THREE.Group {
+  const group = new THREE.Group();
+  const b = new PaintedParts();
+  let s = Math.floor(seed * 9973 + 101) >>> 0;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0xffffffff;
+  };
+  const lobes = tv ? 4 : 6;
+  for (let i = 0; i < lobes; i++) {
+    const a = (i / lobes) * Math.PI * 2 + rnd() * 0.5;
+    const dist = i === 0 ? 0 : radius * (0.28 + rnd() * 0.36);
+    const rx = radius * (i === 0 ? 0.72 : 0.36 + rnd() * 0.25);
+    const ry = height * (i === 0 ? 0.85 : 0.45 + rnd() * 0.35);
+    const rz = radius * (i === 0 ? 0.65 : 0.34 + rnd() * 0.24);
+    const rock = new THREE.DodecahedronGeometry(1, tv ? 0 : 1);
+    rock.scale(rx, ry, rz);
+    const col = i === 0 ? '#6e6a61' : i % 2 === 0 ? '#4e4d49' : '#80796c';
+    b.add(rock, col, Math.cos(a) * dist, seaLevelY + ry * 0.42 - 0.8, Math.sin(a) * dist);
+  }
+  const mesh = b.mesh(tv);
+  mesh.castShadow = !tv;
+  mesh.receiveShadow = !tv;
+  group.add(mesh);
+
+  // Soft radial-faded whitewater surf collar around sea level (no hard ring edge)
+  const foamGeo = new THREE.PlaneGeometry(radius * 3.4, radius * 3.4);
+  foamGeo.rotateX(-Math.PI / 2);
+  const foamMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uColor: { value: new THREE.Color('#eef7fa') }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        float a = atan(vUv.y, vUv.x);
+        float wave = 0.08 * sin(a * 7.0) + 0.05 * cos(a * 11.0 + 1.2);
+        float inner = smoothstep(0.28, 0.42 + wave, r);
+        float outer = 1.0 - smoothstep(0.46 + wave, 0.92, r);
+        float ring = inner * outer * (0.62 + 0.28 * sin(r * 28.0 + a * 3.0));
+        if (ring < 0.02) discard;
+        gl_FragColor = vec4(uColor, clamp(ring, 0.0, 0.72));
+      }
+    `
+  });
+  const foam = new THREE.Mesh(foamGeo, foamMat);
+  foam.position.y = seaLevelY + 0.09;
+  group.add(foam);
+  return group;
+}
+
+/** Mediterranean / Pebble Beach coastal villa with warm stucco & terracotta clay roof. */
+export function coastalVilla(w: number, d: number, h: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const stucco = '#efe5d2';
+  const trim = '#d9ccb2';
+  const terracotta = '#a85a3a';
+  const windowCol = '#3b4e5a';
+  const frameCol = '#5c4938';
+
+  b.box(stucco, 0, h * 0.5, 0, w, h, d);
+  b.box(trim, 0, h + 0.16, 0, w + 0.8, 0.35, d + 0.8);
+  const roof = new THREE.ConeGeometry(Math.min(w, d) * 0.78, Math.min(4.2, h * 0.55), 4);
+  roof.rotateY(Math.PI / 4);
+  roof.scale(w >= d ? (w / Math.max(1, d)) * 0.92 : 1.0, 1.0, d > w ? (d / Math.max(1, w)) * 0.92 : 1.0);
+  b.add(roof, terracotta, 0, h + Math.min(4.2, h * 0.55) * 0.5 + 0.18, 0);
+
+  if (!tv) {
+    for (const side of [-1, 1]) {
+      const bays = Math.max(2, Math.round(w / 5.5));
+      for (let i = 0; i < bays; i++) {
+        const wx = (i / Math.max(1, bays - 1) - 0.5) * (w * 0.65);
+        b.box(windowCol, wx, h * 0.56, side * (d * 0.5 + 0.06), 1.8, 2.0, 0.16);
+        b.box(frameCol, wx, h * 0.56 - 1.05, side * (d * 0.5 + 0.12), 2.1, 0.18, 0.24);
+      }
+    }
+  }
+  return b.mesh(tv);
+}
