@@ -1209,49 +1209,174 @@ export class CourseBuilder {
         westSea.rotation.y = Math.PI * 0.5;
         this.backdropGroup.add(westSea);
 
-        // Weathered-wood post-and-rail perimeter fences along outer Sylt paths (pond path, Grünweg, East road)
-        const fenceParts = new PaintedParts();
-        const postGeo = new THREE.BoxGeometry(0.14, 1.05, 0.14);
-        const railGeo = new THREE.BoxGeometry(1.0, 0.08, 0.06);
-        const fencePaths = (env?.paths ?? []).slice(0, 4);
-        for (const fp of fencePaths) {
-          const pts = fp.points;
-          if (!pts || pts.length < 2) continue;
-          const offsetSide = (fp.width ?? 3) * 0.5 + 0.85;
-          const stepM = tv ? 6.5 : 4.2;
-          for (let i = 0; i < pts.length - 1; i++) {
-            const a = pts[i];
-            const b = pts[i + 1];
+        // Authentic weathered-wood Sylt Koppelzaun (continuous mitered post-and-rail fence)
+        // Only 2 InstancedMesh draw calls (zero clone() allocations, rails match exact 3D slope!)
+        const coursePaths = env?.paths ?? [];
+        const fenceSpecs: Array<{ idx: number; side: number; minX?: number }> = [
+          { idx: 0, side: 1 },           // Grünweg (course-facing south edge)
+          { idx: 2, side: 1 },           // East road (course-facing west edge)
+          { idx: 3, side: 1, minX: -20 } // Pond path -> SE road (south/field side, clear of Clubhouse!)
+        ];
+        const postTransforms: Array<{ x: number; y: number; z: number; yaw: number; tiltX: number; tiltZ: number; shade: number }> = [];
+        const railSegments: Array<{ ax: number; ay: number; az: number; bx: number; by: number; bz: number; shade: number }> = [];
+        const frnd = mulberry32(55123);
+        const stepM = tv ? 4.4 : 3.0;
+
+        for (const spec of fenceSpecs) {
+          const fp = coursePaths[spec.idx];
+          if (!fp || !fp.points || fp.points.length < 2) continue;
+          const raw = fp.points;
+          const offsetDist = (fp.width ?? 3) * 0.5 + 1.35;
+
+          // Compute continuous mitered shoulder polyline (zero corner breaks!)
+          const mitered: Array<{ x: number; z: number }> = [];
+          for (let i = 0; i < raw.length; i++) {
+            const pPrev = raw[Math.max(0, i - 1)];
+            const pCurr = raw[i];
+            const pNext = raw[Math.min(raw.length - 1, i + 1)];
+            let t0x = pCurr.x - pPrev.x;
+            let t0z = pCurr.z - pPrev.z;
+            const l0 = Math.hypot(t0x, t0z);
+            let t1x = pNext.x - pCurr.x;
+            let t1z = pNext.z - pCurr.z;
+            const l1 = Math.hypot(t1x, t1z);
+            if (l0 > 1e-3) { t0x /= l0; t0z /= l0; } else { t0x = t1x / (l1 || 1); t0z = t1z / (l1 || 1); }
+            if (l1 > 1e-3) { t1x /= l1; t1z /= l1; } else { t1x = t0x; t1z = t0z; }
+            const n0x = -t0z * spec.side;
+            const n0z = t0x * spec.side;
+            const n1x = -t1z * spec.side;
+            const n1z = t1x * spec.side;
+            let mx = n0x + n1x;
+            let mz = n0z + n1z;
+            const ml = Math.hypot(mx, mz);
+            if (ml < 1e-3) {
+              mx = n0x;
+              mz = n0z;
+            } else {
+              mx /= ml;
+              mz /= ml;
+              const cosHalf = Math.max(0.45, mx * n0x + mz * n0z);
+              const scale = Math.min(2.0, 1.0 / cosHalf);
+              mx *= scale;
+              mz *= scale;
+            }
+            mitered.push({ x: pCurr.x + mx * offsetDist, z: pCurr.z + mz * offsetDist });
+          }
+
+          // Resample uniformly along arc length so post spacing is even across curves
+          const chain: Array<{ x: number; y: number; z: number }> = [];
+          let carry = 0;
+          for (let i = 0; i < mitered.length - 1; i++) {
+            const a = mitered[i];
+            const b = mitered[i + 1];
             const dx = b.x - a.x;
             const dz = b.z - a.z;
-            const len = Math.hypot(dx, dz);
-            if (len < 1.5) continue;
-            const ux = dx / len;
-            const uz = dz / len;
-            // Offset slightly outward on path edge
-            const nx = -uz * offsetSide;
-            const nz = ux * offsetSide;
-            const segs = Math.max(1, Math.round(len / stepM));
-            const yaw = -Math.atan2(dz, dx);
-            for (let s = 0; s <= segs; s++) {
-              const t = s / segs;
-              const px = a.x + dx * t + nx;
-              const pz = a.z + dz * t + nz;
-              const py = sampleMacroTerrainHeight(px, pz);
-              fenceParts.add(postGeo, '#a89a82', px, py + 0.48, pz);
-              if (s < segs) {
-                const segLen = len / segs;
-                const mx = a.x + dx * (t + 0.5 / segs) + nx;
-                const mz = a.z + dz * (t + 0.5 / segs) + nz;
-                const my = 0.5 * (py + sampleMacroTerrainHeight(a.x + dx * ((s + 1) / segs) + nx, a.z + dz * ((s + 1) / segs) + nz));
-                const rGeo = railGeo.clone().scale(segLen, 1, 1).rotateY(yaw);
-                fenceParts.add(rGeo, '#c2b59c', mx, my + 0.78, mz);
-                fenceParts.add(rGeo.clone(), '#b7a990', mx, my + 0.42, mz);
+            const segLen = Math.hypot(dx, dz);
+            if (segLen < 0.25) continue;
+            let d = carry;
+            while (d <= segLen) {
+              const t = d / segLen;
+              const px = a.x + dx * t;
+              const pz = a.z + dz * t;
+              if (spec.minX == null || px >= spec.minX) {
+                chain.push({ x: px, y: sampleMacroTerrainHeight(px, pz), z: pz });
+              } else if (chain.length >= 2) {
+                break;
+              }
+              d += stepM;
+            }
+            carry = d - segLen;
+          }
+          // Ensure final endpoint connects cleanly
+          const lastM = mitered[mitered.length - 1];
+          if (chain.length > 0 && (spec.minX == null || lastM.x >= spec.minX)) {
+            const prev = chain[chain.length - 1];
+            if (Math.hypot(lastM.x - prev.x, lastM.z - prev.z) > 1.0) {
+              chain.push({ x: lastM.x, y: sampleMacroTerrainHeight(lastM.x, lastM.z), z: lastM.z });
+            }
+          }
+
+          for (let i = 0; i < chain.length; i++) {
+            const p = chain[i];
+            postTransforms.push({
+              x: p.x,
+              y: p.y,
+              z: p.z,
+              yaw: frnd() * Math.PI * 2,
+              tiltX: (frnd() - 0.5) * 0.045,
+              tiltZ: (frnd() - 0.5) * 0.045,
+              shade: Math.floor(frnd() * 4)
+            });
+            if (i < chain.length - 1) {
+              const q = chain[i + 1];
+              if (Math.hypot(q.x - p.x, q.z - p.z) <= stepM * 1.9) {
+                railSegments.push({ ax: p.x, ay: p.y, az: p.z, bx: q.x, by: q.y, bz: q.z, shade: Math.floor(frnd() * 4) });
               }
             }
           }
         }
-        this.backdropGroup.add(fenceParts.mesh(tv));
+
+        if (postTransforms.length > 0) {
+          const woodPalette = ['#9c8c73', '#ad9e84', '#8e7e67', '#b8aa91'];
+          const woodMat = tv
+            ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
+            : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0.0 });
+          const postGeo = new THREE.CylinderGeometry(0.068, 0.088, 1.32, 6);
+          const postMesh = new THREE.InstancedMesh(postGeo, woodMat, postTransforms.length);
+          postMesh.castShadow = !tv;
+          postMesh.receiveShadow = !tv;
+          const fd = new THREE.Object3D();
+          const fc = new THREE.Color();
+          postTransforms.forEach((pt, idx) => {
+            // Embedded -0.32 m underground, rising +1.00 m above ground
+            fd.position.set(pt.x, pt.y + 0.34, pt.z);
+            fd.rotation.set(pt.tiltX, pt.yaw, pt.tiltZ);
+            fd.scale.set(1, 1, 1);
+            fd.updateMatrix();
+            postMesh.setMatrixAt(idx, fd.matrix);
+            fc.set(woodPalette[pt.shade]);
+            postMesh.setColorAt(idx, fc);
+          });
+          postMesh.instanceMatrix.needsUpdate = true;
+          if (postMesh.instanceColor) postMesh.instanceColor.needsUpdate = true;
+          this.backdropGroup.add(postMesh);
+
+          if (railSegments.length > 0) {
+            const railGeo = new THREE.CylinderGeometry(0.036, 0.040, 1.0, 5);
+            const railMesh = new THREE.InstancedMesh(railGeo, woodMat, railSegments.length * 2);
+            railMesh.castShadow = !tv;
+            railMesh.receiveShadow = !tv;
+            const up = new THREE.Vector3(0, 1, 0);
+            const dir = new THREE.Vector3();
+            const quat = new THREE.Quaternion();
+            const railHeights = [0.44, 0.80];
+            let ri = 0;
+            for (const seg of railSegments) {
+              const vx = seg.bx - seg.ax;
+              const vy = seg.by - seg.ay;
+              const vz = seg.bz - seg.az;
+              const len = Math.hypot(vx, vy, vz);
+              if (len < 0.2) continue;
+              dir.set(vx / len, vy / len, vz / len);
+              quat.setFromUnitVectors(up, dir);
+              fc.set(woodPalette[(seg.shade + 1) % woodPalette.length]);
+              for (const rh of railHeights) {
+                fd.position.set((seg.ax + seg.bx) * 0.5, (seg.ay + seg.by) * 0.5 + rh, (seg.az + seg.bz) * 0.5);
+                fd.quaternion.copy(quat);
+                // Slight overlap (+0.12 m) embeds rails cleanly inside both adjacent posts
+                fd.scale.set(1, len + 0.12, 1);
+                fd.updateMatrix();
+                railMesh.setMatrixAt(ri, fd.matrix);
+                railMesh.setColorAt(ri, fc);
+                ri++;
+              }
+            }
+            railMesh.count = ri;
+            railMesh.instanceMatrix.needsUpdate = true;
+            if (railMesh.instanceColor) railMesh.instanceColor.needsUpdate = true;
+            this.backdropGroup.add(railMesh);
+          }
+        }
 
         // Bushy coastal heath/shrub belt outside Sylt's outer roads (replaces plain flat green background!)
         const shrubGeo = new THREE.DodecahedronGeometry(1.0, 0);

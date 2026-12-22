@@ -4,6 +4,15 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Marine Golf Club Sylt — Durchgehender Koppelzaun am Wegesrand](plans/review/2026-12-22-sylt-rework.md)
+
+- [web] `apps/web/src/scene/CourseBuilder.ts`: Der bisherige segmentierte Klotz-Zaun (schwebende Querriegel an Hängen, Lücken an Kurven, falsche Straßenseite) wurde durch einen **authentischen Sylter Koppelzaun** ersetzt:
+  - **Kontinuierliche auf Gehrung versetzte Polylinie** auf der korrekten Platzkante (`Grünweg` Süd, `Oststraße` West, `Teichweg` Süd ab `x >= -20 m` frei vom Clubhaus).
+  - **Nur 2 `InstancedMesh`-Draw-Calls** (keine `clone()`-Allokationen): konische verwitterte Rundpfosten (`-0,32 m` tief eingebettet, `+1,00 m` hoch, `3,0 m` Abstand bzw. `4,4 m` im TV-Modus) + **exakt entlang der 3D-Geländeneigung ausgerichtete** obere & untere Rundhölzer (`+0,44 m` / `+0,80 m`, `+0,12 m` Überlappung in die Pfosten).
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.162,05 kB` gzip), `npm run build`, `flutter analyze && flutter test` (39/39), Live-Browser-QA (`play.html?course=sylt&hole=5` am Grünweg, 0 Konsolenfehler).
+
+---
+
 ## 2026-12-22 — [Marine Golf Club Sylt — Runde 3: Exakter 884-Bunker-DGM1-Fit (`-0,525° / 0,64052`) & `+50 %` Dünen-Relief-Boost](plans/review/2026-12-22-sylt-rework.md)
 
 - [tools] `tools/import_sylt_dem.py`, `tools/refine_sylt_course.py`: **1,32°-Drehungsfehler (`+0,792° → -0,525°`) und `2,6 %` Skalierungsfehler (`0,65732 → 0,64052 m/px`)** durch Kreuzkorrelation über **884 reale Sandbunker-Pixel** (+ Teich & Sportplatz-Oval) vollständig behoben (`CENTER_E = 457790,90`, `CENTER_N = 6086562,25`; Bunker-Match-Score **`0,041 → 0,248`**, Restfehler über **alle 9 Zonen** nur noch **`0–2 px`**!). Scorekarten-Längen stimmen jetzt metergenau (`A5`: `505 vs. 505 m`, `A9`: `469 vs. 470 m`, `B8`: `363 vs. 367 m`, `A4 Rot`: `122 vs. 122 m`).
