@@ -4,6 +4,19 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Marine Golf Club Sylt — Runde 2: DGM1-Feinabgleich, exakte Wege, Küstensträucher, Zäune, Meer/Leuchtturm & gelbgrünes Rough](plans/review/2026-12-22-sylt-rework.md)
+
+- [tools] `tools/import_sylt_dem.py`, `tools/refine_sylt_course.py`: **`CENTER_E` um `+2,5 m` auf `457791,60`** feinkalibriert (Brückendurchlass am Teich, Sportplatz-Oval & `B6`-Bunker sub-metergenau); **alle 8 Straßen & Cart-Paths** direkt am Satellitenbild nachgezeichnet (inkl. NE-Kurve der Oststraße, Parkplatz, Westweg und beiden Cart-Paths **rund um den Teich** ohne Wasser-Überschnitt!). `A4`-`pinOffset` leicht auf `{1,6, -1,2}` gesetzt (bisher traf der Carry-Test exakt die Fahne mit `0,052 m` Ablenkung).
+- [golf-core] `sylt.course.json`, `sylt.heightmap.json`: **12 organisch am Satellitenbild ausgerichtete `sylt-shrub-*`-Flächen** (weg vom Teich und Fliegerhorsthalle-Dach!) sowie **`195` Küstensträucher & kompakte Kiefern** (`173` Büsche, `22` Kiefern). `sylt-lighthouse` geografisch korrekt nach **Norden** (`x=-110, z=-1280`, Kampen/Braderup) versetzt.
+- [web] `apps/web/src/scene/CourseBuilder.ts`:
+  - **Helleres, gelblicheres Rough zwischen Fairway und Dünen** (`#9ab057` / `#83984a` bei `sunlit`, `#acb057` / `#939646` bei `golden-hour`; `nordic` bleibt stimmig).
+  - **Dichte Küstenstrauch-Dickichte statt Hochwald:** Auf Sylt werden `forest`-Zonen als mehrfarbige, flache Sanddorn-/Küstenstrauch-Cluster (`InstancedMesh`) statt hoher `WoodlandGrid`-Bäume gerendert; Einzel-Kiefern sind kompakt (`8,2 m`).
+  - **Holzzaun & buschiges Umland:** Wettergegerbter Post-and-Rail-Zaun (1 Draw Call via `PaintedParts`) entlang der Außenwege (`Grünweg`, `Flughafenstraße`, `Oststraße`, `Teichweg`) plus buschiger Küsten-Saum (`InstancedMesh`).
+  - **Beide Meereshorizonte:** Flacherer Küstenhorizont lässt sowohl das nahe **Wattenmeer im Osten** (`Munkmarsch`) als auch die ferne **Nordsee im Westen** durchscheinen.
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Sylt mit `78` Potbunkern, `166` Dünen-Zonen, `12` Strauchzonen & `195` Büschen/Kiefern, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.136,96 kB` gzip), `npm run build` sowie Live-Browser-QA (`play.html?course=sylt&hole=1|8`, 0 Konsolenfehler).
+
+---
+
 ## 2026-12-22 — [Marine Golf Club Sylt — Neuaufbau aus Vektor-/Satellitendaten, grünes Rough, Gras-Dünen (Deep Rough), Bäume & DEM-Kalibrierung](plans/review/2026-12-22-sylt-rework.md)
 
 - [tools] `tools/import_sylt_dem.py`: **13-m-Systemversatz** zwischen `course_satellite.jpg` und LVermGeo-SH-1-m-DGM1 behoben (exakte isotrope Passung `scale = 0,65732 m/px`, `rot = 0,792°`, `CENTER_E = 457789,10`, `CENTER_N = 6086565,88`, Glättung `sigma = 0,70`). `sylt.heightmap.json` neu exportiert (`705×505`, `149,1 KB` zlib statt `178,8 KB`, Teich `16,91 m ü. NHN`, Platz `9,86..23,66 m`).

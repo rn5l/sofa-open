@@ -50,7 +50,7 @@ IMG_CX = 1100.0
 IMG_CY = 725.5
 SCALE = 0.65732  # m/px (verified pixel-perfect on pond, creek, oval, airport & NE road)
 ROT_DEG = 0.792
-CENTER_E = 457789.10
+CENTER_E = 457791.60  # Fine +2.5m Easting lock verified on pond bridge, oval rim & NE B6 bunkers
 CENTER_N = 6086565.88
 
 # Exact fitted SAT -> SKETCH (2558 x 1672) transform (verified on roads, pond, oval & buildings)
@@ -592,12 +592,12 @@ def extract_satellite_trees(
     cands.sort(key=lambda t: -t[1])
     for sub, area, cx, cy, rs, cs in cands:
         wx, wz = (cx - IMG_CX) * SCALE, (cy - IMG_CY) * SCALE
-        kind = "pine" if area >= 150 else "bush"
-        scale = min(1.42, max(0.80, 0.78 + math.sqrt(area) * 0.025))
-        try_add(wx, wz, kind, scale, min_dist=12.5)
-        if len(trees) >= 175:
+        kind = "pine" if area >= 360 else "bush"
+        scale = min(1.38, max(0.85, 0.80 + math.sqrt(area) * 0.022))
+        try_add(wx, wz, kind, scale, min_dist=11.5)
+        if len(trees) >= 195:
             break
-    print(f"Auto-placed {len(trees)} satellite-verified coastal pines & shrubs ({sum(1 for t in trees if t['kind']=='pine')} pines, {sum(1 for t in trees if t['kind']=='bush')} bushes)")
+    print(f"Auto-placed {len(trees)} satellite-verified coastal shrubs & low pines ({sum(1 for t in trees if t['kind']=='pine')} pines, {sum(1 for t in trees if t['kind']=='bush')} bushes)")
     return trees
 
 
@@ -739,7 +739,7 @@ def build_course() -> dict[str, Any]:
                 "slopeX": 0.006,
                 "slopeZ": -0.005,
                 "terrainWeight": 0.50,
-                "pinOffset": {"x": 0.0, "z": 0.0},
+                "pinOffset": {"x": 1.6, "z": -1.2} if num == 13 else {"x": 0.0, "z": 0.0},
                 "contour": gn_poly,
             },
             "bunkers": [],
@@ -769,27 +769,29 @@ def build_course() -> dict[str, Any]:
         if len(poly) >= 3:
             practice_zones.append({"id": pid, "surface": "green", "contour": poly})
 
-    # Real woodland / dense shrub copses directly visible on course_satellite.jpg & course_overview_sketch.jpg
+    # Satellite-traced organic coastal shrub / sea-buckthorn thickets (rendered as dense bush clusters on Sylt!)
     forest_specs_sat = [
-        # Large dense woods south of Flughafen road (east of airport hangar)
-        ("sylt-wood-airport-south", [(1100, 1175), (1440, 1140), (1485, 1315), (1120, 1380)]),
-        # Dense hedgerow south of A6 tee (tightly on the real dark trees in se zoom!)
-        ("sylt-wood-a6-south", [(1575, 1252), (1805, 1185), (1815, 1230), (1585, 1295)]),
-        # Dense woodland belt along eastern border outside east road
-        ("sylt-wood-east-north", [(2060, 150), (2190, 150), (2190, 620), (2065, 620)]),
-        ("sylt-wood-east-mid", [(2085, 650), (2190, 650), (2190, 1085), (2110, 1085)]),
-        # Pond-south / Fliegerhorsthalle woodland copse (visible in reference_image.jpg bottom right!)
-        ("sylt-wood-pond-south", [(1232, 875), (1345, 875), (1355, 955), (1240, 960)]),
-        # Wooded copse east of oval (se zoom!)
-        ("sylt-wood-east-oval-s", [(1415, 975), (1510, 970), (1518, 1045), (1425, 1052)]),
-        # Real parking lot tree belt (sw zoom!)
-        ("sylt-wood-parking-east", [(505, 975), (565, 970), (520, 1100), (470, 1095)]),
-        # Real small copse south of B4 green (nw zoom, west of B9 tee)
-        ("sylt-wood-b9-west", [(685, 290), (735, 290), (735, 365), (685, 365)]),
-        # Real coastal shrub ridge east of A4/west of A5 tee (kept strictly clear of A5 fairway!)
-        ("sylt-wood-a4-east-ridge", [(1918, 535), (1968, 535), (1972, 610), (1922, 612)]),
-        # Real wooded copse east of pond / north of A6 tee
-        ("sylt-wood-pond-east-hedge", [(1505, 635), (1558, 625), (1580, 710), (1525, 720)]),
+        # Dense wooded belt south of Flughafen road (east of airport hangar)
+        ("sylt-shrub-airport-south", [(1085, 1170), (1440, 1145), (1475, 1300), (1120, 1355)]),
+        # Coastal scrub belt strictly outside the east road curve (sylt_grid_ne.jpg!)
+        ("sylt-shrub-east-road-north", [(2062, 115), (2190, 185), (2190, 315), (2052, 305)]),
+        ("sylt-shrub-east-road-mid", [(2038, 318), (2190, 322), (2190, 1085), (2120, 1085), (2088, 825), (2058, 505)]),
+        # Tight pond-SW / Fliegerhorsthalle shrub copse (kept clear of pond & hangar roof!)
+        ("sylt-shrub-pond-hangar", [(1212, 858), (1285, 868), (1295, 922), (1228, 925)]),
+        # Tight shrub island east of oval (dead-center on dark trees in se zoom!)
+        ("sylt-shrub-oval-east", [(1382, 1002), (1448, 992), (1462, 1028), (1388, 1038)]),
+        # Parking lot east hedgerow (sylt_grid_sw.jpg!)
+        ("sylt-shrub-parking-east", [(465, 965), (508, 972), (482, 1095), (425, 1105)]),
+        # Dense hedgerow south of A6 tee (shifted cleanly onto real dark trees in se zoom!)
+        ("sylt-shrub-a6-south", [(1572, 1272), (1798, 1205), (1815, 1248), (1585, 1312)]),
+        # Small creek-side shrub clumps (on DRY land north of pond & between B9/A1!)
+        ("sylt-shrub-creek-north", [(1242, 520), (1292, 515), (1298, 558), (1248, 562)]),
+        ("sylt-shrub-a1-b9", [(862, 578), (906, 578), (910, 622), (866, 622)]),
+        # Small coastal shrub cluster west of B4/B9
+        ("sylt-shrub-b4-west", [(665, 315), (710, 315), (715, 385), (670, 385)]),
+        # Coastal scrub south of B6 fairway & east of pond north path
+        ("sylt-shrub-b6-south", [(1758, 212), (1852, 224), (1858, 272), (1764, 262)]),
+        ("sylt-shrub-pond-east", [(1545, 650), (1605, 645), (1615, 705), (1555, 710)]),
     ]
     forest_zones: list[dict[str, Any]] = []
     forest_polys_world: list[list[dict[str, float]]] = []
@@ -798,17 +800,27 @@ def build_course() -> dict[str, Any]:
         forest_zones.append({"id": fid, "surface": "forest", "contour": wp})
         forest_polys_world.append(wp)
 
-    # Paths & roads traced tightly on course_satellite.jpg (Grünweg, Flughafen, East road, Cart paths)
+    # Pixel-traced roads & cart paths straight from sylt_grid_ne/pond/sw.jpg (zero pond/corner clipping!)
     paths_sat = [
-        [(0, 95), (650, 72), (1350, 48), (1985, 36), (2045, 72)],  # Grünweg
-        [(0, 1225), (285, 1140), (650, 1122), (1080, 1108), (1350, 1072), (1465, 1090), (1545, 1340)],  # Flughafen road
-        [(2045, 72), (2082, 235), (2058, 495), (2088, 795), (2135, 1145), (2105, 1285)],  # East road
-        [(775, 965), (960, 922), (1235, 868), (1492, 835), (1528, 605), (1565, 505)],  # Clubhouse -> Pond -> Creek
-        [(1492, 835), (1572, 875), (1715, 1085), (1915, 1285)],  # Pond -> SE cart path
-        [(460, 935), (455, 855), (565, 815), (625, 650), (650, 470), (675, 72)],  # West path -> Grünweg
+        # 0: Grünweg (north straight asphalt road)
+        [(0, 88), (350, 76), (700, 62), (1050, 48), (1400, 35), (1700, 26), (1950, 22), (2068, 18), (2200, 15)],
+        # 1: Flughafen road (south edge along airport)
+        [(0, 1290), (140, 1200), (265, 1152), (420, 1138), (700, 1128), (1000, 1118), (1200, 1108), (1325, 1085), (1412, 1072), (1475, 1088), (1508, 1155), (1525, 1255), (1552, 1360)],
+        # 2: East road (smooth NE curve hugging real asphalt outside B6/A5!)
+        [(1700, 45), (1925, 45), (1985, 58), (2032, 92), (2052, 138), (2048, 220), (2030, 360), (2008, 495), (2032, 650), (2058, 795), (2082, 960), (2112, 1140), (2145, 1270), (2118, 1335), (2025, 1375)],
+        # 3: Clubhouse -> South-of-Pond -> SE cart path (curves AROUND pond shoreline!)
+        [(480, 932), (550, 924), (628, 916), (695, 898), (762, 872), (805, 886), (868, 902), (960, 888), (1082, 868), (1182, 845), (1245, 835), (1278, 860), (1308, 872), (1362, 862), (1435, 848), (1515, 838), (1562, 852), (1605, 915), (1655, 1005), (1718, 1098), (1792, 1192), (1872, 1272), (1955, 1320)],
+        # 4: East-of-Pond North cart path (runs strictly EAST of pond shoreline!)
+        [(1515, 838), (1525, 795), (1528, 745), (1512, 712), (1508, 678), (1528, 632), (1548, 565)],
+        # 5: NE paved road outside coastal scrub belt
+        [(2068, 0), (2085, 130), (2120, 220), (2198, 285)],
+        # 6: Parking lot -> Starter -> Clubhouse entrance
+        [(352, 1142), (392, 1045), (418, 982), (442, 925), (455, 892), (480, 932)],
+        # 7: West cart path along B4 -> Grünweg
+        [(622, 412), (632, 330), (638, 220), (642, 120), (645, 65)],
     ]
     paths_sk = [[sat_to_sk(x, y) for x, y in pts] for pts in paths_sat]
-    paths = [{"width": 7.0 if i < 3 else 3.0, "points": [sat_px(x, y) for x, y in pts]} for i, pts in enumerate(paths_sat)]
+    paths = [{"width": 7.0 if i in (0, 1, 2, 5) else 2.8, "points": [sat_px(x, y) for x, y in pts]} for i, pts in enumerate(paths_sat)]
 
     # Build grass-covered golden dunes (deep_rough penalty zones) strictly outside green corridors!
     protected_sk: list[tuple[float, float, float]] = [
@@ -849,7 +861,8 @@ def build_course() -> dict[str, Any]:
         {"id": "sylt-shelter-a3", "kind": "sylt_shelter", **sk_px(1840, 485), "yaw": 0.4},
         {"id": "sylt-shelter-a4", "kind": "sylt_shelter", **sk_px(2255, 395), "yaw": -0.8},
         {"id": "sylt-shelter-a5", "kind": "sylt_shelter", **sk_px(2255, 920), "yaw": 1.2},
-        {"id": "sylt-lighthouse", "kind": "lighthouse", "x": -940, "z": -580, "height": 38, "radius": 4.2},
+        # Kampen / Braderup red-white lighthouse sits NORTH of Marine Golf Club Sylt!
+        {"id": "sylt-lighthouse", "kind": "lighthouse", "x": -110, "z": -1280, "height": 42, "radius": 4.5},
     ]
 
     # Satellite-verified individual coastal pines & sea-buckthorn shrubs

@@ -1188,16 +1188,102 @@ export class CourseBuilder {
 
     if (!isCoastal) {
       // Soft rolling distant countryside hills skirt outside the course terrain bounds for parkland courses
-      // On Sylt, keep the distant western horizon as a shimmering North Sea band!
+      // On Sylt, keep coastal horizon LOW and bushy so BOTH the eastern Wadden Sea (Munkmarsch)
+      // and the distant western North Sea shimmer across the low dune/shrub shoreline!
       const isSylt = course.id === 'sylt';
       if (isSylt) {
-        const seaGeo = new THREE.PlaneGeometry(3600, 1200);
-        seaGeo.rotateX(-Math.PI / 2);
-        const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a7fa1', fog: true });
-        const seaStrip = new THREE.Mesh(seaGeo, seaMat);
-        seaStrip.position.set(midX - 1550, (env?.baseElevation ?? 0) + 1.8, midZ - 200);
-        seaStrip.rotation.y = Math.PI * 0.48;
-        this.backdropGroup.add(seaStrip);
+        const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a85a8', fog: true });
+        // Wadden Sea / Munkmarsch bay (EAST — ~550 m past east road!)
+        const eastSeaGeo = new THREE.PlaneGeometry(3600, 1800);
+        eastSeaGeo.rotateX(-Math.PI / 2);
+        const eastSea = new THREE.Mesh(eastSeaGeo, seaMat);
+        eastSea.position.set(midX + 1850, (env?.baseElevation ?? 0) - 0.8, midZ);
+        eastSea.rotation.y = Math.PI * 0.5;
+        this.backdropGroup.add(eastSea);
+        // Distant North Sea (WEST — ~1.5 km+ behind western dunes!)
+        const westSeaGeo = new THREE.PlaneGeometry(3600, 1600);
+        westSeaGeo.rotateX(-Math.PI / 2);
+        const westSea = new THREE.Mesh(westSeaGeo, seaMat);
+        westSea.position.set(midX - 2100, (env?.baseElevation ?? 0) - 0.6, midZ - 120);
+        westSea.rotation.y = Math.PI * 0.5;
+        this.backdropGroup.add(westSea);
+
+        // Weathered-wood post-and-rail perimeter fences along outer Sylt paths (pond path, Grünweg, East road)
+        const fenceParts = new PaintedParts();
+        const postGeo = new THREE.BoxGeometry(0.14, 1.05, 0.14);
+        const railGeo = new THREE.BoxGeometry(1.0, 0.08, 0.06);
+        const fencePaths = (env?.paths ?? []).slice(0, 4);
+        for (const fp of fencePaths) {
+          const pts = fp.points;
+          if (!pts || pts.length < 2) continue;
+          const offsetSide = (fp.width ?? 3) * 0.5 + 0.85;
+          const stepM = tv ? 6.5 : 4.2;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const len = Math.hypot(dx, dz);
+            if (len < 1.5) continue;
+            const ux = dx / len;
+            const uz = dz / len;
+            // Offset slightly outward on path edge
+            const nx = -uz * offsetSide;
+            const nz = ux * offsetSide;
+            const segs = Math.max(1, Math.round(len / stepM));
+            const yaw = -Math.atan2(dz, dx);
+            for (let s = 0; s <= segs; s++) {
+              const t = s / segs;
+              const px = a.x + dx * t + nx;
+              const pz = a.z + dz * t + nz;
+              const py = sampleMacroTerrainHeight(px, pz);
+              fenceParts.add(postGeo, '#a89a82', px, py + 0.48, pz);
+              if (s < segs) {
+                const segLen = len / segs;
+                const mx = a.x + dx * (t + 0.5 / segs) + nx;
+                const mz = a.z + dz * (t + 0.5 / segs) + nz;
+                const my = 0.5 * (py + sampleMacroTerrainHeight(a.x + dx * ((s + 1) / segs) + nx, a.z + dz * ((s + 1) / segs) + nz));
+                const rGeo = railGeo.clone().scale(segLen, 1, 1).rotateY(yaw);
+                fenceParts.add(rGeo, '#c2b59c', mx, my + 0.78, mz);
+                fenceParts.add(rGeo.clone(), '#b7a990', mx, my + 0.42, mz);
+              }
+            }
+          }
+        }
+        this.backdropGroup.add(fenceParts.mesh(tv));
+
+        // Bushy coastal heath/shrub belt outside Sylt's outer roads (replaces plain flat green background!)
+        const shrubGeo = new THREE.DodecahedronGeometry(1.0, 0);
+        const shrubMat = tv
+          ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
+          : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, metalness: 0.0 });
+        const rimCount = tv ? 160 : 280;
+        const rimShrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, rimCount);
+        const srnd = mulberry32(90210);
+        const sdummy = new THREE.Object3D();
+        const scol = new THREE.Color();
+        const sPalette = ['#39542b', '#4d6731', '#65784d', '#2e4724', '#5c6a34'];
+        for (let i = 0; i < rimCount; i++) {
+          const ang = (i / rimCount) * Math.PI * 2 + (srnd() - 0.5) * 0.06;
+          const distScale = 1.04 + srnd() * 0.46;
+          const rx = (spanX * 0.5 + 35) * distScale;
+          const rz = (spanZ * 0.5 + 35) * distScale;
+          const sx = midX + Math.cos(ang) * rx;
+          const sz = midZ + Math.sin(ang) * rz;
+          const sy = sampleMacroTerrainHeight(sx, sz);
+          const rad = 3.2 + srnd() * 6.5;
+          const h = 1.8 + srnd() * 3.6;
+          sdummy.position.set(sx, sy + h * 0.36, sz);
+          sdummy.rotation.set(srnd() * 0.3, srnd() * Math.PI * 2, srnd() * 0.3);
+          sdummy.scale.set(rad, h, rad * (0.75 + srnd() * 0.5));
+          sdummy.updateMatrix();
+          rimShrubs.setMatrixAt(i, sdummy.matrix);
+          scol.set(sPalette[Math.floor(srnd() * sPalette.length)]);
+          rimShrubs.setColorAt(i, scol);
+        }
+        rimShrubs.instanceMatrix.needsUpdate = true;
+        if (rimShrubs.instanceColor) rimShrubs.instanceColor.needsUpdate = true;
+        this.backdropGroup.add(rimShrubs);
       }
       const baseY = env?.baseElevation ?? 0;
       const halfW = spanX * 0.5 + 140;
@@ -1217,12 +1303,14 @@ export class CourseBuilder {
         const a = (i / hillSegs) * Math.PI * 2;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        const wave =
-          11.5 +
-          6.5 * Math.sin(a * 3.0 + 0.8) +
-          4.2 * Math.cos(a * 5.0 - 1.2) +
-          2.5 * Math.sin(a * 9.0);
-        const h = (isNordic ? wave * 0.55 : wave) * hScale;
+        const wave = isSylt
+          // Low coastal dune/heath skirt (~0.5–4.5 m) so east Wadden Sea & west North Sea stay visible!
+          ? 1.8 + 1.4 * Math.sin(a * 4.0 + 0.6) + 0.9 * Math.cos(a * 7.0)
+          : 11.5 +
+            6.5 * Math.sin(a * 3.0 + 0.8) +
+            4.2 * Math.cos(a * 5.0 - 1.2) +
+            2.5 * Math.sin(a * 9.0);
+        const h = (isNordic ? wave * 0.55 : wave) * (isSylt ? 1.0 : hScale);
         hillPos.push(midX + ca * hillInnerRx, hillFoot, midZ + sa * hillInnerRz);
         hillPos.push(midX + ca * hillOuterRx, baseY + h, midZ + sa * hillOuterRz);
         if (i < hillSegs) {
@@ -1922,8 +2010,20 @@ export class CourseBuilder {
       },
       uHasSandyShore: { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 },
       uColSandyShore: { value: new THREE.Color('#e8dec0') },
-      uColRough: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#6b9444' : p.rough) },
-      uColRoughAccent: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#527834' : p.roughAccent) },
+      uColRough: {
+        value: new THREE.Color(
+          course.id === 'sylt' && this.theme.id !== 'nordic'
+            ? (this.theme.id === 'golden-hour' ? '#acb057' : '#9ab057')
+            : p.rough
+        )
+      },
+      uColRoughAccent: {
+        value: new THREE.Color(
+          course.id === 'sylt' && this.theme.id !== 'nordic'
+            ? (this.theme.id === 'golden-hour' ? '#939646' : '#83984a')
+            : p.roughAccent
+        )
+      },
       uIsSyltDunes: { value: course.id === 'sylt' && this.theme.id !== 'nordic' ? 1.0 : 0.0 },
       uColFairwayA: { value: new THREE.Color(p.fairwayA) },
       uColFairwayB: { value: new THREE.Color(p.fairwayB) },
@@ -2595,12 +2695,41 @@ export class CourseBuilder {
     const maxZoneDistSq = 150 * 150;
 
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
+    const syltShrubs: Array<{ x: number; y: number; z: number; rx: number; h: number; rz: number; yaw: number; colIdx: number }> = [];
+    const isSyltCourse = getActiveCourse().id === 'sylt';
     const woodland = new WoodlandGrid();
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
       if (sz.surface === 'forest' || sz.woodland) {
+        // On Sylt, wooded patches are dense coastal shrub/sea-buckthorn thickets (NOT tall inland forests!)
+        if (isSyltCourse) {
+          const reach = isFast ? 260 : 420;
+          if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
+              (reach + Math.hypot(stats.rx, stats.rz)) ** 2) continue;
+          const spacing = isFast ? 7.5 : 5.2;
+          for (let i = Math.floor((stats.cx - stats.rx) / spacing); i * spacing < stats.cx + stats.rx; i++) {
+            for (let j = Math.floor((stats.cz - stats.rz) / spacing); j * spacing < stats.cz + stats.rz; j++) {
+              const random = mulberry32((i * 73856093) ^ (j * 19349663));
+              const x = (i + 0.15 + random() * 0.7) * spacing;
+              const z = (j + 0.15 + random() * 0.7) * spacing;
+              if (!pointInPolygon(x, z, smooth)) continue;
+              const isTall = random() > 0.84;
+              syltShrubs.push({
+                x,
+                y: this.sampleRenderedHeight(x, z),
+                z,
+                rx: isTall ? 2.6 + random() * 1.4 : 2.2 + random() * 2.1,
+                h: isTall ? 3.8 + random() * 2.2 : 1.5 + random() * 1.9,
+                rz: isTall ? 2.4 + random() * 1.4 : 2.0 + random() * 1.9,
+                yaw: random() * Math.PI * 2,
+                colIdx: Math.floor(random() * 5)
+              });
+            }
+          }
+          continue;
+        }
         // Jitter a world-aligned lattice. Cull individual sites so even a
         // large forest with its centre far from the hole has a visible edge.
         const reach = isFast ? 200 : 320;
@@ -2656,6 +2785,33 @@ export class CourseBuilder {
     }
 
     woodland.build(this.activeHoleGroup, !isFast, getActiveCourse().id === 'dortmund');
+    if (syltShrubs.length > 0) {
+      const sGeo = new THREE.DodecahedronGeometry(1.0, 0);
+      const sMat = isFast
+        ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
+        : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.93, metalness: 0.0 });
+      const sMesh = new THREE.InstancedMesh(sGeo, sMat, syltShrubs.length);
+      sMesh.receiveShadow = !isFast;
+      sMesh.castShadow = !isFast;
+      const sDummy = new THREE.Object3D();
+      const sCol = new THREE.Color();
+      const palette = this.theme.id === 'nordic'
+        ? ['#475b4d', '#586c5c', '#6c7e70', '#3d4f43', '#52634e']
+        : ['#2e4a25', '#44632c', '#62794c', '#3a5528', '#5c6b32'];
+      syltShrubs.forEach((s, idx) => {
+        sDummy.position.set(s.x, s.y + s.h * 0.35, s.z);
+        sDummy.rotation.set(0.15, s.yaw, 0.08);
+        sDummy.scale.set(s.rx, s.h, s.rz);
+        sDummy.updateMatrix();
+        sMesh.setMatrixAt(idx, sDummy.matrix);
+        sCol.set(palette[s.colIdx]);
+        sMesh.setColorAt(idx, sCol);
+      });
+      sMesh.instanceMatrix.needsUpdate = true;
+      if (sMesh.instanceColor) sMesh.instanceColor.needsUpdate = true;
+      sMesh.computeBoundingSphere();
+      this.activeHoleGroup.add(sMesh);
+    }
     if (tufts.length === 0) return;
     const isSyltDunes = getActiveCourse().id === 'sylt' && this.theme.id !== 'nordic';
     const tuftGeo = createDeepRoughTuftGeo(
@@ -3278,8 +3434,13 @@ export class CourseBuilder {
       return 'broadleaf';
     };
 
-    const resolveHeight = (kind: TreeInstanceInput['kind'], scale: number | undefined, baseTreeH: number): number =>
-      kind === 'bush' ? (scale ?? 1) * 2.1 : (scale ?? 1) * baseTreeH;
+    const isSyltTreeCourse = getActiveCourse().id === 'sylt';
+    const resolveHeight = (kind: TreeInstanceInput['kind'], scale: number | undefined, baseTreeH: number): number => {
+      if (isSyltTreeCourse) {
+        return kind === 'bush' ? (scale ?? 1) * 2.8 : (scale ?? 1) * 8.2;
+      }
+      return kind === 'bush' ? (scale ?? 1) * 2.1 : (scale ?? 1) * baseTreeH;
+    };
 
     // Active hole authored trees & bushes
     hole.trees.forEach((t, idx) => {

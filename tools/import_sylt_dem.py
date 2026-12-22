@@ -29,7 +29,7 @@ IMG_CX = 1100.0
 IMG_CY = 725.5
 SCALE_M_PER_PX = 0.65732
 ROT_DEG = 0.792
-CENTER_E = 457789.10
+CENTER_E = 457791.60  # Fine +2.5m Easting lock verified on pond bridge, oval rim & NE B6 bunkers
 CENTER_N = 6086565.88
 
 # World bounds (aligned with course_satellite.jpg axes, origin at image center)

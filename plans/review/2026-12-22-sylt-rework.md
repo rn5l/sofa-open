@@ -22,6 +22,7 @@ In den Nutzer-Screenshots aus `course-editor.html` (Satellitenbild & Apple-Vekto
 - [x] `npm run test:golf`, `RECEIVER_ONLY=1 npm run build`, `npm run build`, `CHANGELOG.md` & Commit
 
 ## Übergabe-Notizen
-- **TV-Performance-Hinweis:** `159` überlappende `deep_rough`-Kacheln werden beim Laden in `deepRoughMap` eingebrannt (Pro-Frame-Kosten = 0). Die 3D-Dünengras-Büschel bleiben über `cellSize = 90` distanz-/frustum-gecullt und haben im TV-Modus ein strengeres Limit (`40` pro Zone).
-- **Koordination mit `2026-12-22-pebble-beach-polish-env`:** In `CourseBuilder.ts` wurden nur die Sylt-spezifischen Hunks committet (`villaBatch`/`courtBatch` unberührt im Working Tree gelassen).
+- **Runde 2 ergänzt:** DGM1-Feinabgleich (`CENTER_E = 457791,60`, `+2,5 m`), alle 8 Straßen/Cart-Paths pixelgenau ohne Teich-Überschnitt, 12 organische `sylt-shrub-*`-Küstenstrauchzonen (statt Hochwald), kompakte Kiefern (`8,2 m`), Post-and-Rail-Holzzaun + buschiges Umland, Wattenmeer (Ost) + Nordsee (West), Leuchtturm im Norden (`x=-110, z=-1280`) sowie helleres gelbgrünes Rough zwischen Fairway und goldenen Dünen (themenabhängig).
+- **TV-Performance-Hinweis:** `166` überlappende `deep_rough`-Kacheln werden beim Laden in `deepRoughMap` eingebrannt (Pro-Frame-Kosten = 0). Die 3D-Dünengras-Büschel bleiben über `cellSize = 90` distanz-/frustum-gecullt und haben im TV-Modus ein strengeres Limit (`40` pro Zone). Holzzaun = 1 Draw Call (`PaintedParts`), Umland-Sträucher = 1 `InstancedMesh`.
+- **Koordination mit `2026-12-22-pebble-beach-polish-env`:** Sauber auf `7496fa5` aufgebaut.
 - **Offen für Review:** Echte TV-Cast-Sichtprüfung nach Push auf `main`.
