@@ -14,7 +14,7 @@ export interface BuildPathsOptions {
   vergeColorBottom: string;
 }
 
-type PathKind = 'asphaltWide' | 'asphaltNarrow' | 'gravel';
+type PathKind = 'darkGravel' | 'lightGravel';
 
 interface CrossSection {
   x: number;
@@ -30,9 +30,8 @@ const MAX_CROSS_SLOPE = 0.045; // Max ~4.5% (2.6 deg) lateral tilt so roads neve
 const MIN_SKIRT_WIDTH = 0.85;
 const MAX_SKIRT_WIDTH = 5.2;
 
-let cachedAsphaltWideTex: THREE.CanvasTexture | null = null;
-let cachedAsphaltNarrowTex: THREE.CanvasTexture | null = null;
-let cachedGravelTex: THREE.CanvasTexture | null = null;
+let cachedDarkGravelTex: THREE.CanvasTexture | null = null;
+let cachedLightGravelTex: THREE.CanvasTexture | null = null;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -45,108 +44,34 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function makeAsphaltTexture(withCenterLine: boolean): THREE.CanvasTexture {
+function makeGravelTexture(variant: 'dark' | 'light'): THREE.CanvasTexture {
+  const isDark = variant === 'dark';
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const rng = mulberry32(withCenterLine ? 88421 : 88422);
+  const rng = mulberry32(isDark ? 88421 : 77319);
 
-  // Slate-charcoal asphalt base (slightly lifted so sunlit aggregate & shadows read cleanly)
-  ctx.fillStyle = '#4e545b';
+  // Dark basalt/slate gravel vs. warm compacted limestone gravel (no painted road lines!)
+  ctx.fillStyle = isDark ? '#5c6063' : '#c4baa6';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle weathered wheel-track darkening along both lanes
-  for (const laneU of [0.28, 0.72]) {
-    const gx = laneU * size;
-    const grad = ctx.createLinearGradient(gx - 34, 0, gx + 34, 0);
-    grad.addColorStop(0, 'rgba(30,34,38,0)');
-    grad.addColorStop(0.5, 'rgba(26,30,34,0.18)');
-    grad.addColorStop(1, 'rgba(30,34,38,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(gx - 34, 0, 68, size);
-  }
-
-  // Tileable mineral aggregate grain (multi-scale speckles wrapped vertically)
-  const img = ctx.getImageData(0, 0, size, size);
-  const data = img.data;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const n1 = (rng() - 0.5) * 20;
-      const n2 = rng() > 0.94 ? (rng() > 0.45 ? 18 : -16) : 0;
-      const d = n1 + n2;
-      data[idx] = Math.max(0, Math.min(255, data[idx] + d));
-      data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1] + d));
-      data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2] + d));
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle longitudinal asphalt rolling seams
-  ctx.fillStyle = 'rgba(255,255,255,0.03)';
-  ctx.fillRect(size * 0.495, 0, 2, size);
-
-  // Crisp light stone/concrete curb shoulders along both edges
-  for (const side of [0, 1]) {
-    const x0 = side === 0 ? 0 : size - 15;
-    ctx.fillStyle = '#aeb3b0';
-    ctx.fillRect(x0, 0, 15, size);
-    // Subtle dark inner lip shadow separating asphalt from edge kerb
-    ctx.fillStyle = 'rgba(22,25,28,0.42)';
-    ctx.fillRect(side === 0 ? 15 : size - 18, 0, 3, size);
-    // Fine edge stone speckle
-    for (let i = 0; i < 160; i++) {
-      const sx = x0 + rng() * 15;
-      const sy = rng() * size;
-      const shade = rng() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(60,65,62,0.18)';
-      ctx.fillStyle = shade;
-      ctx.fillRect(sx, sy, 2, 2);
-    }
-  }
-
-  // Optional subtle worn dashed center line on wide roads (>= 6.5 m)
-  if (withCenterLine) {
-    ctx.fillStyle = 'rgba(226,229,224,0.72)';
-    ctx.fillRect(size * 0.5 - 3, 28, 6, 98);
-    ctx.fillRect(size * 0.5 - 3, 182, 6, 62);
-    // Slight wear speckles so line looks painted onto asphalt rather than sterile UI
-    for (let i = 0; i < 90; i++) {
-      ctx.fillStyle = 'rgba(72,78,84,0.35)';
-      ctx.fillRect(size * 0.5 - 3 + rng() * 6, rng() * size, 1.5, 1.5);
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.userData.ownTexture = false;
-  return tex;
-}
-
-function makeGravelTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const rng = mulberry32(77319);
-
-  // Warm compacted limestone / light concrete cart-path base
-  ctx.fillStyle = '#c4baa6';
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle compacted cart wheel tracks
+  // Subtle compacted wheel tracks
   for (const laneU of [0.30, 0.70]) {
     const gx = laneU * size;
-    const grad = ctx.createLinearGradient(gx - 28, 0, gx + 28, 0);
-    grad.addColorStop(0, 'rgba(130,118,98,0)');
-    grad.addColorStop(0.5, 'rgba(128,116,94,0.16)');
-    grad.addColorStop(1, 'rgba(130,118,98,0)');
+    const grad = ctx.createLinearGradient(gx - 30, 0, gx + 30, 0);
+    if (isDark) {
+      grad.addColorStop(0, 'rgba(38,40,42,0)');
+      grad.addColorStop(0.5, 'rgba(34,36,38,0.20)');
+      grad.addColorStop(1, 'rgba(38,40,42,0)');
+    } else {
+      grad.addColorStop(0, 'rgba(130,118,98,0)');
+      grad.addColorStop(0.5, 'rgba(128,116,94,0.16)');
+      grad.addColorStop(1, 'rgba(130,118,98,0)');
+    }
     ctx.fillStyle = grad;
-    ctx.fillRect(gx - 28, 0, 56, size);
+    ctx.fillRect(gx - 30, 0, 60, size);
   }
 
   // Fine mineral grain
@@ -155,21 +80,27 @@ function makeGravelTexture(): THREE.CanvasTexture {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
-      const d = (rng() - 0.5) * 24;
+      const d = (rng() - 0.5) * (isDark ? 26 : 24);
       data[idx] = Math.max(0, Math.min(255, data[idx] + d));
-      data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1] + d * 0.96));
-      data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2] + d * 0.9));
+      data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1] + d * (isDark ? 0.99 : 0.96)));
+      data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2] + d * (isDark ? 0.96 : 0.90)));
     }
   }
   ctx.putImageData(img, 0, 0);
 
   // Subtle pebble flecks (wrapped vertically for seamless tiling)
-  for (let i = 0; i < 650; i++) {
-    const px = 14 + rng() * (size - 28);
+  const pebbleCount = isDark ? 820 : 650;
+  for (let i = 0; i < pebbleCount; i++) {
+    const px = 12 + rng() * (size - 24);
     const py = rng() * size;
-    const r = 0.8 + rng() * 1.9;
-    ctx.fillStyle =
-      rng() > 0.5 ? 'rgba(242,236,222,0.45)' : 'rgba(126,114,92,0.34)';
+    const r = 0.7 + rng() * 1.9;
+    ctx.fillStyle = isDark
+      ? rng() > 0.5
+        ? 'rgba(155,158,156,0.34)'
+        : 'rgba(42,44,46,0.38)'
+      : rng() > 0.5
+        ? 'rgba(242,236,222,0.45)'
+        : 'rgba(126,114,92,0.34)';
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
@@ -184,21 +115,25 @@ function makeGravelTexture(): THREE.CanvasTexture {
     }
   }
 
-  // Crisp compacted earth/stone edging along both sides so path pops neatly from grass
+  // Crisp compacted earth/stone edging along both sides so path separates cleanly from grass
   for (const side of [0, 1]) {
-    const x0 = side === 0 ? 0 : size - 16;
     const grad = ctx.createLinearGradient(
       side === 0 ? 0 : size,
       0,
       side === 0 ? 18 : size - 18,
       0
     );
-    grad.addColorStop(0, '#7c745f');
-    grad.addColorStop(0.55, '#9d927b');
-    grad.addColorStop(1, 'rgba(184,174,154,0)');
+    if (isDark) {
+      grad.addColorStop(0, '#3e403d');
+      grad.addColorStop(0.55, '#4e5150');
+      grad.addColorStop(1, 'rgba(92,96,99,0)');
+    } else {
+      grad.addColorStop(0, '#7c745f');
+      grad.addColorStop(0.55, '#9d927b');
+      grad.addColorStop(1, 'rgba(184,174,154,0)');
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(side === 0 ? 0 : size - 18, 0, 18, size);
-    void x0;
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -210,19 +145,14 @@ function makeGravelTexture(): THREE.CanvasTexture {
 }
 
 function getRoadTexture(kind: PathKind, anisotropy: number): THREE.CanvasTexture {
-  if (kind === 'asphaltWide') {
-    if (!cachedAsphaltWideTex) cachedAsphaltWideTex = makeAsphaltTexture(true);
-    cachedAsphaltWideTex.anisotropy = anisotropy;
-    return cachedAsphaltWideTex;
+  if (kind === 'darkGravel') {
+    if (!cachedDarkGravelTex) cachedDarkGravelTex = makeGravelTexture('dark');
+    cachedDarkGravelTex.anisotropy = anisotropy;
+    return cachedDarkGravelTex;
   }
-  if (kind === 'asphaltNarrow') {
-    if (!cachedAsphaltNarrowTex) cachedAsphaltNarrowTex = makeAsphaltTexture(false);
-    cachedAsphaltNarrowTex.anisotropy = anisotropy;
-    return cachedAsphaltNarrowTex;
-  }
-  if (!cachedGravelTex) cachedGravelTex = makeGravelTexture();
-  cachedGravelTex.anisotropy = anisotropy;
-  return cachedGravelTex;
+  if (!cachedLightGravelTex) cachedLightGravelTex = makeGravelTexture('light');
+  cachedLightGravelTex.anisotropy = anisotropy;
+  return cachedLightGravelTex;
 }
 
 function resampleCatmullRom(rawPts: Vec2[], stepM: number): Vec2[] {
@@ -332,9 +262,8 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
   if (!paths.length) return group;
 
   const accumulators: Record<PathKind, MeshAccumulator> = {
-    asphaltWide: { positions: [], uvs: [], indices: [] },
-    asphaltNarrow: { positions: [], uvs: [], indices: [] },
-    gravel: { positions: [], uvs: [], indices: [] },
+    darkGravel: { positions: [], uvs: [], indices: [] },
+    lightGravel: { positions: [], uvs: [], indices: [] },
   };
   const skirtAcc: SkirtAccumulator = { positions: [], colors: [], indices: [] };
 
@@ -347,11 +276,10 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
   for (const path of paths) {
     const width = Math.max(1.5, path.width || 2.6);
     const hw = width * 0.5;
-    const kind: PathKind =
-      width >= 6.5 ? 'asphaltWide' : width >= 5.2 ? 'asphaltNarrow' : 'gravel';
-    const lift = kind === 'asphaltWide' ? 0.095 : kind === 'asphaltNarrow' ? 0.08 : 0.065;
-    const crown = kind === 'gravel' ? 0.015 : 0.035;
-    const vScale = kind === 'gravel' ? 1 / 4.5 : 1 / 8.0;
+    const kind: PathKind = width >= 5.2 ? 'darkGravel' : 'lightGravel';
+    const lift = kind === 'darkGravel' ? 0.085 : 0.065;
+    const crown = kind === 'darkGravel' ? 0.025 : 0.015;
+    const vScale = kind === 'darkGravel' ? 1 / 6.5 : 1 / 4.5;
 
     const spine = resampleCatmullRom(path.points, stepM);
     if (spine.length < 2) continue;
@@ -529,9 +457,9 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
     group.add(skirtMesh);
   }
 
-  // Build final merged road/path surface meshes (max 3 draw calls total across entire course)
+  // Build final merged gravel path meshes (max 2 draw calls total across entire course)
   const anisotropy = tv ? 4 : 8;
-  for (const kind of ['gravel', 'asphaltNarrow', 'asphaltWide'] as const) {
+  for (const kind of ['lightGravel', 'darkGravel'] as const) {
     const geo = buildFinalGeometry(accumulators[kind]);
     if (!geo) continue;
     const map = getRoadTexture(kind, anisotropy);
@@ -545,7 +473,7 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
         })
       : new THREE.MeshStandardMaterial({
           map,
-          roughness: kind === 'gravel' ? 0.96 : 0.88,
+          roughness: 0.96,
           metalness: 0.0,
           polygonOffset: true,
           polygonOffsetFactor: -2,

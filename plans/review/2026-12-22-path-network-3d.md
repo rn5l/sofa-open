@@ -16,11 +16,11 @@ Bisher wurden Straßen und Cart-Paths in `CourseBuilder.ts` über `bakeDeepRough
 
 ## Arbeitsschritte
 - [x] Neues Modul `apps/web/src/scene/PathNetwork.ts`:
-  - Prozedurale, kachelbare Canvas-Texturen mit Anisotropie (Asphalt mit Mittelstreifen für `>= 6,5 m`, Asphalt ohne Mittelstreifen für `5,2–6,49 m`, heller Kies-/Beton-Cart-Path für `< 5,2 m`)
-  - Catmull-Rom-Kurvenglättung, runde Endkappen, dezente Straßenkrone (`+0,035 m` Asphalt / `+0,015 m` Kies)
+  - Prozedurale, kachelbare Canvas-Texturen mit Anisotropie (dunkler Kiesweg ohne Linien/Bordsteine für `>= 5,2 m`, heller Kies-/Cart-Path für `< 5,2 m`)
+  - Catmull-Rom-Kurvenglättung, runde Endkappen, dezente Wölbung (`+0,025 m` dunkel / `+0,015 m` hell)
   - Automatische Querneigungs-Begrenzung (`max. 4,5 %` bzw. `~2,6°`), längsseitige Glättung + `sampleRenderedHeight()`-Schutz gegen Durchstiche/Z-Fighting
   - Sanfte begrünte Böschung/Schulter (`skirt`) bis ins umliegende Gelände, damit erhöhte Talränder natürlich ins Terrain übergehen
-  - Maximal 4 Draw Calls gesamt (TV-Budget-konform)
+  - Maximal 3 Draw Calls gesamt (TV-Budget-konform)
 - [x] In `apps/web/src/scene/CourseBuilder.ts` integriert & alte `deepRoughMap`-Wege-Malerei inkl. Shader-Zeilen entfernt (Textur schrumpft wieder auf `512×256` TV / `1024×512` Desktop)
 - [x] Verifikation: `npm run test:golf`, `RECEIVER_ONLY=1 npm run build`, `npm run build`
 - [x] Live-Browser-Prüfung auf **Castrop C1** (`hole=19`), **Pebble Beach** (`hole=1`, `hole=16`) und **Sylt** (`hole=1`) (`0` Konsolenfehler, scharfe Kanten, Textur, begradigte Straßen)
