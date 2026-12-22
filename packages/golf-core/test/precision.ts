@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
   canPlayClub, swingLimit, CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
-  hitsPath, getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
+  getHazardReason, hitsPath, getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
   launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, sampleTerrainNormal, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
 
@@ -351,11 +351,32 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   assert.equal(sylt.par, 73, 'Sylt must be Par 73');
   assert.ok((sylt.environment?.referenceOverlays?.length ?? 0) >= 2, 'Sylt reference overlays present');
   const totalBunkers = sylt.holes.reduce((sum, h) => sum + h.bunkers.length, 0);
-  assert.ok(totalBunkers >= 60, `Sylt should have >= 60 pot bunkers (got ${totalBunkers})`);
+  assert.ok(totalBunkers >= 70, `Sylt should have >= 70 pot bunkers (got ${totalBunkers})`);
+  const duneZones = (sylt.sharedZones ?? []).filter((z) => z.surface === 'deep_rough');
+  const forestZones = (sylt.sharedZones ?? []).filter((z) => z.surface === 'forest');
+  assert.ok(duneZones.length >= 20, `Sylt should have grass-covered deep_rough dune zones (got ${duneZones.length})`);
+  assert.ok(forestZones.length >= 6, `Sylt should have woodland forest zones (got ${forestZones.length})`);
+  assert.ok((sylt.trees?.length ?? 0) >= 80, `Sylt should have satellite-verified trees/shrubs (got ${sylt.trees?.length ?? 0})`);
+  // At least one dune zone centroid must trigger deep_rough penalty hazard
+  const hasDeepRoughHazard = duneZones.some((z) => {
+    const cx = z.contour.reduce((s, p) => s + p.x, 0) / z.contour.length;
+    const cz = z.contour.reduce((s, p) => s + p.z, 0) / z.contour.length;
+    return sampleHoleTerrain(sylt.holes[0], cx, cz).surface === 'ob' && getHazardReason(sylt.holes[0], cx, cz) === 'deep_rough';
+  });
+  assert.ok(hasDeepRoughHazard, 'Sylt dune zones must trigger deep_rough penalty hazard');
   for (const h of sylt.holes) {
     assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Sylt ${h.name} green center`);
     assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Sylt ${h.name} teeMen on land`);
     assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Sylt ${h.name} teeWomen on land`);
+    // Ensure no tee sits on another hole's green
+    for (const other of sylt.holes) {
+      assert.ok(Math.hypot(h.teeMen.x - other.green.x, h.teeMen.z - other.green.z) > 12, `Sylt ${h.name} teeMen overlaps ${other.name} green`);
+    }
+    const gy = sampleMacroTerrainHeight(h.green.x, h.green.z);
+    for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) {
+      const slope = Math.abs(sampleMacroTerrainHeight(h.green.x + dx, h.green.z + dz) - gy) / 5;
+      assert.ok(Number.isFinite(slope) && slope < 0.14, `Sylt ${h.name} green slope too steep (${slope.toFixed(3)})`);
+    }
     const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);
     for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
       assert.ok(
@@ -365,5 +386,5 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
     }
   }
   setActiveCourse('dortmund');
-  console.log(`Sylt LVermGeo SH DGM1, pond, ${totalBunkers} pot bunkers & 18-hole checks passed.`);
+  console.log(`Sylt LVermGeo SH DGM1, pond, ${totalBunkers} pot bunkers, ${duneZones.length} dune zones, ${forestZones.length} woods & ${sylt.trees?.length ?? 0} trees passed.`);
 }

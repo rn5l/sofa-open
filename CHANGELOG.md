@@ -4,6 +4,17 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-22 — [Marine Golf Club Sylt — Neuaufbau aus Vektor-/Satellitendaten, grünes Rough, Gras-Dünen (Deep Rough), Bäume & DEM-Kalibrierung](plans/review/2026-12-22-sylt-rework.md)
+
+- [tools] `tools/import_sylt_dem.py`: **13-m-Systemversatz** zwischen `course_satellite.jpg` und LVermGeo-SH-1-m-DGM1 behoben (exakte isotrope Passung `scale = 0,65732 m/px`, `rot = 0,792°`, `CENTER_E = 457789,10`, `CENTER_N = 6086565,88`, Glättung `sigma = 0,70`). `sylt.heightmap.json` neu exportiert (`705×505`, `149,1 KB` zlib statt `178,8 KB`, Teich `16,91 m ü. NHN`, Platz `9,86..23,66 m`).
+- [tools] `tools/refine_sylt_course.py`: Alle **3 `referenceOverlays`** (`satellite`, `sketch`, `vector`) unabhängig & pixelgenau kalibriert (`SAT→SKETCH`: `sx=1,14058`, `sy=1,13958`, `rot=0,017°`, `tx=1298,91`, `ty=835,51`). Alle **18 Löcher** (`B1–B9`, `A1–A9`, Par 73, **`0,96×–1,03×`** der offiziellen Scorekarte!) direkt als **echte organische Polygone** (inkl. bachgeteiltem `A9`-Fairway!) inkl. echten Grüns, `78` Potbunkern (`depth = 0,92 m`), 2 Bach-Pools, 4 Übungsgrüns, exakten Wegen/Straßen und korrigiertem `sylt-starter` extrahiert.
+- [golf-core] `sylt.course.json`, `precision.ts`: **159 überlappungsfreie goldene Dünen-Inseln (`surface: 'deep_rough'`, Strafschlag `UNSPIELBAR · +1 Strafschlag`)** außerhalb der grünen Rough-Korridore, **10 satellitenverifizierte Wald-/Gehölzflächen** (`forest`) sowie **175 Küstenkiefern & Sträucher** (`50` Kiefern, `125` Büsche). `precision.ts` prüft jetzt zusätzlich `deep_rough`-Strafschlag, Wald-/Baumzahlen, Tee-Grün-Überlappungen und Grüngefälle (`< 14 %`).
+- [web] `apps/web/src/scene/CourseBuilder.ts`: Sylt-Optik grundlegend überarbeitet — **sattes grünes Rough** (`#6b9444` / `#527834`) direkt neben Fairways/Grüns, **grasbewachsene goldene Küstendünen** (`uIsSyltDunes` in linearem RGB, nahtlose Übergänge ohne Kachelraster) mit dichteren **goldblonden Strandhafer-Büscheln** sowie stärkerem **Potbunker-Kanten-Schatten** (`+0,18`).
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Dortmund/Castrop/Pebble/Sylt inkl. `78` Potbunker, `159` Dünen-Zonen, `10` Wälder, `175` Bäume & `deep_rough`-Strafschlag, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.134,54 kB` gzip), `npm run build`, Quadranten-Overlays (`sylt_inspect_sat/vec/nw/ne/sw/se.jpg`) sowie Live-Browser-QA (`course-editor.html` mit Satelliten- & Vektor-Overlay + `play.html?course=sylt&hole=1|8|18`, 0 Konsolenfehler). TV-Cast-Abnahme nach Push auf `main` offen.
+- **Offen:** Echte TV-Cast-Sichtprüfung auf dem Fernseher; optionale Feinanpassung einzelner Bunker-/Strauchkonturen im Editor.
+
+---
+
 ## 2026-12-22 — [Pebble Beach — Exakte Satelliten-Kalibrierung, Fairways H4/H13/H15/H16 & Üppige Umgebung](plans/review/2026-12-22-pebble-beach-polish-env.md)
 
 - [tools] `tools/refine_pebble_beach_course.py`, `tools/import_pebble_beach_dem.py`: Satelliten-Rahmen per Powell-Optimierung gegen `132` OSM-Bunker & `762` Straßenpunkte exakt kalibriert (Score `0,2335 → 0,8861`; korrigiert `dy = -13,87 m`, `dx = +2,83 m`). USGS-3DEP-Heightmap (`pebble-beach.heightmap.json`, `596×476`, `122,0 KB` zlib) auf den identischen Rahmen neu exportiert.

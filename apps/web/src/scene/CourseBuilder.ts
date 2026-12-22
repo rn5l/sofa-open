@@ -1922,8 +1922,9 @@ export class CourseBuilder {
       },
       uHasSandyShore: { value: this.theme.id === 'sunlit' ? 1.0 : 0.0 },
       uColSandyShore: { value: new THREE.Color('#e8dec0') },
-      uColRough: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#c2ae6d' : p.rough) },
-      uColRoughAccent: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#92884f' : p.roughAccent) },
+      uColRough: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#6b9444' : p.rough) },
+      uColRoughAccent: { value: new THREE.Color(course.id === 'sylt' && this.theme.id !== 'nordic' ? '#527834' : p.roughAccent) },
+      uIsSyltDunes: { value: course.id === 'sylt' && this.theme.id !== 'nordic' ? 1.0 : 0.0 },
       uColFairwayA: { value: new THREE.Color(p.fairwayA) },
       uColFairwayB: { value: new THREE.Color(p.fairwayB) },
       uColGreenA: { value: new THREE.Color(p.greenA) },
@@ -2004,8 +2005,14 @@ export class CourseBuilder {
           roughCol *= (0.96 + 0.055 * microN);
           float deepRoughMask = smoothstep(0.18, 0.62, groundMap.r) * inBounds;
           float wildTuft = golfFbm(xz * 0.38);
-          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.16 * wildTuft) + vec3(0.02, 0.03, 0.0) * wildTuft;
-          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
+          vec3 stdDeepRoughCol = uColRoughAccent * (0.48 + 0.16 * wildTuft) + vec3(0.02, 0.03, 0.0) * wildTuft;
+          vec3 duneGrassA = vec3(0.30, 0.26, 0.065);
+          vec3 duneGrassB = vec3(0.60, 0.46, 0.145);
+          vec3 duneOlive = vec3(0.12, 0.17, 0.035);
+          vec3 syltDuneCol = mix(duneGrassA, duneGrassB, smoothstep(0.22, 0.80, wildTuft * 0.7 + microN * 0.3));
+          syltDuneCol = mix(syltDuneCol, duneOlive, smoothstep(0.62, 0.88, macroN) * 0.36);
+          vec3 deepRoughCol = mix(stdDeepRoughCol, syltDuneCol, uIsSyltDunes);
+          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.94);
           `
       : `
           float macroN = golfNoise(xz * 0.045);
@@ -2013,8 +2020,10 @@ export class CourseBuilder {
           vec3 roughCol = mix(uColRoughAccent, uColRough, smoothstep(0.24, 0.78, macroN));
           roughCol *= (0.96 + 0.05 * microN);
           float deepRoughMask = smoothstep(0.18, 0.62, groundMap.r) * inBounds;
-          vec3 deepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
-          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.92);
+          vec3 stdDeepRoughCol = uColRoughAccent * (0.48 + 0.14 * microN) + vec3(0.02, 0.03, 0.0) * microN;
+          vec3 syltDuneCol = mix(vec3(0.30, 0.26, 0.065), vec3(0.58, 0.44, 0.14), 0.5 * microN + 0.5 * macroN);
+          vec3 deepRoughCol = mix(stdDeepRoughCol, syltDuneCol, uIsSyltDunes);
+          roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.94);
           `;
 
     const cliffNoiseExpr = useDetailedTerrainGlsl
@@ -2028,7 +2037,7 @@ export class CourseBuilder {
           ).b;
           float bunkerInnerShadow = smoothstep(0.56, 0.30, sdfSunB) * inSdf;
           vec3 sandCol = uColBunker * (0.94 + 0.10 * golfNoise(xz * 0.45));
-          sandCol *= (1.0 - bunkerInnerShadow * 0.28);
+          sandCol *= (1.0 - bunkerInnerShadow * (0.28 + 0.18 * uIsSyltDunes));
           `
       : `
           float bunkerInnerShadow = smoothstep(0.62, 0.48, sdf.b) * inSdf;
@@ -2057,6 +2066,7 @@ export class CourseBuilder {
           uniform vec3 uColSandyShore;
           uniform vec3 uColRough;
           uniform vec3 uColRoughAccent;
+          uniform float uIsSyltDunes;
           uniform vec3 uColFairwayA;
           uniform vec3 uColFairwayB;
           uniform vec3 uColGreenA;
@@ -2618,12 +2628,13 @@ export class CourseBuilder {
       const minZ = stats.cz - stats.rz;
       const maxZ = stats.cz + stats.rz;
       const areaApprox = Math.max(100, (maxX - minX) * (maxZ - minZ) * 0.65);
+      const isSyltZone = getActiveCourse().id === 'sylt' && sz.surface === 'deep_rough';
       const targetCount =
         this.quality === 'tv'
-          ? Math.min(26, Math.max(8, Math.round(areaApprox / 115)))
+          ? Math.min(isSyltZone ? 40 : 26, Math.max(8, Math.round(areaApprox / (isSyltZone ? 72 : 115))))
           : this.quality === 'medium'
-            ? Math.min(52, Math.max(14, Math.round(areaApprox / 65)))
-            : Math.min(130, Math.max(24, Math.round(areaApprox / 26)));
+            ? Math.min(isSyltZone ? 90 : 52, Math.max(14, Math.round(areaApprox / (isSyltZone ? 34 : 65))))
+            : Math.min(isSyltZone ? 210 : 130, Math.max(24, Math.round(areaApprox / (isSyltZone ? 14 : 26))));
 
       let placed = 0;
       let attempts = 0;
@@ -2646,7 +2657,12 @@ export class CourseBuilder {
 
     woodland.build(this.activeHoleGroup, !isFast, getActiveCourse().id === 'dortmund');
     if (tufts.length === 0) return;
-    const tuftGeo = createDeepRoughTuftGeo(this.theme.palette.roughAccent, this.theme.palette.treeTop, isFast);
+    const isSyltDunes = getActiveCourse().id === 'sylt' && this.theme.id !== 'nordic';
+    const tuftGeo = createDeepRoughTuftGeo(
+      isSyltDunes ? '#bfa452' : this.theme.palette.roughAccent,
+      isSyltDunes ? '#e6d285' : this.theme.palette.treeTop,
+      isFast
+    );
     const tuftMat = isFast
       ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({
@@ -2681,11 +2697,19 @@ export class CourseBuilder {
         sumZ += t.z;
         dummy.position.set(t.x, t.y - 0.05, t.z);
         dummy.rotation.set(0, t.yaw, 0);
-        dummy.scale.set(t.scale * 1.15, t.scale * 1.1, t.scale * 1.15);
+        dummy.scale.set(
+          t.scale * (isSyltDunes ? 1.42 : 1.15),
+          t.scale * (isSyltDunes ? 1.28 : 1.1),
+          t.scale * (isSyltDunes ? 1.42 : 1.15)
+        );
         dummy.updateMatrix();
         mesh.setMatrixAt(idx, dummy.matrix);
         const dry = Math.sin(t.x * 0.26 + t.z * 0.13);
-        c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
+        if (isSyltDunes) {
+          c.setRGB(t.tint * (1.16 + dry * 0.10), t.tint * (1.03 + dry * 0.08), t.tint * (0.64 - dry * 0.08));
+        } else {
+          c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
+        }
         mesh.setColorAt(idx, c);
       });
       mesh.instanceMatrix.needsUpdate = true;

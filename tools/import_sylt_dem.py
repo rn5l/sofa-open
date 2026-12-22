@@ -27,16 +27,16 @@ SAT_W = 2200.0
 SAT_H = 1451.0
 IMG_CX = 1100.0
 IMG_CY = 725.5
-SCALE_M_PER_PX = 0.64134
+SCALE_M_PER_PX = 0.65732
 ROT_DEG = 0.792
-CENTER_E = 457801.84
-CENTER_N = 6086564.91
+CENTER_E = 457789.10
+CENTER_N = 6086565.88
 
 # World bounds (aligned with course_satellite.jpg axes, origin at image center)
-BOUNDS = {"minX": -740.0, "maxX": 740.0, "minZ": -500.0, "maxZ": 500.0}
+BOUNDS = {"minX": -760.0, "maxX": 760.0, "minZ": -510.0, "maxZ": 510.0}
 PAD_M = 120.0
 RES_M = 2.5
-REF_NHN = 17.0  # ~pond surface 16.91 m ü. NHN; dunes rise up to +9 m above datum
+REF_NHN = 17.0  # ~pond surface 16.91 m ü. NHN; dunes rise up to +7 m above datum
 
 
 def world_to_utm(wx: np.ndarray, wz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -85,17 +85,17 @@ def main() -> int:
     ue, un = world_to_utm(gx, gz)
     sampled = map_coordinates(mosaic, [n1 - un, ue - e0], order=1, mode="nearest").astype(np.float32)
 
-    # Gentle anti-alias smoothing preserves real Sylt dunes & creek banks cleanly
-    smoothed = gaussian_filter(sampled, sigma=0.45)
+    # Gentle anti-alias smoothing preserves real Sylt dunes & creek banks without 1px LiDAR noise
+    smoothed = gaussian_filter(sampled, sigma=0.70)
     rel_y = smoothed - REF_NHN
 
-    # Feather outer 35m of margin smoothly toward 0.0 so horizon ring connects seamlessly
+    # Feather outer 35m of margin smoothly toward -0.5 so horizon ring connects seamlessly
     dx_out = np.maximum(0.0, np.maximum(BOUNDS["minX"] - gx, gx - BOUNDS["maxX"]))
     dz_out = np.maximum(0.0, np.maximum(BOUNDS["minZ"] - gz, gz - BOUNDS["maxZ"]))
     d_out = np.hypot(dx_out, dz_out)
     t_f = np.clip((d_out - (PAD_M - 35.0)) / 35.0, 0.0, 1.0)
     w_f = t_f * t_f * (3.0 - 2.0 * t_f)
-    rel_y = rel_y * (1.0 - w_f) + (-1.0) * w_f
+    rel_y = rel_y * (1.0 - w_f) + (-0.5) * w_f
 
     in_bounds = (
         (gx >= BOUNDS["minX"])
