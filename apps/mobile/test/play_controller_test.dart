@@ -674,6 +674,20 @@ void main() {
       expect(practice['liveFaceDeg'], isA<double>());
       expect(practice['liveSideSpin'], isA<double>());
 
+      // Returning to the calibrated start pose resets the practice readout cleanly.
+      final tilted = const V3(0, 9.81, 0);
+      for (var i = 0; i < 40; i++) {
+        samples.add((us: us += 10000, gyro: V3.zero, acceleration: tilted));
+      }
+      await tester.pump(const Duration(milliseconds: 120));
+      feed(55, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Probeschwung · bereit'), findsOneWidget);
+      expect(
+        cast.sentPayloads.lastWhere((p) => p['command'] == 'state')['practiceSwing'],
+        'active',
+      );
+
       final results = cast.sentPayloads.where((p) => p['practiceSwing'] == 'result');
       final firstCount = results.length;
       feed(80, 0);

@@ -322,7 +322,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       if (_lastTurn != cast.turnId ||
           _lastTrackedPlayerIdx != cast.playerIdx ||
           _lastTrackedHole != cast.hole) {
-        _aimOffsetDeg = cast.aimOffsetDeg.clamp(-60.0, 60.0);
+        _aimOffsetDeg = _wrapAimDeg(cast.aimOffsetDeg);
         final playerChanged = _lastTrackedPlayerIdx != cast.playerIdx;
         _lastTurn = cast.turnId;
         _lastTrackedHole = cast.hole;
@@ -627,6 +627,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         );
         if (_address.ready && !wasReady) {
           _savePlayerCalibration();
+          _practiceResult = null;
           HapticFeedback.mediumImpact();
         }
         if (_detector.phase == Phase.backswing) _practiceResult = null;
@@ -746,12 +747,17 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _syncLiveState(force: true);
   }
 
+  static double _wrapAimDeg(double deg) {
+    final wrapped = ((deg + 180) % 360 + 360) % 360 - 180;
+    return wrapped == -180 ? 180 : wrapped;
+  }
+
   void _nudgeAim(double deltaDeg) {
     if ((_aimOffsetDeg + deltaDeg).round() != _aimOffsetDeg.round()) {
       HapticFeedback.selectionClick();
     }
     setState(() {
-      _aimOffsetDeg = (_aimOffsetDeg + deltaDeg).clamp(-60, 60);
+      _aimOffsetDeg = _wrapAimDeg(_aimOffsetDeg + deltaDeg);
       _practiceResult = null;
     });
     _syncLiveState();
@@ -2274,11 +2280,25 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           ),
           const SizedBox(height: 8),
           _sensorGuide(),
-          TextButton(
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             onPressed: cast.canShoot && !swinging
                 ? (active ? _recalibrate : _startSensors)
                 : null,
-            child: Text(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(54),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: Icon(
+              active ? Icons.my_location_rounded : Icons.sensors_rounded,
+            ),
+            label: Text(
               active
                   ? 'Neu kalibrieren'
                   : (_sensorError != null
@@ -2594,8 +2614,8 @@ class _AimRulerPainter extends CustomPainter {
     final cy = size.height * 0.5;
     final pxPerDeg = cx / halfSpan;
 
-    final minVisible = math.max(-60.0, offsetDeg - halfSpan);
-    final maxVisible = math.min(60.0, offsetDeg + halfSpan);
+    final minVisible = offsetDeg - halfSpan;
+    final maxVisible = offsetDeg + halfSpan;
     final firstIdx = (minVisible / minor).ceil();
     final lastIdx = (maxVisible / minor).floor();
 
@@ -2603,24 +2623,20 @@ class _AimRulerPainter extends CustomPainter {
 
     for (var i = firstIdx; i <= lastIdx; i++) {
       final deg = i * minor;
+      final wrappedDeg = ((deg + 180) % 360 + 360) % 360 - 180;
       final x = cx + (deg - offsetDeg) * pxPerDeg;
-      final isPin = i == 0;
-      final isStop = i.abs() * minor >= 60.0 - 1e-6;
+      final isPin = wrappedDeg.abs() < 1e-6;
       final isMajor = i % majorEvery == 0;
 
       final h = isPin
           ? 30.0
-          : isStop
-          ? 28.0
           : isMajor
           ? 22.0
           : 11.0;
       tickPaint
-        ..strokeWidth = isPin || isStop ? 2.0 : 1.1
+        ..strokeWidth = isPin ? 2.2 : 1.1
         ..color = isPin
             ? const Color(0xffffe066)
-            : isStop
-            ? pointerColor.withValues(alpha: 0.75)
             : mutedColor.withValues(alpha: isMajor ? 0.9 : 0.45);
       canvas.drawLine(
         Offset(x, cy - h * 0.5),
