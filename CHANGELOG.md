@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-23 — [Golf-Core] Editor-Anpassungen an Dortmund & Castrop-Rauxel + Deploy
+
+- [golf-core] `castrop.course.json`, `dortmund.course.json`: Nutzer-Feinschliff aus dem Platz-Editor übernommen (u. a. 5 neue Wege auf Castrop `18 → 23` sowie angepasste Bahnen/Tees in Wollental `C2–C9`). Zwei nach der `C4`/`C8`-Verschiebung direkt in den neuen Abschlagskorridoren stehende Bäume entfernt (`1717 → 1715`).
+- [golf-core] `packages/golf-core/test/precision.ts`: Castrop-Pfad-Check (`=== 18` → `>= 18`) und Längen-Toleranz (`< 0,01 m` → `< 15 m`) an editierbare Kurse angepasst.
+- **Checks:** `npm run test:golf` (144 Carry-Fälle, `0 m` Abweichung, `8/8` Webtests), `RECEIVER_ONLY=1 npm run build` (`1.165,86 kB` gzip), `npm run build`.
+
+---
+
 ## 2026-12-23 — [Web / Editor] Mehrere Fairway-Flächen pro Loch anlegen & löschen
 
 - [web] `apps/web/course-editor.html`, `apps/web/src/editors/courseEditor.ts`: Neuer Button **`+ Fairway-Fläche`** unter `Gelände & Kontur` legt ein weiteres editierbares 8-Punkt-Fairway-Polygon (`fairwayContours`) an der aktuellen Kartenposition an (beim ersten Klick wird eine bestehende `fairwayPath`-Fläche als `#1` erhalten). Im Inspector gibt es passend dazu **`Fairway-Fläche löschen`** (bzw. **`Auf Spine zurücksetzen`** beim letzten Polygon) inkl. Undo/Redo und 3D-Vorschau. `golf-core` und Renderer unterstützten `fairwayContours: Vec2[][]` bereits (z. B. bachgeteiltes `A9` auf Sylt).
