@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-23 — [Web / Editor] Mehrere Fairway-Flächen pro Loch anlegen & löschen
+
+- [web] `apps/web/course-editor.html`, `apps/web/src/editors/courseEditor.ts`: Neuer Button **`+ Fairway-Fläche`** unter `Gelände & Kontur` legt ein weiteres editierbares 8-Punkt-Fairway-Polygon (`fairwayContours`) an der aktuellen Kartenposition an (beim ersten Klick wird eine bestehende `fairwayPath`-Fläche als `#1` erhalten). Im Inspector gibt es passend dazu **`Fairway-Fläche löschen`** (bzw. **`Auf Spine zurücksetzen`** beim letzten Polygon) inkl. Undo/Redo und 3D-Vorschau. `golf-core` und Renderer unterstützten `fairwayContours: Vec2[][]` bereits (z. B. bachgeteiltes `A9` auf Sylt).
+- **Checks:** `npm run build` (`tsc --noEmit && vite build`) sowie Live-QA in `course-editor.html` (Anlegen von `Fairway-Fläche #2`, Löschen zurück auf `#1`, 0 Konsolenfehler).
+
+---
+
 ## 2026-12-23 — [Pebble Beach TV/Medium-Performance: Coastal-Albedo-Baking, Fast-Paths & Ozean-Early-Z](plans/review/2026-12-23-pebble-beach-tv-perf.md)
 
 - [web] `apps/web/src/scene/CourseBuilder.ts`:

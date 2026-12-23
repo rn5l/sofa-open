@@ -555,6 +555,44 @@ class CourseEditorApp {
       this.sync3DAndUI('Enabled fairway contour handles');
     });
 
+    const addFairwayArea = () => {
+      const h = this.hole;
+      const contours = ensureFairwayContours(h);
+      const dx = h.green.x - h.teeMen.x;
+      const dz = h.green.z - h.teeMen.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const ux = dx / dist;
+      const uz = dz / dist;
+      const nx = -uz;
+      const nz = ux;
+      const angle = Math.atan2(dz, dx);
+      // Place near current view if close to the hole, otherwise neatly forward/offset from the existing fairway
+      const midX = (h.teeMen.x + h.green.x) * 0.5;
+      const midZ = (h.teeMen.z + h.green.z) * 0.5;
+      const nearHole = Math.hypot(this.camX - midX, this.camZ - midZ) < Math.max(180, dist * 0.9);
+      const offset = contours.length * 10;
+      const cx = nearHole ? this.camX : midX + nx * (26 + offset);
+      const cz = nearHole ? this.camZ : midZ + nz * (26 + offset);
+      const rx = 20;
+      const rz = 12;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const poly: Vec2[] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const lx = Math.cos(a) * rx;
+        const lz = Math.sin(a) * rz;
+        poly.push({
+          x: Number((cx + lx * cos - lz * sin).toFixed(1)),
+          z: Number((cz + lx * sin + lz * cos).toFixed(1))
+        });
+      }
+      contours.push(poly);
+      this.selection = { kind: 'fairwayContour', polyIndex: contours.length - 1 };
+      this.sync3DAndUI(`Added fairway area #${contours.length}`);
+    };
+    document.getElementById('btn-add-fairway-contour')?.addEventListener('click', addFairwayArea);
+
     document.getElementById('btn-reshape-green')?.addEventListener('click', () => {
       const h = this.hole;
       ensureZoneContour(h.green);
@@ -2154,11 +2192,30 @@ class CourseEditorApp {
       this.inspectorEl.appendChild(row);
     } else if (sel.kind === 'fairwayContour' && h.fairwayContours) {
       const poly = h.fairwayContours[sel.polyIndex];
-      title.textContent = `Fairway Polygon #${sel.polyIndex + 1} (${poly?.length ?? 0} pts)`;
+      title.textContent = `Fairway-Fläche #${sel.polyIndex + 1} (${poly?.length ?? 0} Pkt.)`;
       if (poly) {
         const changed = () => invalidateContourCache(poly);
         addPolygonPosition(poly, changed);
         addContourControls(poly, sel, changed);
+        const row = document.createElement('div');
+        row.className = 'btn-row';
+        const delPoly = document.createElement('button');
+        delPoly.className = 'danger';
+        delPoly.textContent = h.fairwayContours.length > 1 ? 'Fairway-Fläche löschen' : 'Auf Spine zurücksetzen';
+        delPoly.addEventListener('click', () => {
+          if (!h.fairwayContours) return;
+          if (h.fairwayContours.length > 1) {
+            h.fairwayContours.splice(sel.polyIndex, 1);
+            this.selection = { kind: 'fairwayContour', polyIndex: Math.max(0, sel.polyIndex - 1) };
+            this.sync3DAndUI(`Deleted fairway area #${sel.polyIndex + 1}`);
+          } else {
+            h.fairwayContours = undefined;
+            this.selection = null;
+            this.sync3DAndUI('Reset fairway to spine path');
+          }
+        });
+        row.appendChild(delPoly);
+        this.inspectorEl.appendChild(row);
       }
     } else if (sel.kind === 'fairway') {
       const fp = h.fairwayPath[sel.index];
