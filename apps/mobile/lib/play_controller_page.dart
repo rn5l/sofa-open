@@ -148,9 +148,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   _ClubItem get _club => _dortmundClubs[_clubIdx];
   bool get _isPutt => _club.id == 'pt';
+  bool get _isChip => _club.id == 'chip';
   bool get _supportsBite =>
       !_isPutt && _club.id != 'driver' && _club.id != '3w';
-  bool get _isShortGame => _club.id == 'pt' || _club.id == 'chip';
+  bool get _isShortGame => _isPutt || _isChip;
   bool get _waitingForPractice =>
       _practiceSwing && _detector.phase == Phase.armed;
   double _power(double input) => _isPutt ? puttPower(input) : input;
@@ -161,12 +162,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       _detector.phase != Phase.contact;
   String get _profile =>
       '${_leftHanded ? "left" : "right"}-${_isPutt ? "putt" : "swing"}';
-  double get _referenceDeg =>
-      _references[_profile] ??
-      (_isPutt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
-  String _profileBadgeText() =>
-      '${_leftHanded ? "Linkshand" : "Rechtshand"} · ${_isPutt ? "Putt" : "Schwung"} · '
-      '${_referenceDeg.round()}° (${_references.containsKey(_profile) ? "kalibriert" : "Standard"})';
+  double get _referenceDeg {
+    final base = _references[_profile] ??
+        (_isPutt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
+    return _isChip ? base * Detector.chipScale : base;
+  }
+  String _profileBadgeText() {
+    final mode = _isPutt ? 'Putt' : (_isChip ? 'Chip' : 'Schwung');
+    return '${_leftHanded ? "Linkshand" : "Rechtshand"} · $mode · '
+        '${_referenceDeg.round()}° (${_references.containsKey(_profile) ? "kalibriert" : "Standard"})';
+  }
 
   List<String> get _activePlayerNames => [
     for (var i = 0; i < _players; i++)
@@ -693,6 +698,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _practiceSwing = practice;
     _detector.arm(
       putt: _isPutt,
+      chip: _isChip,
       left: _leftHanded,
       fullAngleDeg: _referenceDeg,
       ignoreMotionUs: practice ? 250000 : 0,

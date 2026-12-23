@@ -4,6 +4,17 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — [Golf-Core / Mobile / Swing] Putt-/Chip-/Schwung-/Swipe-Sensitivität sowie Wind & Slice-Kurve
+
+- [mobile] / [swing] `packages/swing/lib/swing.dart`, `apps/mobile/lib/play_controller_page.dart`: Putten großzügiger (`fullPuttDeg: 23° → 34°`), eigenes Chip-Profil (`fullChipDeg: 64°`, `chipScale = 64 / 130`, Startschwelle `0,42 rad/s`, Mindestausholweg `0,09 rad`, Tempo-Referenz `3,0 rad/s`), volle Schwünge etwas ruhiger (`fullSwingDeg: 110° → 130°`), `sideSpin` empfindlicher (`(|rollRate| - 0,08) / 1,6`).
+- [mobile] `apps/mobile/lib/swipe_shot_pad.dart`: Swipe-Modus für Nicht-Kurzspiel-Schläger sensitiver (`pullRangePx: 0,48 → 0,38`, `requiredTravel: 0,75 → 0,60`). Putt & Chip bleiben unverändert fein dosierbar.
+- [golf-core] `packages/golf-core/src/physics/GolfPhysics.ts`, `packages/golf-core/src/swingEventAdapter.ts`: Wind-Kopplung von `0,85×` auf `1,75×` verstärkt (Driver `4 m/s`: Gegenwind `-13,3 m`, Rückenwind `+11,0 m`, Seitenwind `8,6 m`; bei `0` Wind unverändert). Stärkere echte Magnus-Kurve (`spinTiltRad: 1,45× → 2,35×`, `totalYaw` Nicht-Putter `0,2° → 0,14°`, `sideSpin`-Gewichtung `deviation * 0,55 + sideSpin * 13`).
+- [mobile] `apps/mobile/test/swing_test.dart`, `apps/mobile/test/widget_test.dart`: Neue Putt-/Chip-Tests ergänzt und Erwartungen an `fullSwingDeg = 130°` / `fullPuttDeg = 34°` angepasst.
+- **Checks:** `npm run test:golf` (`144` Carry-Fälle, `0 m` Fehler, `8/8` Webtests), `flutter analyze` (`0` Befunde), `flutter test` (`41/41`), `RECEIVER_ONLY=1 npm run build` & `npm run build`.
+- **Offen:** Echter Handy-/TV-Test morgen.
+
+---
+
 ## 2026-12-23 — [Golf-Core / Web / Mobile] Driving-Range-Editor, weiche Wege & Teichufer, volle Rough-/Bunker-Power
 
 - [web] `apps/web/course-editor.html`, `apps/web/src/editors/courseEditor.ts`: `driving_range` (und weitere Shared Zones wie Wasser/Grün/Bunker/Fairway) erhalten sichtbare Mittelpunkte/Umrisse auf der Karte; Driving Range ist mit Label **`Driving Range`** und in der Schnellauswahl **`Wald / Range / Rough`** direkt anklick- und komplett über Punkte/Skalierung bearbeitbar.

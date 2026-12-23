@@ -72,7 +72,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Ausholreserve'), findsOneWidget);
-    expect(find.text('36 %'), findsOneWidget);
+    expect(find.text('31 %'), findsOneWidget);
     feed(45, -2);
     await tester.pump();
     await tester.pump();
@@ -89,7 +89,7 @@ void main() {
     await tester.pump();
     expect(prefs.getDouble('reference-right-swing'), 40);
     final row = jsonDecode(prefs.getStringList('swings-v1')!.single);
-    expect(row['referenceDeg'], 110);
+    expect(row['referenceDeg'], 130);
     expect(row['selectedAsReference'], true);
     feed(55, 0);
     await tester.pump();

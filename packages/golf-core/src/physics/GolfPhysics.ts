@@ -89,7 +89,7 @@ function buildInitialAngularVelocity(
   const backZ = Math.sin(aimYawRad);
 
   // Tilt spin axis around vertical based on face angle (positive face -> fade/slice right)
-  const spinTiltRad = THREE.MathUtils.degToRad(faceAngleDeg * club.spinSensitivity * 1.45);
+  const spinTiltRad = THREE.MathUtils.degToRad(faceAngleDeg * club.spinSensitivity * 2.35);
   const axis = new THREE.Vector3(
     backX * Math.cos(spinTiltRad),
     -Math.sin(spinTiltRad),
@@ -179,7 +179,7 @@ function computeLaunchParams(
   }
 
   const totalYaw =
-    aimYawRad - THREE.MathUtils.degToRad(face * (scaledClub.isPutter ? 0.35 : 0.2));
+    aimYawRad - THREE.MathUtils.degToRad(face * (scaledClub.isPutter ? 0.35 : 0.14));
   const loftRad = THREE.MathUtils.degToRad(computeLaunchAngleDeg(scaledClub, spinMode));
 
   const horizSpeed = finalSpeed * Math.cos(loftRad);
@@ -245,7 +245,8 @@ function applyAirForces(
   windVec: THREE.Vector2,
   dt: number
 ): void {
-  _relVel.set(vel.x - windVec.x * 0.85, vel.y, vel.z - windVec.y * 0.85);
+  // Amplify wind coupling slightly so 1.2–5.6 m/s gusts noticeably move full shots.
+  _relVel.set(vel.x - windVec.x * 1.75, vel.y, vel.z - windVec.y * 1.75);
   const speed = _relVel.length();
 
   if (speed > 0.2) {

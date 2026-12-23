@@ -110,7 +110,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final padHeight = constraints.maxHeight;
-        final pullRangePx = (padHeight * 0.48).clamp(64.0, 200.0);
+        final pullRangePx = widget.isShortGame
+            ? (padHeight * 0.48).clamp(64.0, 200.0)
+            : (padHeight * 0.38).clamp(54.0, 160.0);
         final activePower = _pullPower;
 
         final pinNorm = widget.targetPowerNorm;
@@ -150,10 +152,9 @@ class _SwipeShotPadState extends State<SwipeShotPad> {
               _pullPower = widget.isPutt ? puttPower(pull) : pull;
             }
             final forward = _pivot.dy - pos.dy;
-            final requiredTravel = ((_pivot.dy - _startPos.dy) * 0.75).clamp(
-              18.0,
-              90.0,
-            );
+            final requiredTravel = widget.isShortGame
+                ? ((_pivot.dy - _startPos.dy) * 0.75).clamp(18.0, 90.0)
+                : ((_pivot.dy - _startPos.dy) * 0.60).clamp(16.0, 74.0);
             _returnProgress = (forward / requiredTravel).clamp(0.0, 1.0);
             final currentPower = _pullPower;
             final bucket = (currentPower * 4).floor();

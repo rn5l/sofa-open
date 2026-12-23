@@ -40,11 +40,11 @@ void main() {
       speed: 8,
       reference: 150,
     );
-    expect(normal, closeTo(0.607, 0.005));
+    expect(normal, closeTo(0.513, 0.005));
     expect(personal, closeTo(0.445, 0.005));
   });
   test('Ausholwinkel bestimmt Stärke bei normalem Abschwungtempo direkt', () {
-    final ref = 1.15 * 180 / math.pi / 110.0;
+    final ref = 1.15 * 180 / math.pi / Detector.fullSwingDeg;
     final steady = replayPower(putt: false, arc: 1.15, speed: 4.5);
     final verySlow = replayPower(putt: false, arc: 1.15, speed: 1.2);
     final veryFast = replayPower(putt: false, arc: 1.15, speed: 9.5);
@@ -94,24 +94,24 @@ void main() {
       final speed = putt ? 2.5 : 8.0;
       final short = replayPower(
         putt: putt,
-        arc: putt ? 0.10 : 0.50,
+        arc: putt ? 0.15 : 0.58,
         speed: speed,
       );
       final medium = replayPower(
         putt: putt,
-        arc: putt ? 0.22 : 1.05,
+        arc: putt ? 0.33 : 1.25,
         speed: speed,
       );
       final full = replayPower(
         putt: putt,
-        arc: putt ? 0.42 : 2.0,
+        arc: putt ? 0.62 : 2.35,
         speed: speed,
       );
       expect(short, inInclusiveRange(0.20, 0.30));
       expect(medium, inInclusiveRange(0.50, 0.62));
       expect(full, closeTo(1.0, 0.01));
       expect(
-        replayPower(putt: putt, arc: putt ? 0.22 : 1.05, speed: putt ? 0.5 : 1.2),
+        replayPower(putt: putt, arc: putt ? 0.33 : 1.25, speed: putt ? 0.5 : 1.2),
         lessThan(medium),
       );
     });
@@ -162,4 +162,49 @@ void main() {
       });
     }
   }
+
+  test('putt allows more backswing travel and chip requires less swing', () {
+    expect(Detector.fullPuttDeg, greaterThan(23));
+    expect(Detector.fullChipDeg, lessThan(Detector.fullSwingDeg * 0.7));
+
+    final detector = Detector();
+    var us = 0;
+    void feed(int steps, double rate) {
+      for (var i = 0; i < steps; i++) {
+        us += 10000;
+        detector.sample(us, V3(0, 0, rate), const V3(0, 0, 9.81));
+      }
+    }
+
+    feed(100, 0);
+    feed(30, 1);
+    expect(detector.phase, Phase.ready);
+
+    // Same ~34 deg backswing (~0.6 rad) yields stronger output in chip mode than full swing.
+    SwingResult? runStroke({required bool chip, required double rate}) {
+      detector.arm(putt: false, chip: chip, left: false);
+      SwingResult? hit;
+      for (var i = 0; i < 40; i++) {
+        us += 10000;
+        detector.sample(us, V3(0, 0, rate), const V3(0, 0, 9.81));
+      }
+      for (var i = 0; i < 35; i++) {
+        us += 10000;
+        final result = detector.sample(us, V3(0, 0, -2 * rate), const V3(0, 0, 9.81));
+        hit ??= result;
+      }
+      return hit;
+    }
+
+    final fullHit = runStroke(chip: false, rate: 1.5);
+    final chipHit = runStroke(chip: true, rate: 1.5);
+    expect(fullHit, isNotNull);
+    expect(chipHit, isNotNull);
+    expect(chipHit!.power, greaterThan(fullHit!.power * 1.4));
+
+    // Gentle short chip below full-swing threshold (0.72 rad/s) still registers.
+    final softChip = runStroke(chip: true, rate: 0.55);
+    expect(softChip, isNotNull);
+    expect(softChip!.power, inInclusiveRange(0.1, 0.35));
+  });
 }
