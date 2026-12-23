@@ -225,6 +225,7 @@ body {
   color: var(--hud-text);
   font-size: 0.9rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .club-flag-icon {
@@ -1151,19 +1152,20 @@ body.tv-mode .scorecard-table td:first-child {
 .distance-breakdown b { color: var(--hud-text); white-space: nowrap; }
 .finished .hud-distance-stack { display: none; }
 
-/* TV swing readout: the rising path bends with the measured shot shape. */
+/* TV swing readout: anchored above the club pill so it never overlaps the minimap. */
 .tv-swing-meter, .tv-spin-mode { display: none; }
 .tv-mode .tv-swing-meter:not([hidden]) {
-  display: grid; position: absolute; z-index: 8; left: var(--hud-safe-inline); top: 45.5vh;
-  width: clamp(92px, 8.8vw, 156px); padding: .48em .42em;
-  border: 1px solid #e8f6df66; border-radius: 1em;
+  display: grid; position: absolute; z-index: 8; left: var(--hud-safe-inline);
+  bottom: calc(var(--hud-safe-bottom) + clamp(48px, 5vw, 96px));
+  width: clamp(86px, 7.6vw, 140px); padding: .38em .36em;
+  border: 1px solid #e8f6df66; border-radius: .9em;
   background: #103c35ed; color: #f7fbef; text-align: center;
-  font-size: clamp(11px, .95vw, 16px); font-weight: 700; gap: .16em;
+  font-size: clamp(10px, .82vw, 14px); font-weight: 700; gap: .12em;
   pointer-events: none; font-variant-numeric: tabular-nums;
 }
-.tv-swing-meter #tv-swing-mode { color: #c6e7ab; font-size: .75em; letter-spacing: .1em; }
-.tv-swing-meter strong { font-size: 1.55em; line-height: 1; }
-.tv-swing-meter svg { display: block; width: 100%; height: clamp(84px, 19vh, 190px); overflow: visible; }
+.tv-swing-meter #tv-swing-mode { color: #c6e7ab; font-size: .74em; letter-spacing: .09em; }
+.tv-swing-meter strong { font-size: 1.4em; line-height: 1; }
+.tv-swing-meter svg { display: block; width: 100%; height: clamp(60px, 13.5vh, 146px); overflow: visible; }
 .tv-swing-meter .swing-track { fill: none; stroke: #f5ffe329; stroke-width: 20; stroke-linecap: round; }
 .tv-swing-meter .swing-ticks { fill: none; stroke: #f5ffe391; stroke-width: 2; stroke-linecap: round; }
 #tv-swing-curve { fill: none; stroke: #b9ed65; stroke-width: 13; stroke-linecap: round; }

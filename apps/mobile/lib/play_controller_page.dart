@@ -2074,7 +2074,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                   ),
                   Text(
                     _limit < 1
-                        ? '${_displayedClubMaxM().round()} m · Limit ${(_limit * 100).round()} %'
+                        ? '${_displayedClubMaxM().round()} m · Sicher bis ${(_limit * 100).round()} %'
                         : '${_displayedClubMaxM().round()} m',
                     style: small,
                   ),

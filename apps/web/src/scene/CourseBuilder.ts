@@ -2510,9 +2510,9 @@ export class CourseBuilder {
             surfCol = mix(surfCol, cliffCol, rockMask * 0.96);
           }
 
-          // Sunlit sandy shoreline collar outside pond water
-          float shoreSandMask = mix(0.0, smoothstep(0.30, 0.50, sdf.a) * (1.0 - sdfWater), inSdf) * uHasSandyShore;
-          surfCol = mix(surfCol, uColSandyShore, shoreSandMask * 0.9);
+          // Sunlit sandy shoreline collar outside pond water (softened so steep banks stay lush green)
+          float shoreSandMask = mix(0.0, smoothstep(0.36, 0.50, sdf.a) * (1.0 - sdfWater), inSdf) * uHasSandyShore;
+          surfCol = mix(surfCol, uColSandyShore, shoreSandMask * 0.48);
 
           // Concave sand bunkers & directional sculpted turf lip shadow
           ${bunkerGlsl}
@@ -3139,10 +3139,33 @@ export class CourseBuilder {
         Math.hypot(w.x - activeTee.x, w.z - activeTee.z) < 120;
       const shape = new THREE.Shape();
       if (w.contour && w.contour.length >= 3) {
-        const sampled = sampleOrganicContour(w.contour, 4);
+        const sampled = sampleOrganicContour(w.contour, 6);
+        // Compute signed area so outward edge normal points outside regardless of CW/CCW contour winding
+        let area2 = 0;
+        for (let i = 0; i < sampled.length; i++) {
+          const a = sampled[i];
+          const b = sampled[(i + 1) % sampled.length];
+          area2 += a.x * b.z - b.x * a.z;
+        }
+        const windSign = area2 >= 0 ? 1 : -1;
         sampled.forEach((pt, idx) => {
-          const sx = pt.x - w.x;
-          const sy = -(pt.z - w.z);
+          const prev = sampled[(idx - 1 + sampled.length) % sampled.length];
+          const next = sampled[(idx + 1) % sampled.length];
+          const e1x = pt.x - prev.x, e1z = pt.z - prev.z;
+          const e2x = next.x - pt.x, e2z = next.z - pt.z;
+          const l1 = Math.hypot(e1x, e1z) || 1;
+          const l2 = Math.hypot(e2x, e2z) || 1;
+          // Right-hand outward normal for CCW (x,z) area2>0 is (dz, -dx)
+          const n1x = (e1z / l1) * windSign, n1z = (-e1x / l1) * windSign;
+          const n2x = (e2z / l2) * windSign, n2z = (-e2x / l2) * windSign;
+          let ox = n1x + n2x, oz = n1z + n2z;
+          const ol = Math.hypot(ox, oz) || 1;
+          ox /= ol;
+          oz /= ol;
+          // Tuck shoreline slightly under the continuous curved bank to eliminate diagonal mesh sawtooth
+          const pad = Math.min(0.85, Math.min(l1, l2) * 0.25);
+          const sx = pt.x + ox * pad - w.x;
+          const sy = -(pt.z + oz * pad - w.z);
           if (idx === 0) shape.moveTo(sx, sy);
           else shape.lineTo(sx, sy);
         });
@@ -3150,10 +3173,12 @@ export class CourseBuilder {
       } else {
         const segs = 48;
         const wRot = w.rotation ?? 0;
+        const padX = w.rx + 0.7;
+        const padZ = w.rz + 0.7;
         for (let i = 0; i < segs; i++) {
           const a = (i / segs) * Math.PI * 2;
-          const lx = Math.cos(a) * w.rx;
-          const lz = Math.sin(a) * w.rz;
+          const lx = Math.cos(a) * padX;
+          const lz = Math.sin(a) * padZ;
           const rx = lx * Math.cos(wRot) - lz * Math.sin(wRot);
           const rz = lx * Math.sin(wRot) + lz * Math.cos(wRot);
           if (i === 0) shape.moveTo(rx, -rz);

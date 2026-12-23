@@ -26,9 +26,10 @@ interface CrossSection {
   slope: number;
 }
 
-const MAX_CROSS_SLOPE = 0.045; // Max ~4.5% (2.6 deg) lateral tilt so roads never look crooked on hillsides
-const MIN_SKIRT_WIDTH = 0.85;
-const MAX_SKIRT_WIDTH = 5.2;
+const MAX_CROSS_SLOPE_ROAD = 0.06; // Wide roads stay flat (~3.4 deg)
+const MAX_CROSS_SLOPE_CART = 0.115; // Narrow cart paths follow hillsides naturally (~6.5 deg) so embankments stay low
+const MIN_SKIRT_WIDTH = 0.75;
+const MAX_SKIRT_WIDTH = 4.6;
 
 let cachedDarkGravelTex: THREE.CanvasTexture | null = null;
 let cachedLightGravelTex: THREE.CanvasTexture | null = null;
@@ -155,13 +156,47 @@ function getRoadTexture(kind: PathKind, anisotropy: number): THREE.CanvasTexture
   return cachedLightGravelTex;
 }
 
-function resampleCatmullRom(rawPts: Vec2[], stepM: number): Vec2[] {
-  const pts: Vec2[] = [];
-  for (const p of rawPts) {
-    if (!pts.length || Math.hypot(p.x - pts[pts.length - 1].x, p.z - pts[pts.length - 1].z) >= 0.6) {
-      pts.push({ x: p.x, z: p.z });
+/** Round sharp corners (>~30°) before Catmull-Rom resampling so tight cart-path bends never fold or kink. */
+function roundSharpCorners(rawPts: Vec2[]): Vec2[] {
+  if (rawPts.length < 3) return rawPts;
+  const out: Vec2[] = [{ x: rawPts[0].x, z: rawPts[0].z }];
+  for (let i = 1; i < rawPts.length - 1; i++) {
+    const a = rawPts[i - 1];
+    const b = rawPts[i];
+    const c = rawPts[i + 1];
+    const ux = b.x - a.x;
+    const uz = b.z - a.z;
+    const vx = c.x - b.x;
+    const vz = c.z - b.z;
+    const lu = Math.hypot(ux, uz);
+    const lv = Math.hypot(vx, vz);
+    if (lu < 1.5 || lv < 1.5) {
+      out.push({ x: b.x, z: b.z });
+      continue;
+    }
+    const dot = (ux * vx + uz * vz) / (lu * lv);
+    if (dot < 0.86) {
+      // Turn > ~30°: replace sharp vertex with two chamfer points along incoming/outgoing legs
+      const pull = Math.min(5.5, lu * 0.3, lv * 0.3);
+      out.push({ x: b.x - (ux / lu) * pull, z: b.z - (uz / lu) * pull });
+      out.push({ x: b.x + (vx / lv) * pull, z: b.z + (vz / lv) * pull });
+    } else {
+      out.push({ x: b.x, z: b.z });
     }
   }
+  const last = rawPts[rawPts.length - 1];
+  out.push({ x: last.x, z: last.z });
+  return out;
+}
+
+function resampleCatmullRom(rawPts: Vec2[], stepM: number): Vec2[] {
+  const deduped: Vec2[] = [];
+  for (const p of rawPts) {
+    if (!deduped.length || Math.hypot(p.x - deduped[deduped.length - 1].x, p.z - deduped[deduped.length - 1].z) >= 0.6) {
+      deduped.push({ x: p.x, z: p.z });
+    }
+  }
+  const pts = roundSharpCorners(deduped);
   if (pts.length < 2) return pts;
   if (pts.length === 2) {
     const a = pts[0];
@@ -184,7 +219,14 @@ function resampleCatmullRom(rawPts: Vec2[], stepM: number): Vec2[] {
     const p2 = get(i + 1);
     const p3 = get(i + 2);
     const segLen = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-    const sub = Math.max(1, Math.round(segLen / stepM));
+    // Use denser sampling around bends so curves read smoothly on both desktop and TV
+    const d1x = p1.x - p0.x, d1z = p1.z - p0.z;
+    const d2x = p2.x - p1.x, d2z = p2.z - p1.z;
+    const d3x = p3.x - p2.x, d3z = p3.z - p2.z;
+    const dotA = (d1x * d2x + d1z * d2z) / ((Math.hypot(d1x, d1z) * Math.hypot(d2x, d2z)) || 1);
+    const dotB = (d2x * d3x + d2z * d3z) / ((Math.hypot(d2x, d2z) * Math.hypot(d3x, d3z)) || 1);
+    const localStep = Math.min(dotA, dotB) < 0.96 ? Math.max(1.3, stepM * 0.48) : stepM;
+    const sub = Math.max(1, Math.round(segLen / localStep));
     for (let s = 0; s < sub; s++) {
       const t = s / sub;
       const t2 = t * t;
@@ -267,18 +309,20 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
   };
   const skirtAcc: SkirtAccumulator = { positions: [], colors: [], indices: [] };
 
-  const colTop = new THREE.Color(opts.vergeColorTop).multiplyScalar(0.84);
+  const colTop = new THREE.Color(opts.vergeColorTop);
   const colBottom = new THREE.Color(opts.vergeColorBottom);
+  const colMid = colTop.clone().lerp(colBottom, 0.55);
 
-  const stepM = tv ? 4.4 : 2.6;
+  const stepM = tv ? 4.0 : 2.4;
   const crossSteps = 4; // 5 vertices across width -> crisp smooth road crown & accurate leveling
 
   for (const path of paths) {
     const width = Math.max(1.5, path.width || 2.6);
     const hw = width * 0.5;
     const kind: PathKind = width >= 5.2 ? 'darkGravel' : 'lightGravel';
-    const lift = kind === 'darkGravel' ? 0.085 : 0.065;
-    const crown = kind === 'darkGravel' ? 0.025 : 0.015;
+    const maxCrossSlope = kind === 'darkGravel' ? MAX_CROSS_SLOPE_ROAD : MAX_CROSS_SLOPE_CART;
+    const lift = kind === 'darkGravel' ? 0.058 : 0.044;
+    const crown = kind === 'darkGravel' ? 0.022 : 0.012;
     const vScale = kind === 'darkGravel' ? 1 / 6.5 : 1 / 4.5;
 
     const spine = resampleCatmullRom(path.points, stepM);
@@ -312,13 +356,13 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
       const hC = sampleHeight(cx, cz);
       const hL = sampleHeight(cx + nx * hw, cz + nz * hw);
       const hR = sampleHeight(cx - nx * hw, cz - nz * hw);
-      const slope = THREE.MathUtils.clamp((hL - hR) / width, -MAX_CROSS_SLOPE, MAX_CROSS_SLOPE);
+      const slope = THREE.MathUtils.clamp((hL - hR) / width, -maxCrossSlope, maxCrossSlope);
       rawSlopes.push(slope);
       rawCenters.push(Math.max(hC, 0.5 * (hL + hR)));
     }
 
-    const slopes = smoothArray(rawSlopes, 2);
-    const smoothedCenters = smoothArray(rawCenters, 2);
+    const slopes = smoothArray(rawSlopes, 3);
+    const smoothedCenters = smoothArray(rawCenters, 3);
 
     // Guarantee NO vertex across the leveled road surface dips below raw rendered terrain
     for (let i = 0; i < spine.length; i++) {
@@ -405,7 +449,7 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
     addEndCap(sections[0], -1);
     addEndCap(sections[sections.length - 1], 1);
 
-    // 4. Append natural grassy embankment / shoulder skirts on both sides (zero floating downhill edges!)
+    // 4. Append smooth 2-step rounded grassy shoulder berms on both sides (blends gently into terrain, zero floating edges!)
     for (const side of [-1, 1]) {
       const sBase = skirtAcc.positions.length / 3;
       for (let i = 0; i < sections.length; i++) {
@@ -413,27 +457,38 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
         const edgeOff = side * hw;
         const ex = sec.x + sec.nx * edgeOff;
         const ez = sec.z + sec.nz * edgeOff;
-        const ey = sec.centerY + sec.slope * edgeOff - 0.015;
+        const ey = sec.centerY + sec.slope * edgeOff - 0.018;
         const groundEdge = sampleHeight(ex, ez);
-        const drop = Math.max(0, Math.min(6.0, ey - groundEdge));
-        const skirtW = THREE.MathUtils.clamp(MIN_SKIRT_WIDTH + drop * 2.15, MIN_SKIRT_WIDTH, MAX_SKIRT_WIDTH);
+        const drop = Math.max(0, Math.min(5.0, ey - groundEdge));
+        const skirtW = THREE.MathUtils.clamp(MIN_SKIRT_WIDTH + drop * 2.4, MIN_SKIRT_WIDTH, MAX_SKIRT_WIDTH);
+        const midOff = side * (hw + skirtW * 0.44);
+        const mx = sec.x + sec.nx * midOff;
+        const mz = sec.z + sec.nz * midOff;
         const outOff = side * (hw + skirtW);
         const ox = sec.x + sec.nx * outOff;
         const oz = sec.z + sec.nz * outOff;
-        const oy = sampleHeight(ox, oz) - 0.14;
+        const oy = sampleHeight(ox, oz) - 0.16;
+        const my = Math.max(sampleHeight(mx, mz) - 0.02, ey * 0.62 + oy * 0.38);
 
-        skirtAcc.positions.push(ex, ey, ez, ox, oy, oz);
+        skirtAcc.positions.push(ex, ey, ez, mx, my, mz, ox, oy, oz);
         skirtAcc.colors.push(
           colTop.r, colTop.g, colTop.b,
+          colMid.r, colMid.g, colMid.b,
           colBottom.r, colBottom.g, colBottom.b
         );
         if (i > 0) {
-          const p0 = sBase + (i - 1) * 2;
-          const p1 = sBase + i * 2;
+          const p0 = sBase + (i - 1) * 3;
+          const p1 = sBase + i * 3;
           if (side > 0) {
-            skirtAcc.indices.push(p0, p0 + 1, p1, p0 + 1, p1 + 1, p1);
+            skirtAcc.indices.push(
+              p0, p0 + 1, p1, p0 + 1, p1 + 1, p1,
+              p0 + 1, p0 + 2, p1 + 1, p0 + 2, p1 + 2, p1 + 1
+            );
           } else {
-            skirtAcc.indices.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1);
+            skirtAcc.indices.push(
+              p0, p1, p0 + 1, p0 + 1, p1, p1 + 1,
+              p0 + 1, p1 + 1, p0 + 2, p0 + 2, p1 + 1, p1 + 2
+            );
           }
         }
       }

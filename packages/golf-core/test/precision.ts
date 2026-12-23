@@ -60,13 +60,20 @@ const iron = CLUB_BAG.find(c => c.id === '7i')!;
 const teeBall = createInitialBallState(green, green.teeMen.x, green.teeMen.z);
 const yaw = Math.atan2(pin.x - teeBall.pos.x, pin.z - teeBall.pos.z);
 const fairCarry = computeFastShotEstimate(green, teeBall.pos, iron, yaw, 1, 'normal').carryDist;
+const fairBall = createInitialBallState(green, green.teeMen.x, green.teeMen.z);
+fairBall.surface = 'fairway';
+launchBall(fairBall, green, iron, 0, { power: 0.75, faceAngleDeg: 1, sweetSpot: 0, source: 'keyboard' }, getEffectiveClubMaxMeters(iron, 40, 'fairway'));
 for (const lie of ['rough', 'bunker'] as const) {
   const limit = swingLimit(lie);
   assert.equal(limit, lie === 'rough' ? 0.75 : 0.5);
   const max = getEffectiveClubMaxMeters(iron, 40, lie);
+  assert.equal(max, getEffectiveClubMaxMeters(iron, 40, 'fairway'), `${lie} keeps full 100% nominal distance`);
   const guide = solvePinPowerMarkers(green, teeBall.pos, iron, yaw, 40, 'normal', max, undefined, lie);
-  assert.ok(guide.carryPower && guide.carryPower <= limit);
-  assert.ok(Math.abs(guide.fullCarryDist / fairCarry - limit) < 0.06);
+  assert.ok(guide.carryPower && guide.carryPower <= 1);
+  assert.ok(
+    guide.fullCarryDist > fairCarry * 0.9 && guide.fullCarryDist <= fairCarry * 1.01,
+    `${lie} full carry near fairway (${guide.fullCarryDist} vs ${fairCarry})`
+  );
   assert.equal(CLUB_BAG[selectRecommendedClubIndex(300, false, lie === 'bunker', lie)].id,
     lie === 'rough' ? '3w' : '4i');
   const strike = (power: number, faceAngleDeg: number) => {
@@ -79,7 +86,11 @@ for (const lie of ['rough', 'bunker'] as const) {
   const mid = strike((limit + 1) / 2, 1);
   const over = strike(1, 1);
   const straightOver = strike(1, 0);
-  assert.ok(Math.abs(over.length() - safe.length()) < 1e-6);
+  if (lie === 'rough') {
+    // At 75% in rough, deviation matches fairway (1.0x reliable straight swing)
+    assert.ok(Math.abs(safe.x - fairBall.vel.x) < 1e-6, 'rough safe swing matches fairway accuracy');
+  }
+  assert.ok(over.length() > safe.length() * 1.05, `${lie} allows swinging harder than safe limit up to 100%`);
   assert.ok(Math.abs(straightOver.x) < 1e-6, `${lie} straight over-swing stays straight`);
   assert.ok(Math.abs(mid.x) > Math.abs(safe.x) && Math.abs(mid.x) < Math.abs(over.x), `${lie} scales smoothly`);
   assert.ok(Math.abs(over.x) > Math.abs(safe.x) * 2.5, `${lie} strongly amplifies deviation at 100%`);

@@ -1377,10 +1377,19 @@ class CourseEditorApp {
       else if (sz.surface === 'water') ctx.fillStyle = '#2563eb';
       else if (sz.surface === 'green') ctx.fillStyle = 'rgba(126, 211, 93, 0.72)';
       else if (sz.surface === 'bunker') ctx.fillStyle = '#e6d39c';
+      else if (sz.surface === 'driving_range') ctx.fillStyle = 'rgba(163, 230, 53, 0.26)';
       else if (sz.surface === 'deep_rough' || sz.surface === 'ob') ctx.fillStyle = 'rgba(17, 56, 32, 0.58)';
       else ctx.fillStyle = 'rgba(130, 195, 92, 0.16)';
       const boundary = sz.surface === 'deep_rough' || sz.surface === 'ob';
-      if (!this.outlineOnly || !boundary) drawSurface(sz.surface === 'forest' ? '#34d399' : sz.surface === 'water' ? '#93c5fd' : '#bef264');
+      if (!this.outlineOnly || !boundary) drawSurface(sz.surface === 'forest' ? '#34d399' : sz.surface === 'water' ? '#93c5fd' : sz.surface === 'driving_range' ? '#a3e635' : '#bef264');
+      if (sz.surface === 'driving_range') {
+        ctx.save();
+        ctx.setLineDash([7, 4]);
+        ctx.strokeStyle = 'rgba(190, 242, 100, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
       if (boundary) {
         ctx.save();
         ctx.setLineDash([5, 4]);
@@ -1668,9 +1677,26 @@ class CourseEditorApp {
     (this.course.sharedZones ?? []).forEach((sz, szi) => {
       if (sz.contour.length < 3) return;
       const isSel = sel?.kind === 'sharedZone' && sel.index === szi;
-      if (sz.surface === 'deep_rough' || sz.surface === 'ob' || sz.surface === 'forest' || isSel) {
+      const showHandle =
+        sz.surface === 'deep_rough' ||
+        sz.surface === 'ob' ||
+        sz.surface === 'forest' ||
+        sz.surface === 'driving_range' ||
+        sz.surface === 'water' ||
+        sz.surface === 'green' ||
+        sz.surface === 'bunker' ||
+        sz.surface === 'fairway' ||
+        isSel;
+      if (showHandle) {
         const c = getPolyCenter(sz.contour);
-        drawDot(c.x, c.z, '#f97316', 5, isSel && sel.pointIndex === undefined);
+        const dotColor = sz.surface === 'driving_range' ? '#a3e635' : sz.surface === 'water' ? '#60a5fa' : '#f97316';
+        drawDot(c.x, c.z, dotColor, sz.surface === 'driving_range' ? 6 : 5, isSel && sel.pointIndex === undefined);
+        if (sz.surface === 'driving_range') {
+          const at = this.worldToScreen(c.x, c.z);
+          ctx.font = 'bold 12px system-ui';
+          ctx.fillStyle = '#ecfccb';
+          ctx.fillText('Driving Range', at.sx + 9, at.sy - 8);
+        }
       }
       if (isSel) {
         sz.contour.forEach((pt, pi) => {
@@ -1855,8 +1881,13 @@ class CourseEditorApp {
     this.structureSelect.value = sel?.kind === 'structure' ? String(sel.index) : '';
     this.roughSelect.replaceChildren(new Option('Select…', ''));
     (this.course.sharedZones ?? []).forEach((zone, i) => {
-      if (zone.surface !== 'deep_rough' && zone.surface !== 'ob' && zone.surface !== 'forest') return;
-      this.roughSelect.add(new Option(zone.id, String(i)));
+      if (
+        zone.surface !== 'deep_rough' &&
+        zone.surface !== 'ob' &&
+        zone.surface !== 'forest' &&
+        zone.surface !== 'driving_range'
+      ) return;
+      this.roughSelect.add(new Option(zone.surface === 'driving_range' ? `Range: ${zone.id}` : zone.id, String(i)));
     });
     if (sel?.kind === 'sharedZone') this.roughSelect.value = String(sel.index);
     this.inspectorEl.innerHTML = '';

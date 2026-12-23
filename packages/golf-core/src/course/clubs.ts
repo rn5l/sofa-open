@@ -251,7 +251,7 @@ export function getEffectiveClubMaxMeters(
       return Math.max(5, Math.min(28, Math.ceil(distanceToPin * 1.65 + 1.5)));
     }
   }
-  return Math.round(getScaledClubSpec(club, profile).nominalMeters * swingLimit(surface, club));
+  return Math.round(getScaledClubSpec(club, profile).nominalMeters);
 }
 
 export function selectRecommendedClubIndex(
@@ -269,7 +269,7 @@ export function selectRecommendedClubIndex(
   const limit = swingLimit(lie);
   if (lie === 'bunker' && distanceToPin <= getEffectiveClubMaxMeters(
     CLUB_BAG.find(c => c.id === 'sw')!, distanceToPin, lie, profile
-  )) return CLUB_BAG.findIndex(c => c.id === 'sw');
+  ) * limit) return CLUB_BAG.findIndex(c => c.id === 'sw');
   if (lie !== 'bunker' && distanceToPin <= 22 * limit) {
     return CLUB_BAG.findIndex(c => c.isChip);
   }
@@ -278,7 +278,8 @@ export function selectRecommendedClubIndex(
   for (let i = bestIdx; i < CLUB_BAG.length; i++) {
     const c = CLUB_BAG[i];
     if (c.isPutter || c.isChip || !canPlayClub(c, lie, strokes)) continue;
-    if (getEffectiveClubMaxMeters(c, distanceToPin, lie, profile) >= distanceToPin) bestIdx = i;
+    // Prefer a club that reaches the pin within the reliable straight swing zone (`limit`).
+    if (getEffectiveClubMaxMeters(c, distanceToPin, lie, profile) * swingLimit(lie, c) >= distanceToPin) bestIdx = i;
   }
   return bestIdx;
 }

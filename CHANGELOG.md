@@ -4,6 +4,17 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-23 — [Golf-Core / Web / Mobile] Driving-Range-Editor, weiche Wege & Teichufer, volle Rough-/Bunker-Power
+
+- [web] `apps/web/course-editor.html`, `apps/web/src/editors/courseEditor.ts`: `driving_range` (und weitere Shared Zones wie Wasser/Grün/Bunker/Fairway) erhalten sichtbare Mittelpunkte/Umrisse auf der Karte; Driving Range ist mit Label **`Driving Range`** und in der Schnellauswahl **`Wald / Range / Rough`** direkt anklick- und komplett über Punkte/Skalierung bearbeitbar.
+- [web] `apps/web/src/scene/PathNetwork.ts`: Scharfe Kurven (> ~30°) werden vor dem Catmull-Rom-Resampling abgerundet (`roundSharpCorners`) und in Kurven feiner abgetastet; getrennte Querneigungs-Limits (`0,115` für Kartwege, `0,06` für breite Straßen), geringere Anhebung (`lift`) und 2-stufig abgerundete Gras-Schulterböschungen in Terrainfarbe ersetzen die harten dunklen Kanten.
+- [golf-core] / [web] `packages/golf-core/src/course/dortmundCourse.ts`, `apps/web/src/scene/CourseBuilder.ts`: `carvePond` bildet einen kontinuierlichen S-Kurven-Übergang ohne `0,18 m`-Stufe am Ufer; Wasserflächen werden mit 6-fach abgetasteter Kontur und kleinem Normal-Überstand (`<= 0,85 m`) sauber unter die Uferböschung geschoben, `shoreSandMask` weicher ausgeblendet (`0,48`) — Sägezahnkanten wie an Castrop C6 sind verschwunden.
+- [golf-core] / [web] / [mobile] `GolfPhysics.ts`, `clubs.ts`, `main.ts`, `play_controller_page.dart`, `precision.ts`: Im Rough/Bunker sind jetzt **volle `100 %` Schlagstärke** möglich (`getEffectiveClubMaxMeters` und `solvePinPowerMarkers` bis `1.0`). Bis zum sicheren Limit (`75 %` Rough, `50 %` Bunker) fliegen Schläge zuverlässig mit `1,0×`-Abweichung; darüber werden Schlagflächen-Abweichung und Kurve quadratisch verstärkt (ein perfekt gerader Schwung `0°` bleibt gerade). HUD-Text auf **`Sicher bis 75 %`** / **`Sicher bis 50 %`** angepasst.
+- [web] / [tools] `apps/web/src/audio/SoundEngine.ts`, `play.html`, `public/*.m4a`, `tools/course_music.py`: Kursabhängige Hintergrundmusik (`castrop-wald.m4a`, `pebble-kueste.m4a`, `sylt-duenen.m4a`) inkl. Menü-Schalter und Audio-Unlock; TV-Schwungbalken & Minimap-Skalierung in `main.css` / `MinimapRenderer.ts` gegen Überlappung angepasst; weitere Castrop-Kursanpassungen in `castrop.course.json`.
+- **Checks:** `npm run test:golf` (`144` Carry-Fälle, `0 m` Abweichung, `8/8` Webtests), `RECEIVER_ONLY=1 npm run build` (`1.169,01 kB` gzip), `npm run build`, `flutter analyze && flutter test` (`No issues found!`, `40/40`), Live-Browser-QA (`course-editor.html` Driving Range & C6-Teich, `play.html` Castrop C1 — `0` Konsolenfehler).
+
+---
+
 ## 2026-12-23 — [Golf-Core] Castrop-/Sylt-Feinschliff & exakter Preview-Replay an Böschungen
 
 - [golf-core] `castrop.course.json`, `sylt.course.json`: Nutzer-Anpassungen aus dem Platz-Editor übernommen (u. a. verlängerter Bachlauf `sylt-creek-pool-1` sowie kleinere Kontur- und Pfadkorrekturen).

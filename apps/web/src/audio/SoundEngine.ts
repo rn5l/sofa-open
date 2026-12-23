@@ -1,43 +1,163 @@
 import type { ClubSpec } from '@golf2/golf-core';
 
+const DEFAULT_TRACK = './abendrunde.m4a';
+const COURSE_TRACKS: Record<string, string> = {
+  dortmund: './abendrunde.m4a',
+  castrop: './castrop-wald.m4a',
+  'pebble-beach': './pebble-kueste.m4a',
+  sylt: './sylt-duenen.m4a'
+};
+
+const MUSIC_VOLUME = 0.2;
+
+interface ActiveMusic {
+  url: string;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noise?: AudioBuffer;
   public enabled = true;
-  private music?: HTMLAudioElement;
-  private fade?: number;
 
-  // Stream a pre-rendered loop independently of club and ball effects.
-  public setMusic(enabled: boolean): void {
-    if (!enabled && !this.music) return;
-    const track = this.music ??= new Audio('./abendrunde.m4a');
-    window.clearInterval(this.fade);
-    if (enabled && track.paused) {
-      track.loop = true;
-      track.volume = 0;
-      void track.play().catch(() => window.clearInterval(this.fade));
-    }
-    const target = enabled ? 0.18 : 0;
-    const start = track.volume;
-    let step = 0;
-    this.fade = window.setInterval(() => {
-      track.volume = start + (target - start) * (++step / 20);
-      if (step === 20) {
-        window.clearInterval(this.fade);
-        if (!enabled) track.pause();
-      }
-    }, 40);
+  private musicEnabled = false;
+  private courseId = 'dortmund';
+  private activeMusic: ActiveMusic | null = null;
+  private musicBuffers = new Map<string, AudioBuffer>();
+  private loadingBuffers = new Map<string, Promise<AudioBuffer | null>>();
+  private musicGeneration = 0;
+
+  private get trackUrl(): string {
+    return COURSE_TRACKS[this.courseId] ?? DEFAULT_TRACK;
   }
 
-  private ensureContext(): AudioContext | null {
-    if (!this.enabled) return null;
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  // Keep music and SFX in the same Web Audio context so sound effects never
+  // interrupt or steal audio focus from the background loop on TV receivers.
+  public setMusic(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    if (!enabled) {
+      this.musicGeneration++;
+      this.stopActiveMusic(0.45);
+      return;
+    }
+    this.ensureMusicPlayback();
+  }
+
+  public setCourse(courseId: string): void {
+    const nextUrl = COURSE_TRACKS[courseId] ?? DEFAULT_TRACK;
+    const prevUrl = this.trackUrl;
+    this.courseId = courseId;
+    if (this.musicEnabled && nextUrl !== prevUrl) {
+      this.ensureMusicPlayback();
+    }
+  }
+
+  public unlock(): void {
+    if (!this.enabled && !this.musicEnabled) return;
+    const ctx = this.ensureContext(true);
+    if (ctx && ctx.state === 'running' && this.musicEnabled) {
+      this.ensureMusicPlayback();
+    }
+  }
+
+  private ensureContext(forMusic = false): AudioContext | null {
+    if (!forMusic && !this.enabled) return null;
     if (!this.ctx && typeof AudioContext !== 'undefined') {
       this.ctx = new AudioContext();
+      this.ctx.addEventListener('statechange', () => {
+        if (this.ctx?.state === 'running' && this.musicEnabled && !this.activeMusic) {
+          this.ensureMusicPlayback();
+        }
+      });
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {
+        // Browser may wait for a user gesture before unlocking audio.
+      });
     }
     return this.ctx;
+  }
+
+  private stopActiveMusic(fadeSec: number): void {
+    const active = this.activeMusic;
+    if (!active) return;
+    this.activeMusic = null;
+    const ctx = this.ctx;
+    if (!ctx) {
+      try { active.source.stop(); } catch { /* already stopped */ }
+      active.source.disconnect();
+      active.gain.disconnect();
+      return;
+    }
+    const now = ctx.currentTime;
+    const gain = active.gain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(0, now + fadeSec);
+    window.setTimeout(() => {
+      try { active.source.stop(); } catch { /* already stopped */ }
+      active.source.disconnect();
+      active.gain.disconnect();
+    }, Math.ceil(fadeSec * 1000) + 80);
+  }
+
+  private async loadBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+    const cached = this.musicBuffers.get(url);
+    if (cached) return cached;
+    const inflight = this.loadingBuffers.get(url);
+    if (inflight) return inflight;
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const data = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(data);
+        // Keep only the active course track in memory to protect TV RAM.
+        this.musicBuffers.clear();
+        this.musicBuffers.set(url, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.loadingBuffers.delete(url);
+      }
+    })();
+    this.loadingBuffers.set(url, promise);
+    return promise;
+  }
+
+  private ensureMusicPlayback(): void {
+    if (!this.musicEnabled) return;
+    const ctx = this.ensureContext(true);
+    if (!ctx) return;
+    const url = this.trackUrl;
+    if (this.activeMusic?.url === url) return;
+
+    const generation = ++this.musicGeneration;
+    void this.loadBuffer(ctx, url).then((buffer) => {
+      if (!buffer || !this.musicEnabled || generation !== this.musicGeneration) return;
+      if (this.activeMusic?.url === url) return;
+      this.stopActiveMusic(0.55);
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const gain = ctx.createGain();
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(MUSIC_VOLUME, now + 0.7);
+
+      source.connect(gain).connect(ctx.destination);
+      source.start(now);
+      this.activeMusic = { url, source, gain };
+    });
   }
 
   public playClubHit(power: number, club: ClubSpec, inBunker: boolean, miss: number): void {

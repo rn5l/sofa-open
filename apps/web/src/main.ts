@@ -153,6 +153,7 @@ class GolfGameApp {
   private readonly avatar: GolferAvatar;
   private readonly impact = new ImpactParticles();
   private readonly sound = new SoundEngine();
+  private musicAutoUnlocked = false;
   private readonly minimap = new MinimapRenderer(
     document.getElementById('minimap-canvas') as HTMLCanvasElement
   );
@@ -963,6 +964,8 @@ class GolfGameApp {
     if (themeSel) themeSel.value = this.activeTheme.id;
     const soundChk = document.getElementById('toggle-sound') as HTMLInputElement | null;
     if (soundChk) soundChk.checked = this.sound.enabled;
+    const musicChk = document.getElementById('toggle-music') as HTMLInputElement | null;
+    if (musicChk) musicChk.checked = this.sound.isMusicEnabled();
     const lengthSel = document.getElementById('select-round-length') as HTMLSelectElement | null;
     if (lengthSel) {
       const len = this.roundHoles.length;
@@ -1031,6 +1034,9 @@ class GolfGameApp {
     });
 
     document.getElementById('btn-flyover')?.addEventListener('click', () => this.cycleCameraMode());
+    document.getElementById('toggle-music')?.addEventListener('change', (e) => {
+      this.sound.setMusic((e.target as HTMLInputElement).checked);
+    });
 
     const openScorecard = () => {
       this.refreshScorecard();
@@ -1066,6 +1072,7 @@ class GolfGameApp {
       const avatarSel = document.getElementById('select-avatar-style') as HTMLSelectElement;
       const themeSel = document.getElementById('select-theme') as HTMLSelectElement | null;
       const soundChk = document.getElementById('toggle-sound') as HTMLInputElement;
+      const musicChk = document.getElementById('toggle-music') as HTMLInputElement | null;
 
       const selectedHole = Number(holeSel.value);
       const parsedLength = Number(lengthSel?.value);
@@ -1096,6 +1103,7 @@ class GolfGameApp {
       this.cachedMarkers = null;
       this.quality = this.tvMode ? this.quality : qualitySel.value as GameQuality;
       this.sound.enabled = soundChk.checked;
+      if (musicChk) this.sound.setMusic(musicChk.checked);
 
       const packAvatar = AVATAR_PRESETS[nextTheme.defaultAvatarPreset];
       if (nextAvatarStyle === 'tour-pro') {
@@ -1282,6 +1290,13 @@ class GolfGameApp {
     window.clearTimeout(this.pendingResetTimer);
     if (getActiveCourse().id === 'castrop') {
       length ??= 18;
+    }
+    this.sound.setCourse(getActiveCourse().id);
+    if (this.musicAutoUnlocked !== true) {
+      this.musicAutoUnlocked = true;
+      const unlockAudio = () => this.sound.unlock();
+      window.addEventListener('pointerdown', unlockAudio, { passive: true });
+      window.addEventListener('keydown', unlockAudio, { passive: true });
     }
     this.customRound = length !== undefined;
     this.roundHoles = length
@@ -1792,7 +1807,7 @@ class GolfGameApp {
         state.ball.pos,
         club,
         this.aimYawRad,
-        swingLimit(state.ball.surface, club),
+        1,
         this.spinMode,
         effectiveMax,
         this.playerProfile,
@@ -2094,7 +2109,7 @@ class GolfGameApp {
     if (clubNameEl) clubNameEl.textContent = club.name.replace('Iron', 'Eisen').replace('Wood', 'Holz');
     const clubMaxEl = document.getElementById('hud-club-max');
     const limit = swingLimit(state.ball.surface, club);
-    const warning = limit < 1 ? ` · Limit ${limit * 100} %` : '';
+    const warning = limit < 1 ? ` · Sicher bis ${Math.round(limit * 100)} %` : '';
     if (clubMaxEl) clubMaxEl.textContent = `${effectiveMax} m${warning}`;
     document.getElementById('drag-risk')!.style.height = `${100 * (1 - limit)}%`;
     document.getElementById('click-risk')!.style.width = `${86 * (1 - limit)}%`;

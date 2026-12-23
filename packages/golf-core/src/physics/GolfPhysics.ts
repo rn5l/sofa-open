@@ -148,31 +148,33 @@ function computeLaunchParams(
   const spinMode = resolveEffectiveSpinMode(scaledClub, shot.spinMode ?? 'normal');
   const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, posX, posZ).surface;
   const limit = swingLimit(startSurface, scaledClub);
-  // Power controls speed, range roughly scales with speed squared.
-  const power = THREE.MathUtils.clamp(shot.power, 0.05, limit) / limit;
-  const excess = Math.max(0, Math.min(1, shot.power) - limit);
+  // Full 0..100% power is always available even from rough/bunker.
+  // Up to `limit` (e.g. 75% rough, 50% bunker), shots fly reliably straight (1x deviation).
+  // Pushing past `limit` progressively amplifies face deviation and resulting spin/curve.
+  const power = THREE.MathUtils.clamp(shot.power, 0.05, 1);
+  const excess = Math.max(0, power - limit);
   const overRatio = limit < 1 ? excess / (1 - limit) : 0;
-  // Dynamically amplify face deviation and resulting spin/slice past the lie limit.
-  // A dead-straight strike (faceAngleDeg === 0, sideSpin === 0) stays straight.
-  const overFaceMult = 1 + overRatio * (startSurface === 'bunker' ? 2.4 : 1.8);
-  const face = shot.faceAngleDeg * ((2 - limit) / Math.sqrt(limit)) * overFaceMult;
+  // A dead-straight strike (faceAngleDeg === 0) stays straight even at 100%.
+  const overFaceMult =
+    1 + (overRatio * 0.8 + overRatio * overRatio * 1.6) * (startSurface === 'bunker' ? 1.35 : 1.0);
+  const face = shot.faceAngleDeg * overFaceMult;
   const missPenalty = 1 - Math.abs(shot.sweetSpot) * 0.08;
 
   const spinSpeedMult = spinMode === 'bite' ? 0.96 : 1.0;
 
   let finalSpeed: number;
   if (scaledClub.isPutter) {
-    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters * limit;
+    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters;
     const greenMaxSpeed = Math.sqrt(2 * 0.78 * maxRange);
     const offGreenBoost =
       startSurface === 'green' ? 1.0 : startSurface === 'fringe' ? 1.18 : 1.45;
     finalSpeed = greenMaxSpeed * power * offGreenBoost;
   } else if (scaledClub.isChip) {
-    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters * limit;
+    const maxRange = effectiveMaxMeters ?? scaledClub.nominalMeters;
     const chipMaxSpeed = scaledClub.launchSpeed * Math.sqrt(maxRange / scaledClub.nominalMeters);
     finalSpeed = chipMaxSpeed * power * missPenalty * spinSpeedMult;
   } else {
-    const speed = scaledClub.launchSpeed * (0.18 + 0.82 * power) * Math.sqrt(limit);
+    const speed = scaledClub.launchSpeed * (0.18 + 0.82 * power);
     finalSpeed = speed * missPenalty * spinSpeedMult;
   }
 
@@ -929,9 +931,8 @@ export function computeFastShotEstimate(
   const dirZ = Math.cos(aimYawRad);
 
   if (club.isPutter) {
-    const limit = swingLimit(knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface, club);
-    const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
-    const estDist = maxRange * Math.min(1, power / limit) ** 2;
+    const maxRange = effectiveMaxMeters ?? club.nominalMeters;
+    const estDist = maxRange * Math.min(1, power) ** 2;
     const endX = startPos.x + dirX * estDist;
     const endZ = startPos.z + dirZ * estDist;
     const endPos = new THREE.Vector3(endX, sampleMacroTerrainHeight(endX, endZ) + BALL_RADIUS, endZ);
@@ -1119,12 +1120,11 @@ export function solvePinPowerMarkers(
   wind: THREE.Vector2 = ZERO_WIND
 ): PinPowerMarkers {
   const startSurface = knownStartSurface ?? sampleHoleTerrain(hole, startPos.x, startPos.z).surface;
-  const limit = swingLimit(startSurface, club);
   if (club.isPutter) {
-    const maxRange = effectiveMaxMeters ?? club.nominalMeters * limit;
+    const maxRange = effectiveMaxMeters ?? club.nominalMeters;
     const totalPower =
       targetDist <= maxRange * 1.01
-        ? limit * THREE.MathUtils.clamp(Math.sqrt(Math.max(0, targetDist) / Math.max(0.5, maxRange)), 0.05, 1.0)
+        ? THREE.MathUtils.clamp(Math.sqrt(Math.max(0, targetDist) / Math.max(0.5, maxRange)), 0.05, 1.0)
         : null;
     return {
       carryPower: null,
@@ -1139,7 +1139,7 @@ export function solvePinPowerMarkers(
     startPos,
     club,
     aimYawRad,
-    limit,
+    1,
     spinMode,
     effectiveMaxMeters,
     profile,
@@ -1162,7 +1162,7 @@ export function solvePinPowerMarkers(
         wind
       ).totalDist,
     targetDist,
-    fullSim.totalDist, limit
+    fullSim.totalDist, 1
   );
 
   const carryPower = solvePowerForDistance(
@@ -1180,7 +1180,7 @@ export function solvePinPowerMarkers(
         wind
       ).carryDist,
     targetDist,
-    fullSim.carryDist, limit
+    fullSim.carryDist, 1
   );
 
   return {

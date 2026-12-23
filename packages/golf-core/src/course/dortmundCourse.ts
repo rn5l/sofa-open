@@ -869,10 +869,10 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Cut ponds after the green and tee grading so their beds meet the rendered shoreline.
+  // Cut ponds after the green and tee grading with a continuous S-curve bank so shorelines never step or sawtooth.
   const carvePond = (cx: number, cz: number, rx: number, rz: number, depth: number,
     rotation = 0, contour?: Vec2[]) => {
-    const bankWidth = 3;
+    const bankWidth = 3.2;
     const reach = Math.hypot(rx, rz) + bankWidth + 3;
     if (Math.abs(x - cx) > reach || Math.abs(z - cz) > reach) return;
     const signedDistance = contour && contour.length >= 3
@@ -880,14 +880,23 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
       : (1 - ellipseDist(x, z, cx, cz, rx, rz, rotation)) * Math.min(rx, rz);
     if (signedDistance < -bankWidth) return;
     const level = pondWaterLevel(cx, cz);
-    const depthFraction = Math.max(0, Math.min(1, signedDistance / 4));
-    const bed = level - 0.10 - Math.max(.15, depth) * depthFraction;
+    const maxDepth = Math.max(0.15, depth);
     if (signedDistance >= 0) {
+      const u = Math.min(1, signedDistance / 4.2);
+      const smooth = u * u * (3 - 2 * u);
+      const bed = level - 0.04 - (maxDepth + 0.08) * smooth;
       height = Math.min(height, bed);
     } else {
       const t = 1 + signedDistance / bankWidth;
       const weight = t * t * (3 - 2 * t);
-      height += (Math.max(level + 0.08, height) - height) * weight;
+      const rimTarget = height < level + 0.08 ? level + 0.08 : level + 0.06 + (height - level) * 0.28;
+      height = height * (1 - weight) + rimTarget * weight;
+      // Continuous dip to meet the water surface cleanly at signedDistance === 0
+      if (t > 0.65) {
+        const u2 = (t - 0.65) / 0.35;
+        const w2 = u2 * u2 * (3 - 2 * u2);
+        height = height * (1 - w2) + (level - 0.04) * w2;
+      }
     }
   };
 

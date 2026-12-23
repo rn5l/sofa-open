@@ -42,8 +42,8 @@ export class MinimapRenderer {
     landing?: Vec2 | null
   ): void {
     const m = MINIMAP_COLORS;
-    const targetW = 90;
-    const targetH = 206;
+    const targetH = Math.max(132, Math.min(206, Math.floor(window.innerHeight * 0.30)));
+    const targetW = Math.round(targetH * (90 / 206));
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const pxW = Math.round(targetW * dpr);
