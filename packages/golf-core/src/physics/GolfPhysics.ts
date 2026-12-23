@@ -981,7 +981,8 @@ export function computeFastShotEstimate(
     for (let tick = 0; tick < 10; tick++) advance();
     maxY = Math.max(maxY, pos.y);
     const ground = Math.max(seaLevel, sampleMacroTerrainHeight(pos.x, pos.z)) + BALL_RADIUS;
-    if (pos.y <= ground + 0.04) {
+    // Also enter exact 180-Hz replay when descending close to ground so narrow ridges/creek banks are never skipped.
+    if (pos.y <= ground + 0.04 || (vel.y < 0 && pos.y <= ground + 3.0)) {
       pos.copy(prevPos);
       vel.copy(prevVel);
       angVel.copy(prevSpin);

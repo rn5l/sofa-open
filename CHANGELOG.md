@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-23 — [Golf-Core] Castrop-/Sylt-Feinschliff & exakter Preview-Replay an Böschungen
+
+- [golf-core] `castrop.course.json`, `sylt.course.json`: Nutzer-Anpassungen aus dem Platz-Editor übernommen (u. a. verlängerter Bachlauf `sylt-creek-pool-1` sowie kleinere Kontur- und Pfadkorrekturen).
+- [golf-core] `packages/golf-core/src/physics/GolfPhysics.ts`: `computeFastShotEstimate` wechselt im Sinkflug innerhalb von `3 m` über Grund in den exakten 180-Hz-Replay, sodass schmale, steile Uferkanten/Böschungen (wie am verlängerten Bach auf Sylt `A9`) nicht vom Fast-Preview übersprungen werden.
+- **Checks:** `npm run test:golf` (`144` Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, `8/8` Webtests), `RECEIVER_ONLY=1 npm run build` (`1.167,40 kB` gzip), `npm run build`.
+
+---
+
 ## 2026-12-23 — [Golf-Core] Editor-Anpassungen an Dortmund & Castrop-Rauxel + Deploy
 
 - [golf-core] `castrop.course.json`, `dortmund.course.json`: Nutzer-Feinschliff aus dem Platz-Editor übernommen (u. a. 5 neue Wege auf Castrop `18 → 23` sowie angepasste Bahnen/Tees in Wollental `C2–C9`). Zwei nach der `C4`/`C8`-Verschiebung direkt in den neuen Abschlagskorridoren stehende Bäume entfernt (`1717 → 1715`).
