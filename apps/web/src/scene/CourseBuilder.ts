@@ -427,6 +427,12 @@ export class CourseBuilder {
   private greenGridMesh: THREE.Group | null = null;
   private greenGridVisible = false;
   private roughCache?: { course: ReturnType<typeof getActiveCourse>; texture: THREE.DataTexture };
+  private coastalSlopeCache?: {
+    course: ReturnType<typeof getActiveCourse>;
+    texture: THREE.DataTexture;
+    minY: number;
+    spanY: number;
+  };
   private readonly renderer?: THREE.WebGLRenderer;
   private worldAlbedoCache?: {
     course: ReturnType<typeof getActiveCourse>;
@@ -618,6 +624,8 @@ export class CourseBuilder {
   public buildUnifiedCourseWorld(quality: GameQuality): void {
     this.roughCache?.texture.dispose();
     this.roughCache = undefined;
+    this.coastalSlopeCache?.texture.dispose();
+    this.coastalSlopeCache = undefined;
     this.worldAlbedoCache?.target.dispose();
     this.worldAlbedoCache = undefined;
     this.quality = quality;
@@ -739,6 +747,7 @@ export class CourseBuilder {
       this.sparkleWaterUniforms.push(oceanUniforms);
       const oceanGeo = new THREE.PlaneGeometry(4800, 4800);
       oceanGeo.rotateX(-Math.PI / 2);
+      const isFastOcean = this.quality !== 'high';
       const oceanMat = new THREE.ShaderMaterial({
         uniforms: oceanUniforms,
         vertexShader: `
@@ -749,32 +758,54 @@ export class CourseBuilder {
             gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
-        fragmentShader: `
-          uniform float uTime;
-          uniform vec3 uDeepOcean;
-          uniform vec3 uShallowOcean;
-          uniform vec3 uSkyHorizon;
-          varying vec3 vWorldPos;
-          void main() {
-            vec2 p = vWorldPos.xz;
-            // Rotated organic swell harmonics (avoids visible checkerboard dot grid)
-            float w1 = sin(dot(p, vec2(0.032, 0.019)) + uTime * 1.1);
-            float w2 = sin(dot(p, vec2(-0.021, 0.044)) - uTime * 0.85);
-            float w3 = sin(dot(p, vec2(0.068, -0.052)) + uTime * 1.35);
-            float w4 = sin(dot(p, vec2(0.015, -0.088)) - uTime * 0.95);
-            float swell = (w1 * 0.36 + w2 * 0.28 + w3 * 0.20 + w4 * 0.16) * 0.5 + 0.5;
-            float crest = smoothstep(0.76, 0.98, swell);
-            float distFade = smoothstep(550.0, 2200.0, length(p));
-            float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
-            vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
-            waterCol += vec3(0.14, 0.26, 0.32) * swell * 0.18 + vec3(0.45, 0.56, 0.60) * crest * 0.20;
-            waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
-            gl_FragColor = vec4(waterCol, 1.0);
-          }
-        `
+        fragmentShader: isFastOcean
+          ? `
+            uniform float uTime;
+            uniform vec3 uDeepOcean;
+            uniform vec3 uShallowOcean;
+            uniform vec3 uSkyHorizon;
+            varying vec3 vWorldPos;
+            void main() {
+              vec2 p = vWorldPos.xz;
+              float w1 = sin(dot(p, vec2(0.032, 0.019)) + uTime * 1.1);
+              float w2 = sin(dot(p, vec2(-0.021, 0.044)) - uTime * 0.85);
+              float swell = (w1 * 0.58 + w2 * 0.42) * 0.5 + 0.5;
+              float distFade = smoothstep(550.0, 2200.0, length(p));
+              float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
+              vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
+              waterCol += vec3(0.16, 0.28, 0.34) * swell * 0.20;
+              waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
+              gl_FragColor = vec4(waterCol, 1.0);
+            }
+          `
+          : `
+            uniform float uTime;
+            uniform vec3 uDeepOcean;
+            uniform vec3 uShallowOcean;
+            uniform vec3 uSkyHorizon;
+            varying vec3 vWorldPos;
+            void main() {
+              vec2 p = vWorldPos.xz;
+              // Rotated organic swell harmonics (avoids visible checkerboard dot grid)
+              float w1 = sin(dot(p, vec2(0.032, 0.019)) + uTime * 1.1);
+              float w2 = sin(dot(p, vec2(-0.021, 0.044)) - uTime * 0.85);
+              float w3 = sin(dot(p, vec2(0.068, -0.052)) + uTime * 1.35);
+              float w4 = sin(dot(p, vec2(0.015, -0.088)) - uTime * 0.95);
+              float swell = (w1 * 0.36 + w2 * 0.28 + w3 * 0.20 + w4 * 0.16) * 0.5 + 0.5;
+              float crest = smoothstep(0.76, 0.98, swell);
+              float distFade = smoothstep(550.0, 2200.0, length(p));
+              float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
+              vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
+              waterCol += vec3(0.14, 0.26, 0.32) * swell * 0.18 + vec3(0.45, 0.56, 0.60) * crest * 0.20;
+              waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
+              gl_FragColor = vec4(waterCol, 1.0);
+            }
+          `
       });
       const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
       oceanMesh.position.set(midX, env.coastline.seaLevelY, midZ);
+      // Draw after opaque terrain so Early-Z skips all ocean fragments occluded by land
+      oceanMesh.renderOrder = 2;
       this.backdropGroup.add(oceanMesh);
     } else {
       // Seamless outer horizon slabs bordering the terrain mesh rectangle
@@ -1967,6 +1998,73 @@ export class CourseBuilder {
     return tex;
   }
 
+  private bakeCoastalHeightSlopeMap(bounds: SplatBounds): {
+    texture: THREE.DataTexture;
+    minY: number;
+    spanY: number;
+  } {
+    const course = getActiveCourse();
+    if (this.coastalSlopeCache?.course === course) {
+      return this.coastalSlopeCache;
+    }
+    this.coastalSlopeCache?.texture.dispose();
+
+    const w = 512;
+    const h = 384;
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+    const heights = new Float32Array(w * h);
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (let iy = 0; iy < h; iy++) {
+      const z = bounds.minZ + ((iy + 0.5) / h) * spanZ;
+      for (let ix = 0; ix < w; ix++) {
+        const x = bounds.minX + ((ix + 0.5) / w) * spanX;
+        const y = sampleMacroTerrainHeight(x, z);
+        heights[iy * w + ix] = y;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    const spanY = Math.max(1.0, maxY - minY);
+    const data = new Uint8Array(w * h * 4);
+    const dxStep = (spanX / w) * 2;
+    const dzStep = (spanZ / h) * 2;
+
+    for (let iy = 0; iy < h; iy++) {
+      const y0 = Math.max(0, iy - 1);
+      const y1 = Math.min(h - 1, iy + 1);
+      for (let ix = 0; ix < w; ix++) {
+        const x0 = Math.max(0, ix - 1);
+        const x1 = Math.min(w - 1, ix + 1);
+        const idx = iy * w + ix;
+        const hNorm = (heights[idx] - minY) / spanY;
+        const gx = (heights[iy * w + x1] - heights[iy * w + x0]) / dxStep;
+        const gz = (heights[y1 * w + ix] - heights[y0 * w + ix]) / dzStep;
+        const ny = 1.0 / Math.hypot(gx, 1.0, gz);
+        const slope = Math.max(0.0, Math.min(1.0, 1.0 - ny));
+        const p = idx * 4;
+        data[p] = Math.round(Math.max(0, Math.min(255, hNorm * 255)));
+        data[p + 1] = Math.round(slope * 255);
+        data[p + 2] = 0;
+        data[p + 3] = 255;
+      }
+    }
+
+    const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+    texture.flipY = false; // Row 0 = minZ (-Z -> +Z)
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.userData.ownTexture = false;
+    texture.needsUpdate = true;
+    this.coastalSlopeCache = { course, texture, minY, spanY };
+    return this.coastalSlopeCache;
+  }
+
   private bakeAlbedoTarget(
     width: number,
     height: number,
@@ -2014,11 +2112,17 @@ export class CourseBuilder {
         varying vec2 vBakeUv;
         uniform vec4 uBakeBounds;
         uniform float uUseActiveSdf;
+        uniform sampler2D uCoastalHeightSlopeMap;
+        uniform vec2 uCoastalHeightRange;
         ${declarationsGlsl}
         void main() {
           vec2 xz = uBakeBounds.xy + vBakeUv * uBakeBounds.zw;
-          vec3 vWorldPos = vec3(xz.x, 0.0, xz.y);
-          vec3 vWorldNormal = vec3(0.0, 1.0, 0.0);
+          vec2 _hsUv = clamp((xz - uBounds.xy) / uBounds.zw, vec2(0.001), vec2(0.999));
+          vec2 _hs = texture2D(uCoastalHeightSlopeMap, _hsUv).rg;
+          float _bakedY = uHasCoastalCliffs > 0.5 ? (uCoastalHeightRange.x + _hs.r * uCoastalHeightRange.y) : 0.0;
+          float _bakedNy = uHasCoastalCliffs > 0.5 ? clamp(1.0 - _hs.g, 0.0, 1.0) : 1.0;
+          vec3 vWorldPos = vec3(xz.x, _bakedY, xz.y);
+          vec3 vWorldNormal = vec3(0.0, _bakedNy, 0.0);
           ${bodyGlsl}
           gl_FragColor = vec4(sqrt(clamp(surfCol, 0.0, 1.0)), 1.0);
         }
@@ -2419,8 +2523,14 @@ export class CourseBuilder {
           surfCol = mix(surfCol, uColWaterBed, waterBedMask * 0.86);
     `;
 
-    // Cache the background albedo. Keep the compact distance map for close-up edges.
-    if (this.renderer && !hasCoastalCliffs) {
+    // Cache the background albedo for ALL courses (including coastal cliffs via precomputed height/slope map).
+    if (this.renderer) {
+      const coastalData = hasCoastalCliffs ? this.bakeCoastalHeightSlopeMap(bounds) : null;
+      const bakeUniforms: Record<string, THREE.IUniform> = {
+        ...terrainUniforms,
+        uCoastalHeightSlopeMap: { value: coastalData?.texture ?? deepRoughTex },
+        uCoastalHeightRange: { value: new THREE.Vector2(coastalData?.minY ?? 0, coastalData?.spanY ?? 1) }
+      };
       const bakeBody = buildBodyGlsl(true);
       if (
         this.worldAlbedoCache?.course !== course ||
@@ -2432,7 +2542,7 @@ export class CourseBuilder {
         // world texture must include every hole so previous holes stay visible.
         const worldSplat = this.bakeFullCourseSplatMap(bounds);
         const worldUniforms = {
-          ...terrainUniforms,
+          ...bakeUniforms,
           uSplatMap: { value: worldSplat },
           uHoleDir: { value: new THREE.Vector2(0, 1) },
           uHolePerp: { value: new THREE.Vector2(1, 0) }
@@ -2450,7 +2560,7 @@ export class CourseBuilder {
         resolution.width,
         resolution.height,
         activeBounds,
-        terrainUniforms,
+        bakeUniforms,
         declarationsGlsl,
         bakeBody,
         true
@@ -2754,7 +2864,7 @@ export class CourseBuilder {
       const roadGroup = buildCoursePaths({
         paths: coursePaths,
         sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
-        tv: this.quality === 'tv',
+        tv: this.quality !== 'high',
         vergeColorTop: this.theme.palette.roughAccent,
         vergeColorBottom: this.theme.palette.rough,
       });

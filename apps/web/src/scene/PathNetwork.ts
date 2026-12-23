@@ -444,12 +444,12 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
   const skirtGeo = buildSkirtGeometry(skirtAcc);
   if (skirtGeo) {
     const skirtMat = tv
-      ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+      ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide })
       : new THREE.MeshStandardMaterial({
           vertexColors: true,
           roughness: 0.96,
           metalness: 0.0,
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
         });
     const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
     skirtMesh.receiveShadow = true;
@@ -469,7 +469,7 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
         })
       : new THREE.MeshStandardMaterial({
           map,
@@ -478,7 +478,7 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
         });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;

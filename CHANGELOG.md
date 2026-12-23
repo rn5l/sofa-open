@@ -4,6 +4,15 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-23 — [Pebble Beach TV/Medium-Performance: Coastal-Albedo-Baking, Fast-Paths & Ozean-Early-Z](plans/review/2026-12-23-pebble-beach-tv-perf.md)
+
+- [web] `apps/web/src/scene/CourseBuilder.ts`:
+  - **Terrain-Albedo-Baking auch für Pebble Beach aktiviert** (`coastalSlopeCache`, `512×384` `DataTexture` mit normierter Höhe in `R` und Steigung in `G`, einmal pro Kurs berechnet und im `bakeAlbedoTarget` ausgewertet). Entfernt `~52` Hash-Auswertungen (`4× golfFbm` + `golfNoise`) pro Pixel pro Frame — Pebble Beach nutzt auf `TV/MEDIUM` jetzt exakt denselben schnellen `golf-tv-baked-terrain-v1`-Shader (`2` Textur-Lookups) wie Dortmund, Castrop und Sylt.
+  - **Ozean optimiert:** `oceanMesh.renderOrder = 2` (Early-Z überspringt alle vom Land verdeckten Ozean-Pixel) sowie leichterer **2-Wellen-Shader** auf `medium`/`tv` statt 4 Wellen + `crest`-Berechnung.
+  - **`buildCoursePaths` auf `medium` im schnellen Pfad:** `tv: this.quality !== 'high'` statt `this.quality === 'tv'` (`MeshLambertMaterial`, `anisotropy: 4`, `stepM = 4,4 m` statt PBR/`stepM = 2,6 m` auf `17,71 km` Wegen).
+- [web] `apps/web/src/scene/PathNetwork.ts`: `THREE.FrontSide` statt `DoubleSide` auf Wegen und Böschungen (Backface-Culling aktiv; Normalen-Winding bereits nach oben geprüft).
+- **Checks:** `npm run test:golf` (144 Carry-Fälle bei 30/60 FPS, `0 m` Abweichung, Pebble-Beach- & Sylt-Checks, 8/8 Webtests), `RECEIVER_ONLY=1 npm run build` (`1.163,51 kB` gzip), `npm run build` und Live-Browser-Prüfung (`?tv=1&quality=medium&bench=1` auf Pebble Beach H1, H7, H16, H18 und Castrop C1 — Klippen, Sandstrände, Ozean und `FrontSide`-Kieswege optisch identisch & lückenlos, `0` Konsolenfehler). Echte TV-Cast-FPS-Prüfung nach Push auf `main` offen.
+
 ## 2026-12-22 — [Mobile / Cast] Pebble Beach & Marine Golf Club Sylt in der App auswählbar
 
 - [mobile] `apps/mobile/lib/play_controller_page.dart`, `cast_game_bridge.dart`, `play_controller_test.dart`: **`Pebble Beach Golf Links` (18, Par 72)** und **`Marine Golf Club Sylt` (18, Par 73)** in die Kursauswahl aufgenommen (`isScrollControlled: true` zeigt alle 4 Kurse sofort sichtbar). Standard-Rundenlänge springt bei 18+-Loch-Plätzen automatisch auf `18`; Sylt nutzt konsistent **`B1–B9` / `A1–A9`** in Startloch, HUD, Lochabschluss & Scorekarte. „Nochmal spielen“ nutzt jetzt `cast.courseId` (inkl. Fallback über `courseName` für ältere Receiver).
