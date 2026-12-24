@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — Ausgewogener Mittelweg für Richtung & Slice/Hook (`v0.5.2`)
+
+- `[swing]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.2'`): Gewichtete **Treffpunkt-Rampe** (`0,4 + 1,2 × progress`) für `sideSpin` gleicht frühes Öffnen und spätes Release neutral aus (`14` Rohspuren: Ø `rr = -0,002`, `9/14` exakt `0,00`, Bereich `-0,39..+0,43` — kein Slice-Bias mehr, reagiert aber `4×` stärker nah am Treffpunkt!). Mittelweg bei den Deadzones: Richtung `3,0°` / Faktor `1,05×`, Spin `0,065` / Bereich `0,25`.
+- `[golf-core]` `packages/golf-core/src/physics/GolfPhysics.ts`: Kopplung von `deviationDeg` auf `spinAngleDeg` bei explizitem `sideSpin` leicht reduziert (`0,25 → 0,15`), damit leicht linke Startlinien nicht zusätzlich nach links drehen.
+- **Checks:** `npm run test:golf` (`144` Carry-Fälle, `0 m`, `8/8` Webtests) ✓ · `npm run build` ✓ · `dart analyze` (`0` Issues) ✓ · `flutter analyze && flutter test` (`0` Issues, `51/51`) ✓ · Replay auf 14 Rohspuren (`9/14` `sideSpin = 0,00`) ✓
+
 ## 2026-12-24 — Web-Raumcode-Ziffernfeld gegen iOS „Zum Widerrufen schütteln“ ([2026-12-24-web-room-code-keypad](plans/review/2026-12-24-web-room-code-keypad.md))
 
 - `[mobile]` `[web]` `apps/mobile/lib/room_code_dialog.dart` & `cast_transport_web.dart`: Natives `TextField` im 4-stelligen Raumcode-Dialog durch ein reines Flutter-0–9-Tastenfeld (ohne `EditableText`/`<input>`) ersetzt, sodass iOS Safari beim Beitreten keinen Undo-Verlauf für „Eingabe widerrufen / wiederholen“ anlegt. Synchronisiert `?room=XXXX` beim Verbinden/Trennen via `history.replaceState`.

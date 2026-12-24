@@ -173,7 +173,7 @@ class SwingResult {
         'sideSpin': sideSpin,
         'backswingMs': backMs,
         'downswingMs': downMs,
-        'detectorVersion': '0.5.1',
+        'detectorVersion': '0.5.2',
       };
 }
 
@@ -207,10 +207,10 @@ class Detector {
   static const fullChipDeg = 64.0;
   static const chipScale = fullChipDeg / fullSwingDeg;
   static const fullPuttDeg = 34.0;
-  static const _fullDeviationDeadzoneDeg = 2.0;
-  static const _fullDeviationGain = 1.15;
-  static const _fullSpinDeadzoneRatio = 0.05;
-  static const _fullSpinRangeRatio = 0.22;
+  static const _fullDeviationDeadzoneDeg = 3.0;
+  static const _fullDeviationGain = 1.05;
+  static const _fullSpinDeadzoneRatio = 0.065;
+  static const _fullSpinRangeRatio = 0.25;
   double referenceDeg = fullSwingDeg;
 
   double get backswingDeg =>
@@ -475,9 +475,12 @@ class Detector {
     _dsCov.add(wWorld, dt);
     _dsSum = _dsSum + wWorld.scaled(dt);
     // Speed-normalized shaft twist ratio: twisting phone right (+w·shaft) -> slice (+),
-    // twisting left (-w·shaft) -> hook (-). Speed-weighted so active downswing dominates.
+    // twisting left (-w·shaft) -> hook (-). Ramps weight from 0.4 at top to 1.6 near impact
+    // so early open drop and late release balance out around neutral.
     final wMag = w.length;
-    final rrWeight = dt * (wMag / 4.0).clamp(0.0, 1.0);
+    final progress =
+        (1.0 - shaftAngle / math.max(0.01, _peakShaftAngle)).clamp(0.0, 1.0);
+    final rrWeight = dt * (0.4 + 1.2 * progress) * (wMag / 4.0).clamp(0.0, 1.0);
     _rrNum += (w.dot(_shaft) / math.max(2.5, wMag)) * rrWeight;
     _rrDen += rrWeight;
     if (shaftAngle <= _minDownShaftAngle) {

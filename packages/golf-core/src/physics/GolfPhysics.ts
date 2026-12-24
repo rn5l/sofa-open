@@ -160,7 +160,7 @@ function computeLaunchParams(
   const face = shot.faceAngleDeg * overFaceMult;
   const hasExplicitSpin = shot.sideSpin !== undefined;
   const spinAngleDeg = hasExplicitSpin
-    ? (THREE.MathUtils.clamp(shot.sideSpin!, -1, 1) * 16 + shot.faceAngleDeg * 0.25) * overFaceMult
+    ? (THREE.MathUtils.clamp(shot.sideSpin!, -1, 1) * 16 + shot.faceAngleDeg * 0.15) * overFaceMult
     : face;
   const missPenalty = 1 - Math.abs(shot.sweetSpot) * 0.08;
 
