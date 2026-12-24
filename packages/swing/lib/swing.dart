@@ -173,7 +173,7 @@ class SwingResult {
         'sideSpin': sideSpin,
         'backswingMs': backMs,
         'downswingMs': downMs,
-        'detectorVersion': '0.5.0',
+        'detectorVersion': '0.5.1',
       };
 }
 
@@ -184,12 +184,13 @@ class Detector {
   V3 _bias = V3.zero, _sum = V3.zero, _axis = V3.zero, _shaft = const V3(0, 1, 0);
   V3? _prevW;
   _Quat _q = _Quat.identity;
-  final _Cov3 _bsCov = _Cov3(), _dsCov = _Cov3(), _bottomDsCov = _Cov3();
-  V3 _bsSum = V3.zero, _dsSum = V3.zero, _bottomDsSum = V3.zero;
+  final _Cov3 _dsCov = _Cov3(), _bottomDsCov = _Cov3();
+  V3 _dsSum = V3.zero, _bottomDsSum = V3.zero;
   int? _last, _since, _ignoreMotionUntil;
   int _count = 0, _start = 0, _turn = 0, _downswingBeginUs = 0, _bottomUs = 0;
   double _angle = 0, _cross = 0, _backswingAngle = 0;
   double _peakShaftAngle = 0, _minDownShaftAngle = double.infinity;
+  double _rrNum = 0, _rrDen = 0, _bottomRrNum = 0, _bottomRrDen = 0;
   double _fullDeviationDeg = 0, _fullSideSpin = 0;
   bool _putt = false, _chip = false, _left = false;
 
@@ -206,9 +207,10 @@ class Detector {
   static const fullChipDeg = 64.0;
   static const chipScale = fullChipDeg / fullSwingDeg;
   static const fullPuttDeg = 34.0;
-  static const _fullDeviationDeadzoneDeg = 4.0;
-  static const _fullPathSpinDeadzoneDeg = 6.0;
-  static const _fullPathSpinRangeDeg = 26.0;
+  static const _fullDeviationDeadzoneDeg = 2.0;
+  static const _fullDeviationGain = 1.15;
+  static const _fullSpinDeadzoneRatio = 0.05;
+  static const _fullSpinRangeRatio = 0.22;
   double referenceDeg = fullSwingDeg;
 
   double get backswingDeg =>
@@ -264,13 +266,13 @@ class Detector {
     _shaft = _pickShaft(_axis);
     _q = _Quat.identity;
     _prevW = null;
-    _bsCov.reset();
     _dsCov.reset();
     _bottomDsCov.reset();
-    _bsSum = _dsSum = _bottomDsSum = V3.zero;
+    _dsSum = _bottomDsSum = V3.zero;
     _angle = _cross = _backswingAngle = 0;
     _peakShaftAngle = 0;
     _minDownShaftAngle = double.infinity;
+    _rrNum = _rrDen = _bottomRrNum = _bottomRrDen = 0;
     _bottomUs = 0;
     _fullDeviationDeg = _fullSideSpin = 0;
     notice = '';
@@ -450,8 +452,6 @@ class Detector {
     if (phase == Phase.backswing) {
       _backswingAngle = math.max(_backswingAngle, _angle);
       _peakShaftAngle = math.max(_peakShaftAngle, shaftAngle);
-      _bsCov.add(wWorld, dt);
-      _bsSum = _bsSum + wWorld.scaled(dt);
       if (along < -threshold) {
         if (math.max(_backswingAngle, _peakShaftAngle) < 0.15 ||
             us - _start < 60000) {
@@ -463,6 +463,7 @@ class Detector {
         _turn = us;
         _downswingBeginUs = us - delta;
         _minDownShaftAngle = shaftAngle;
+        _rrNum = _rrDen = _bottomRrNum = _bottomRrDen = 0;
         _bottomUs = us;
         _bottomDsCov.reset();
         _bottomDsSum = V3.zero;
@@ -473,11 +474,19 @@ class Detector {
     // Phase.downswing (full swing)
     _dsCov.add(wWorld, dt);
     _dsSum = _dsSum + wWorld.scaled(dt);
+    // Speed-normalized shaft twist ratio: twisting phone right (+w·shaft) -> slice (+),
+    // twisting left (-w·shaft) -> hook (-). Speed-weighted so active downswing dominates.
+    final wMag = w.length;
+    final rrWeight = dt * (wMag / 4.0).clamp(0.0, 1.0);
+    _rrNum += (w.dot(_shaft) / math.max(2.5, wMag)) * rrWeight;
+    _rrDen += rrWeight;
     if (shaftAngle <= _minDownShaftAngle) {
       _minDownShaftAngle = shaftAngle;
       _bottomUs = us;
       _bottomDsCov.copyFrom(_dsCov);
       _bottomDsSum = _dsSum;
+      _bottomRrNum = _rrNum;
+      _bottomRrDen = _rrDen;
     }
 
     final nearBottom =
@@ -486,9 +495,6 @@ class Detector {
     final fallback = _angle <= 0.02 && along < -threshold;
     if ((passedBottom || fallback) && us > _turn) {
       phase = Phase.contact;
-      var bsAx = _bsCov.trace > 1e-6 ? _bsCov.principalAxis() : _axis;
-      if (bsAx.dot(_bsSum) < 0) bsAx = bsAx.scaled(-1);
-
       final dsCov = _bottomDsCov.trace > 1e-6 ? _bottomDsCov : _dsCov;
       final dsSum = _bottomDsSum.length > 1e-6 ? _bottomDsSum : _dsSum;
       var dsAx = dsCov.trace > 1e-6 ? dsCov.principalAxis() : _axis.scaled(-1);
@@ -496,14 +502,19 @@ class Detector {
 
       final sign = _left ? -1.0 : 1.0;
       final devRaw = _signedAngleDeg(_axis, dsAx, _shaft) * sign;
-      final pathRaw = _signedAngleDeg(bsAx, dsAx, _shaft) * sign;
-      _fullDeviationDeg = _deadzone(devRaw, _fullDeviationDeadzoneDeg, 25.0);
-      final pathAbs = pathRaw.abs();
-      _fullSideSpin = pathAbs <= _fullPathSpinDeadzoneDeg
+      _fullDeviationDeg = _deadzone(devRaw, _fullDeviationDeadzoneDeg, 25.0) *
+          _fullDeviationGain;
+      _fullDeviationDeg = _fullDeviationDeg.clamp(-25.0, 25.0);
+
+      final rrDen = _bottomRrDen > 1e-6 ? _bottomRrDen : _rrDen;
+      final rrNum = _bottomRrDen > 1e-6 ? _bottomRrNum : _rrNum;
+      final rrRatio = (rrDen > 1e-6 ? rrNum / rrDen : 0.0) * sign;
+      final rrAbs = rrRatio.abs();
+      _fullSideSpin = rrAbs <= _fullSpinDeadzoneRatio
           ? 0.0
-          : ((pathAbs - _fullPathSpinDeadzoneDeg) / _fullPathSpinRangeDeg)
+          : ((rrAbs - _fullSpinDeadzoneRatio) / _fullSpinRangeRatio)
                   .clamp(0.0, 1.0) *
-              (pathRaw >= 0 ? 1.0 : -1.0);
+              (rrRatio >= 0 ? 1.0 : -1.0);
 
       final int contactUs;
       final double meanRate;

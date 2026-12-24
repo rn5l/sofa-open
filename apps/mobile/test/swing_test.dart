@@ -54,19 +54,15 @@ void main() {
     expect(veryFast, greaterThan(steady));
     expect(veryFast, lessThanOrEqualTo(steady * 1.11));
   });
-  test('Voller Schwung bewertet Schwungpfad statt Handgelenks-Release', () {
-    SwingResult pathShot(
-      double downYawRad, {
-      double wristRoll = 0,
+  test('Voller Schwung trennt Schwungpfad-Richtung und Handgelenks-Slice/Hook', () {
+    SwingResult fullShot({
+      double downYawRad = 0,
+      double wristTwist = 0,
       bool left = false,
-      double? axisBiasDeg,
     }) {
       final detector = Detector();
       int us = 0;
       SwingResult? hit;
-      // Optional slight calibration axis offset around Y (like 12.6 deg takeaway).
-      final biasRad = (axisBiasDeg ?? 0) * math.pi / 180;
-      final calVec = V3(math.cos(biasRad), math.sin(biasRad), 0);
       final dsAxis = V3(-math.cos(downYawRad), 0, math.sin(downYawRad));
       void feed(int count, V3 rate) {
         for (int i = 0; i < count; i++) {
@@ -80,16 +76,13 @@ void main() {
       }
 
       feed(100, V3.zero);
-      feed(30, calVec);
+      feed(30, const V3(1, 0, 0));
       detector.arm(putt: false, left: left);
-      // Backswing around pure X axis (+1.2 rad/s -> ~70 deg).
       feed(60, const V3(1.2, 0, 0));
-      // Downswing along rotated path plane (optional wrist roll at bottom).
       for (int i = 0; i < 30; i++) {
-        final roll = i > 18 ? wristRoll : 0.0;
         final next = detector.sample(
           us += 10000,
-          dsAxis.scaled(3.5) + V3(0, roll, 0),
+          dsAxis.scaled(3.5) + V3(0, wristTwist, 0),
           const V3(0, 0, 9.81),
         );
         if (next != null) hit = next;
@@ -97,27 +90,27 @@ void main() {
       return hit!;
     }
 
-    final straight = pathShot(0);
+    final straight = fullShot();
     expect(straight.deviationDeg.abs(), lessThan(0.5));
     expect(straight.sideSpin, 0);
 
-    // Late wrist rollover near impact stays controlled rather than pegging -1.0.
-    final withRelease = pathShot(0, wristRoll: -5.0);
-    expect(withRelease.deviationDeg.abs(), lessThan(10));
-    expect(withRelease.sideSpin.abs(), lessThan(0.35));
+    // Deliberate phone twist right (+) -> slice, left (-) -> hook.
+    final slice = fullShot(wristTwist: 1.0);
+    final hook = fullShot(wristTwist: -1.0);
+    expect(slice.sideSpin, greaterThan(0.7));
+    expect(hook.sideSpin, closeTo(-slice.sideSpin, 0.02));
 
-    // Noticeable rotated swing path yields clear directional deviation & spin.
-    final openPath = pathShot(0.35); // ~20 deg
-    final closedPath = pathShot(-0.35); // ~-20 deg
-    expect(openPath.deviationDeg, greaterThan(10));
-    expect(openPath.sideSpin, greaterThan(0.25));
-    expect(closedPath.deviationDeg, closeTo(-openPath.deviationDeg, 0.5));
-    expect(closedPath.sideSpin, closeTo(-openPath.sideSpin, 0.05));
+    // Noticeable rotated swing path yields clear directional deviation independently.
+    final rightPath = fullShot(downYawRad: 0.35);
+    final leftPath = fullShot(downYawRad: -0.35);
+    expect(rightPath.deviationDeg, greaterThan(12));
+    expect(leftPath.deviationDeg, closeTo(-rightPath.deviationDeg, 0.5));
 
     // Left-handed mirrors both signs.
-    final openLeft = pathShot(0.35, left: true);
-    expect(openLeft.deviationDeg, closeTo(-openPath.deviationDeg, 0.5));
-    expect(openLeft.sideSpin, closeTo(-openPath.sideSpin, 0.05));
+    final sliceLeft = fullShot(wristTwist: 1.0, left: true);
+    final rightPathLeft = fullShot(downYawRad: 0.35, left: true);
+    expect(sliceLeft.sideSpin, closeTo(-slice.sideSpin, 0.02));
+    expect(rightPathLeft.deviationDeg, closeTo(-rightPath.deviationDeg, 0.5));
   });
 
   test('Putt und Chip nutzen Pendel-Richtung ohne Seitenspin', () {

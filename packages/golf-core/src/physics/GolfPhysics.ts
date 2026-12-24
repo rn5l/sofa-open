@@ -158,6 +158,10 @@ function computeLaunchParams(
   const overFaceMult =
     1 + (overRatio * 0.8 + overRatio * overRatio * 1.6) * (startSurface === 'bunker' ? 1.35 : 1.0);
   const face = shot.faceAngleDeg * overFaceMult;
+  const hasExplicitSpin = shot.sideSpin !== undefined;
+  const spinAngleDeg = hasExplicitSpin
+    ? (THREE.MathUtils.clamp(shot.sideSpin!, -1, 1) * 16 + shot.faceAngleDeg * 0.25) * overFaceMult
+    : face;
   const missPenalty = 1 - Math.abs(shot.sweetSpot) * 0.08;
 
   const spinSpeedMult = spinMode === 'bite' ? 0.96 : 1.0;
@@ -179,7 +183,8 @@ function computeLaunchParams(
   }
 
   const totalYaw =
-    aimYawRad - THREE.MathUtils.degToRad(face * (scaledClub.isPutter ? 0.35 : 0.14));
+    aimYawRad -
+    THREE.MathUtils.degToRad(face * (scaledClub.isPutter ? 0.35 : hasExplicitSpin ? 0.28 : 0.14));
   const loftRad = THREE.MathUtils.degToRad(computeLaunchAngleDeg(scaledClub, spinMode));
 
   const horizSpeed = finalSpeed * Math.cos(loftRad);
@@ -190,7 +195,7 @@ function computeLaunchParams(
     angularVel: buildInitialAngularVelocity(
       scaledClub,
       totalYaw,
-      face,
+      spinAngleDeg,
       power,
       spinMode,
       startSurface

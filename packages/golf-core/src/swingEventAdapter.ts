@@ -56,13 +56,12 @@ export function swingEventToShotCommand(shot: CastShotPayload | SwingEventV2): S
   const deviation = Math.max(-18, Math.min(18, Number(shot.deviationDeg) || 0));
   const sideSpin = Math.max(-1, Math.min(1, Number(shot.sideSpin ?? 0) || 0));
 
-  // Blend start-line deviation and wrist-roll sideSpin into faceAngleDeg (-18..+18)
-  // Favor wrist-roll sideSpin so off-plane swings produce a clear draw/slice curve.
-  const faceAngleDeg = Math.max(-18, Math.min(18, deviation * 0.55 + sideSpin * 13));
-
+  // Pass start-line deviation and wrist-twist sideSpin separately so
+  // direction (Richtung) and Slice/Hook curve stay intuitive and independent.
   return {
     power,
-    faceAngleDeg,
+    faceAngleDeg: deviation,
+    sideSpin,
     sweetSpot: 0,
     ...(shot.spinMode ? { spinMode: shot.spinMode } : {}),
     source: 'phone-imu'

@@ -1624,9 +1624,12 @@ class GolfGameApp {
           shapeEl.textContent = 'Überzogen';
           this.showCallout('ÜBERZOGEN', 'hazard', 1100);
         } else if (club.isPutter || club.isChip) shapeEl.textContent = club.isPutter ? 'Putt' : 'Chip';
-        else if (Math.abs(shot.faceAngleDeg) < 2) shapeEl.textContent = 'Gerade';
-        else if (shot.faceAngleDeg < 0) shapeEl.textContent = 'Draw / Hook';
-        else shapeEl.textContent = 'Fade / Slice';
+        else {
+          const curveVal = shot.sideSpin !== undefined ? shot.sideSpin : shot.faceAngleDeg / 16;
+          if (Math.abs(curveVal) < 0.12) shapeEl.textContent = 'Gerade';
+          else if (curveVal < 0) shapeEl.textContent = 'Draw / Hook';
+          else shapeEl.textContent = 'Fade / Slice';
+        }
       }
     );
   }

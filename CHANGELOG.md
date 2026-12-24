@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — Getrennte Richtung vs. Handgelenks-Slice/Hook (`v0.5.1`) & höhere Sensitivität
+
+- `[swing]` `[mobile]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.1'`): `sideSpin` im vollen Schwung wird jetzt direkt aus der **geschwindigkeitsnormierten Handgelenks-/Schaftdrehung** im Abschwung bis zum echten Schaft-Minimum berechnet (`w · shaft / max(2,5, |w|)`, gewichtet mit dem aktiven Abschwung, Deadzone `0,05`, Sättigung bei `0,27`) — Drehen nach rechts erzeugt verlässlich **Slice (`+`)**, nach links **Hook (`-`)**. Sensitivität der Richtung erhöht (Deadzone `4° → 2°`, Faktor `1,15×`).
+- `[golf-core]` `[web]` `packages/golf-core/src/types/golf.ts`, `swingEventAdapter.ts`, `GolfPhysics.ts`, `apps/web/src/main.ts`: Optionales `ShotCommand.sideSpin` entkoppelt **Startrichtung (`deviationDeg` → `totalYaw`)** sauber von **Kurve (`sideSpin` → `spinTiltRad`)** für Schwung & Swipe (Push-Draw / Pull-Fade heben sich nicht mehr auf!). Tastatur-/Carry-Tests (`sideSpin === undefined`) bleiben unverändert. HUD-Label (`Gerade`, `Draw / Hook`, `Fade / Slice`) nutzt `sideSpin`, wenn vorhanden.
+- `[mobile]` `apps/mobile/test/swing_test.dart`: Test auf getrennte Schwungpfad-Richtung und Handgelenks-Slice/-Hook inkl. Linkshand-Spiegelung angepasst.
+- **Checks:** `npm run test:golf` (`144` Carry-Fälle, `0 m`, `8/8` Webtests) ✓ · `npm run build` ✓ · `dart analyze` (`0` Issues) ✓ · `flutter analyze && flutter test` (`0` Issues, `48/48`) ✓ · Replay auf 14 Rohspuren (`100 %`: weiche Fades/Draws `-0,23..+0,26`, keine Clamps) ✓
+
 ## 2026-12-24 — App-Update-Bereich direkt unter „Mehr“
 
 - `[mobile]` `apps/mobile/lib/play_controller_page.dart`: **App-Update (Android)** inkl. Versionsanzeige und **Nach Update suchen** aus dem `Einstellungen`-Sheet direkt auf den Tab **Mehr** verschoben (`initState` lädt die installierte Version).

@@ -287,6 +287,8 @@ export interface ShotCommand {
   power: number;
   /** Degrees (-18 hook/draw to +18 slice/fade) */
   faceAngleDeg: number;
+  /** Optional explicit side spin (-1 hook/draw to +1 slice/fade); decouples curve from start line. */
+  sideSpin?: number;
   /** -1..+1 tempo / sweet-spot accuracy */
   sweetSpot: number;
   /** Optional spin intent ('roll' | 'normal' | 'bite') */
