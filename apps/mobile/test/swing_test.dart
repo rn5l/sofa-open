@@ -54,40 +54,129 @@ void main() {
     expect(veryFast, greaterThan(steady));
     expect(veryFast, lessThanOrEqualTo(steady * 1.11));
   });
-  test('Gleicher Startwinkel mit Links-, Rechts- und neutralem Spin', () {
-    SwingResult rollShot(double roll, {bool left = false, bool putt = false}) {
+  test('Voller Schwung bewertet Schwungpfad statt Handgelenks-Release', () {
+    SwingResult pathShot(
+      double downYawRad, {
+      double wristRoll = 0,
+      bool left = false,
+      double? axisBiasDeg,
+    }) {
       final detector = Detector();
       int us = 0;
       SwingResult? hit;
-      void feed(int count, double rate, double twist) {
+      // Optional slight calibration axis offset around Y (like 12.6 deg takeaway).
+      final biasRad = (axisBiasDeg ?? 0) * math.pi / 180;
+      final calVec = V3(math.cos(biasRad), math.sin(biasRad), 0);
+      final dsAxis = V3(-math.cos(downYawRad), 0, math.sin(downYawRad));
+      void feed(int count, V3 rate) {
         for (int i = 0; i < count; i++) {
           final next = detector.sample(
             us += 10000,
-            V3(rate, twist, 0),
+            rate,
             const V3(0, 0, 9.81),
           );
           if (next != null) hit = next;
         }
       }
 
-      feed(100, 0, 0);
-      feed(30, 1, 0);
-      detector.arm(putt: putt, left: left);
-      feed(30, 1, 0);
-      feed(6, -2, -roll);
-      feed(6, -2, roll);
-      feed(15, -2, 0);
+      feed(100, V3.zero);
+      feed(30, calVec);
+      detector.arm(putt: false, left: left);
+      // Backswing around pure X axis (+1.2 rad/s -> ~70 deg).
+      feed(60, const V3(1.2, 0, 0));
+      // Downswing along rotated path plane (optional wrist roll at bottom).
+      for (int i = 0; i < 30; i++) {
+        final roll = i > 18 ? wristRoll : 0.0;
+        final next = detector.sample(
+          us += 10000,
+          dsAxis.scaled(3.5) + V3(0, roll, 0),
+          const V3(0, 0, 9.81),
+        );
+        if (next != null) hit = next;
+      }
       return hit!;
     }
 
-    final right = rollShot(3), left = rollShot(-3), neutral = rollShot(0);
-    expect(right.deviationDeg, closeTo(neutral.deviationDeg, 0.001));
-    expect(left.deviationDeg, closeTo(neutral.deviationDeg, 0.001));
-    expect(right.sideSpin, greaterThan(0.1));
-    expect(left.sideSpin, closeTo(-right.sideSpin, 0.001));
-    expect(neutral.sideSpin, 0);
-    expect(rollShot(3, left: true).sideSpin, closeTo(left.sideSpin, 0.001));
-    expect(rollShot(3, putt: true).sideSpin, 0);
+    final straight = pathShot(0);
+    expect(straight.deviationDeg.abs(), lessThan(0.5));
+    expect(straight.sideSpin, 0);
+
+    // Late wrist rollover near impact stays controlled rather than pegging -1.0.
+    final withRelease = pathShot(0, wristRoll: -5.0);
+    expect(withRelease.deviationDeg.abs(), lessThan(10));
+    expect(withRelease.sideSpin.abs(), lessThan(0.35));
+
+    // Noticeable rotated swing path yields clear directional deviation & spin.
+    final openPath = pathShot(0.35); // ~20 deg
+    final closedPath = pathShot(-0.35); // ~-20 deg
+    expect(openPath.deviationDeg, greaterThan(10));
+    expect(openPath.sideSpin, greaterThan(0.25));
+    expect(closedPath.deviationDeg, closeTo(-openPath.deviationDeg, 0.5));
+    expect(closedPath.sideSpin, closeTo(-openPath.sideSpin, 0.05));
+
+    // Left-handed mirrors both signs.
+    final openLeft = pathShot(0.35, left: true);
+    expect(openLeft.deviationDeg, closeTo(-openPath.deviationDeg, 0.5));
+    expect(openLeft.sideSpin, closeTo(-openPath.sideSpin, 0.05));
+  });
+
+  test('Putt und Chip nutzen Pendel-Richtung ohne Seitenspin', () {
+    SwingResult pendulumShot({
+      required bool putt,
+      required bool chip,
+      required double twistRate,
+      bool left = false,
+    }) {
+      final detector = Detector();
+      var us = 0;
+      SwingResult? hit;
+      void feed(int count, V3 w) {
+        for (var i = 0; i < count; i++) {
+          final next = detector.sample(us += 10000, w, const V3(0, 0, 9.81));
+          if (next != null) hit = next;
+        }
+      }
+
+      feed(100, V3.zero);
+      feed(30, const V3(1, 0, 0));
+      detector.arm(putt: putt, chip: chip, left: left);
+      feed(40, V3(putt ? 0.6 : 1.0, 0, 0));
+      feed(30, V3(putt ? -1.2 : -2.0, twistRate, 0));
+      return hit!;
+    }
+
+    for (final isPutt in [true, false]) {
+      final straight = pendulumShot(
+        putt: isPutt,
+        chip: !isPutt,
+        twistRate: 0,
+      );
+      final open = pendulumShot(
+        putt: isPutt,
+        chip: !isPutt,
+        twistRate: 1.0,
+      );
+      final closed = pendulumShot(
+        putt: isPutt,
+        chip: !isPutt,
+        twistRate: -1.0,
+      );
+      expect(straight.sideSpin, 0);
+      expect(open.sideSpin, 0);
+      expect(closed.sideSpin, 0);
+      expect(straight.deviationDeg, closeTo(0, 0.1));
+      expect(open.deviationDeg, greaterThan(5));
+      expect(closed.deviationDeg, closeTo(-open.deviationDeg, 0.1));
+      expect(
+        pendulumShot(
+          putt: isPutt,
+          chip: !isPutt,
+          twistRate: 1.0,
+          left: true,
+        ).deviationDeg,
+        closeTo(-open.deviationDeg, 0.1),
+      );
+    }
   });
   for (final putt in [false, true]) {
     test('Ausholwinkel begrenzt schnelle Schläge, Putter=$putt', () {

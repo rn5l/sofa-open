@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — 3D-Quaternion-Schwungdetektor (`v0.5.0`) & Pendel-Richtung für Chip/Putt ([2026-12-24-quaternion-full-swing](plans/review/2026-12-24-quaternion-full-swing.md))
+
+- `[mobile]` `[swing]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.0'`): Neuer reiner Dart-3D-Quaternion-Pfad für **volle Schwünge** (`!putt && !chip`) mit echter Schaft-Minimum-Kontakterkennung (`shaftAngle`, eliminiert `+20..+110 ms` Nachlauf im Durchschwung) und 3×3-Kovarianz-Hauptachse (Jacobi-Eigenlösung) für Weltkoordinaten-Aushol- und Abschwung-Ebene. `deviationDeg` (Deadzone `4°`) misst die Abweichung der Abschwung-Ebene von der Kalibrierungsachse; `sideSpin` (Deadzone `6°`, voll bei `32°`) misst den Schwungpfad-Versatz zwischen Aushol- und Abschwung-Ebene statt roher `w.y`-Release-Spitzen. **Putt & Chip** behalten die Pendel-Richtungserkennung (`deviationDeg` aktiv) bei, `sideSpin` ist jetzt auch für Chips direkt `0`.
+- `[mobile]` `apps/mobile/lib/main.dart`: Im Schwunglabor optionalen **Chip-Modus (Pendel ohne Spin)** bei ausgewähltem Wedge ergänzt (Cast-Club bleibt unverändert `'wedge'`, kein Protokoll-Change).
+- `[tools]` `tools/replay_swing.dart`: Unterstützt jetzt auch `swingclub-training.json`-Bundles und gibt `original` vs. `replayed` inkl. `deviationDeg`, `sideSpin`, `backMs`, `downMs` und `backswingDeg` aus.
+- `[mobile]` `apps/mobile/test/swing_test.dart`: Neue Tests für 3D-Schwungpfad/Handgelenks-Release, Linkshand-Spiegelung sowie Putt-/Chip-Pendelrichtung ohne Seitenspin.
+- **Checks:** `dart analyze` (`packages/swing`: 0 Issues) ✓ · `flutter analyze && flutter test` (`48/48`) ✓ · Replay auf 14 echten Rohspuren aus `swingclub-training.json` (`100 %`-Schwünge: `deviationDeg` von `-18..-25°` auf `-7,4..+4,5°`, `3/8` exakt `0,0°`; `sideSpin` von `3/8` am Clamp `-1,0` auf überwiegend `0,00`) ✓ *(offen: realer Handy-/TV-Test inkl. bewusster Slices/Draws, Chip & Putt)*
+
 ## 2026-12-24 — iOS Safari Web-Sensoren über `DeviceMotionEvent` ([2026-12-24-ios-web-motion-sensors](plans/review/2026-12-24-ios-web-motion-sensors.md))
 
 - `[mobile]` `[web]` `apps/mobile/lib/motion.dart` per Conditional Import in `motion_codec.dart` (W3C `deg/s → rad/s`, Achsen `beta→x`, `gamma→y`, `alpha→z`, Filter für Null-/Platzhalter-Events), `motion_io.dart` (native `sensors_plus` unverändert) und `motion_web.dart` (`window.addEventListener('devicemotion', ...)`, 3-s-Timeout) aufgeteilt — behebt den iOS-Safari-`Sensorfehler` sowie das Wiederverbindungsproblem von `sensors_plus` im Web.

@@ -77,6 +77,7 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
   StreamSubscription<Motion>? subscription;
   Detector detector = Detector();
   String club = 'iron';
+  bool chipMode = false;
   bool left = false;
   int turn = 0, lastPaint = 0;
   final session = DateTime.now().microsecondsSinceEpoch.toString();
@@ -86,10 +87,14 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
   final log = <Map<String, dynamic>>[];
   final references = <String, double>{};
   bool get putt => club == 'putter';
+  bool get chip => club == 'wedge' && chipMode;
   String get profile => '${left ? "left" : "right"}-${putt ? "putt" : "swing"}';
-  double get reference =>
-      references[profile] ??
-      (putt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
+  double get reference {
+    final base =
+        references[profile] ??
+        (putt ? Detector.fullPuttDeg : Detector.fullSwingDeg);
+    return chip ? base * Detector.chipScale : base;
+  }
   double get minAngle => putt ? 8 : 30;
   double get maxAngle => putt ? 90 : 220;
 
@@ -481,6 +486,7 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                           result = null;
                           detector.arm(
                             putt: putt,
+                            chip: chip,
                             left: left,
                             fullAngleDeg: reference,
                             ignoreMotionUs: 120000,
@@ -513,6 +519,18 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                   )
                   .toList(),
             ),
+            if (club == 'wedge')
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Chip-Modus (Pendel ohne Spin)'),
+                subtitle: const Text(
+                  'Nutzt Richtungserkennung wie beim Putten, kürzerer Ausholweg',
+                ),
+                value: chipMode,
+                onChanged: swinging
+                    ? null
+                    : (value) => setState(() => chipMode = value),
+              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Linkshändig'),
