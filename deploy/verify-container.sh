@@ -131,9 +131,11 @@ async function run() {
   assert.match(created.qrSvg, /<svg/);
 
   const joinedP = nextMsg(ctrl);
+  const peerJoinedP = nextMsg(host);
   ctrl.send(JSON.stringify({ type: "join", code: created.code }));
-  const joined = await joinedP;
+  const [joined, peerJoined] = await Promise.all([joinedP, peerJoinedP]);
   assert.equal(joined.type, "joined");
+  assert.equal(peerJoined.type, "peerJoined");
 
   const fwdP = nextMsg(host);
   ctrl.send(JSON.stringify({ type: "message", payload: { golfGame: "resume", revision: 1 } }));
