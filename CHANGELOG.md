@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — iOS Safari Web-Sensoren über `DeviceMotionEvent` ([2026-12-24-ios-web-motion-sensors](plans/review/2026-12-24-ios-web-motion-sensors.md))
+
+- `[mobile]` `[web]` `apps/mobile/lib/motion.dart` per Conditional Import in `motion_codec.dart` (W3C `deg/s → rad/s`, Achsen `beta→x`, `gamma→y`, `alpha→z`, Filter für Null-/Platzhalter-Events), `motion_io.dart` (native `sensors_plus` unverändert) und `motion_web.dart` (`window.addEventListener('devicemotion', ...)`, 3-s-Timeout) aufgeteilt — behebt den iOS-Safari-`Sensorfehler` sowie das Wiederverbindungsproblem von `sensors_plus` im Web.
+- `[mobile]` `[web]` `motion_permission_status.dart` & `motion_permission_web.dart`: `granted` wird pro Browser-Tab gecacht und `needsGesture` (`NotAllowedError`/User-Gesture) klar unterschieden. `PlayControllerPage._startSensors()` und `SensorLab.start()` zeigen entsprechende deutsche Hinweise; im Schwunglabor wird unter iOS Safari nun ebenfalls die Berechtigung angefragt.
+- **Checks:** `dart analyze` (0 Issues) ✓ · `flutter analyze && flutter test` (47/47 inkl. `motion_web_codec_test.dart`) ✓ · `flutter build web --release --base-href /controller/` (Wasm dry run OK) ✓ · `npm run test:golf` (144 Carry-Fälle, 0 m, 8/8 Cast) ✓ *(offen: Echttest auf iPhone Safari)*
+
 ## 2026-12-24 — Web-Controller (Flutter Web), Chrome-Cast-Starter & WebSocket-Relay ([2026-12-24-web-controller-and-relay](plans/review/2026-12-24-web-controller-and-relay.md))
 
 - `[web]` `[tools]` Statisches Hosting + zustandsloser `/ws`-Raumcode-Relay mit QR-SVG in `deploy/server.mjs` (ersetzt Nginx im bestehenden Container, `deploy/compose.yml` unverändert). Neue Desktop-Chrome-Startseite `apps/web/start.html` (`235C7E4E`) und dezentes QR-/Raumcode-Pairing auf `apps/web/index.html#welcome` (3D-Spiel `play.html`/`main.ts`/`golf-cast.js` unverändert).

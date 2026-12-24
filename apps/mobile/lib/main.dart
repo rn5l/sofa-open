@@ -7,6 +7,7 @@ import 'package:swing/swing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion.dart';
+import 'motion_permission.dart';
 import 'address_pose.dart';
 import 'cast_display.dart';
 import 'cast_game_bridge.dart';
@@ -202,6 +203,30 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
     stop('');
     result = null;
     trace = null;
+    if (motionPermissionNeedsPrompt) {
+      unawaited(_requestAndStart());
+      return;
+    }
+    _listenSensors();
+  }
+
+  Future<void> _requestAndStart() async {
+    final permission = await requestMotionPermissionIfNeeded();
+    if (!mounted) return;
+    if (permission != MotionPermissionStatus.granted) {
+      setState(
+        () => stop(
+          permission == MotionPermissionStatus.needsGesture
+              ? 'Bitte erneut auf „Sensoren starten“ tippen, um Sensoren freizugeben.'
+              : 'Bewegungssensoren wurden im Browser nicht freigegeben.',
+        ),
+      );
+      return;
+    }
+    _listenSensors();
+  }
+
+  void _listenSensors() {
     subscription = widget.source().listen(
       (sample) {
         final previous = detector.phase;

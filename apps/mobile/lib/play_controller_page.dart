@@ -619,11 +619,13 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   Future<void> _startSensors() async {
     _stopSensors();
-    final granted = await requestMotionPermissionIfNeeded();
+    final permission = await requestMotionPermissionIfNeeded();
     if (!mounted) return;
-    if (!granted) {
+    if (permission != MotionPermissionStatus.granted) {
       setState(() {
-        _sensorError = 'Bewegungssensoren wurden im Browser nicht freigegeben.';
+        _sensorError = permission == MotionPermissionStatus.needsGesture
+            ? 'Bitte unten auf „Erneut starten“ tippen, um die Bewegungssensoren freizugeben.'
+            : 'Bewegungssensoren wurden im Browser nicht freigegeben.';
       });
       return;
     }
