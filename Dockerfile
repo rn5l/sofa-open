@@ -14,18 +14,27 @@ RUN rm -rf apps/web/dist/assets/reference apps/web/dist/assets/characters/*.sour
 
 ARG GIT_SHA=dev
 ARG BUILD_TIME=unknown
-RUN node -e 'const fs = require("node:fs"); fs.writeFileSync("apps/web/dist/version.json", JSON.stringify({ app: "swingclub-receiver", sha: process.env.GIT_SHA, builtAt: process.env.BUILD_TIME }, null, 2) + "\n");'
+RUN node -e 'const fs = require("node:fs"); fs.writeFileSync("apps/web/dist/version.json", JSON.stringify({ app: "sofa-open-receiver", sha: process.env.GIT_SHA, builtAt: process.env.BUILD_TIME }, null, 2) + "\n");'
 
-FROM nginx:1.27-bookworm
-COPY deploy/nginx.conf /etc/nginx/nginx.conf
-COPY --from=build --chown=nginx:nginx /app/apps/web/dist /usr/share/nginx/html
+FROM node:24-bookworm-slim
+WORKDIR /app
+
+COPY deploy/package.json deploy/package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY deploy/server.mjs ./server.mjs
+COPY --from=build --chown=node:node /app/apps/web/dist ./public
+COPY --chown=node:node deploy/controller-web ./public/controller
+
+ENV NODE_ENV=production
+ENV PORT=8080
+ENV PUBLIC_DIR=/app/public
 
 EXPOSE 8080
-USER nginx
-RUN nginx -t
+USER node
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD curl -fsS http://127.0.0.1:8080/version.json >/dev/null || exit 1
+  CMD ["node","-e","fetch('http://127.0.0.1:8080/version.json').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
 ENTRYPOINT []
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["node", "server.mjs"]

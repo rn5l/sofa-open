@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — Web-Controller (Flutter Web), Chrome-Cast-Starter & WebSocket-Relay ([2026-12-24-web-controller-and-relay](plans/review/2026-12-24-web-controller-and-relay.md))
+
+- `[web]` `[tools]` Statisches Hosting + zustandsloser `/ws`-Raumcode-Relay mit QR-SVG in `deploy/server.mjs` (ersetzt Nginx im bestehenden Container, `deploy/compose.yml` unverändert). Neue Desktop-Chrome-Startseite `apps/web/start.html` (`235C7E4E`) und dezentes QR-/Raumcode-Pairing auf `apps/web/index.html#welcome` (3D-Spiel `play.html`/`main.ts`/`golf-cast.js` unverändert).
+- `[mobile]` Transport-Abstraktion (`cast_transport.dart`, `cast_transport_io.dart`, `cast_transport_web.dart`), Web-sichere Conditional Imports (`examples`, `app_updater`, `motion_permission` für iOS Safari `DeviceMotionEvent.requestPermission()`), PWA-Shell `apps/mobile/web/` und automatischer `flutter build web --base-href /controller/` in `.github/workflows/receiver.yml` + `deploy/verify-container.sh` WS-Smoke-Test.
+- **Checks:** `npm run test:golf` (144 Carry-Fälle, 8/8 Cast) ✓ · `relay.test.mjs` (2/2) ✓ · `npm run build` & `RECEIVER_ONLY=1` ✓ · `dart analyze` ✓ · `flutter analyze && flutter test` (44/44) ✓ · `flutter build web --release --base-href /controller/` ✓ · Gradle `:app:compileDebugKotlin` ✓ · YAML/Bash ✓ *(offen: realer iPhone-/Android-/MacBook-Chrome-Test)*
+
 ## 2026-12-24 — Kostenlose Android-APK-Releases & In-App-Updater ([2026-12-24-android-apk-releases-and-updater](plans/review/2026-12-24-android-apk-releases-and-updater.md))
 
 - `[mobile]` `[tools]` Nativen `MethodChannel` (`us.ludewig.sofaopen/updater`: `getInstalledVersion`, `openUrl`) in `MainActivity.kt` sowie `AppUpdater` (`apps/mobile/lib/app_updater.dart`) ergänzt. In **Einstellungen** prüft **App-Update (Android) → Nach Update suchen** gegen `android-latest.json` und öffnet den direkten APK-Download im Browser.

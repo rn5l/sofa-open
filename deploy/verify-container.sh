@@ -100,9 +100,59 @@ assert_404() {
 assert_200 "/" "text/html" "no-cache"
 assert_200 "/index.html" "text/html" "no-cache"
 assert_200 "/play.html" "text/html" "no-cache"
+assert_200 "/start.html" "text/html" "no-cache"
 assert_200 "/receiver.js" "javascript" "no-cache"
 assert_200 "/golf-cast.js" "javascript" "no-cache"
 assert_200 "/version.json" "application/json" "no-store"
+
+if docker exec "${CONTAINER_ID}" test -f /app/public/controller/index.html >/dev/null 2>&1; then
+  assert_200 "/controller/" "text/html" "no-cache"
+fi
+
+node -e '
+const assert = require("node:assert/strict");
+async function run() {
+  const url = `ws://127.0.0.1:${process.env.VERIFY_PORT || 18080}/ws`;
+  const host = new WebSocket(url);
+  const ctrl = new WebSocket(url);
+  const nextMsg = ws => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("WS timeout")), 5000);
+    ws.addEventListener("message", ev => { clearTimeout(t); res(JSON.parse(ev.data)); }, { once: true });
+  });
+  await Promise.all([
+    new Promise(r => host.addEventListener("open", r, { once: true })),
+    new Promise(r => ctrl.addEventListener("open", r, { once: true })),
+  ]);
+  const createdP = nextMsg(host);
+  host.send(JSON.stringify({ type: "createRoom" }));
+  const created = await createdP;
+  assert.equal(created.type, "roomCreated");
+  assert.match(created.code, /^\d{4}$/);
+  assert.match(created.qrSvg, /<svg/);
+
+  const joinedP = nextMsg(ctrl);
+  ctrl.send(JSON.stringify({ type: "join", code: created.code }));
+  const joined = await joinedP;
+  assert.equal(joined.type, "joined");
+
+  const fwdP = nextMsg(host);
+  ctrl.send(JSON.stringify({ type: "message", payload: { golfGame: "resume", revision: 1 } }));
+  const fwd = await fwdP;
+  assert.equal(fwd.type, "message");
+  assert.equal(fwd.payload.golfGame, "resume");
+
+  const repP = nextMsg(ctrl);
+  host.send(JSON.stringify({ type: "reply", senderId: fwd.senderId, payload: { golfGame: 1, type: "idle" } }));
+  const rep = await repP;
+  assert.equal(rep.type, "message");
+  assert.equal(rep.payload.type, "idle");
+
+  ctrl.close();
+  host.close();
+  console.log(`OK /ws relay (room=${created.code})`);
+}
+run().catch(err => { console.error(err); process.exit(1); });
+'
 
 actual_sha="$(curl -fsS "${BASE_URL}/version.json" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8")); console.log(data.sha || "");')"
 if [[ "${actual_sha}" != "${EXPECTED_SHA}" ]]; then

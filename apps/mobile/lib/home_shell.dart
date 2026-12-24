@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +24,7 @@ class _GolfHomeShellState extends State<GolfHomeShell> {
       initialAppId: widget.prefs?.getString(castAppIdPrefKey),
       initialTvQuality: widget.prefs?.getString(tvQualityPrefKey),
     );
+    unawaited(_cast.autoConnectIfAvailable());
   }
 
   @override

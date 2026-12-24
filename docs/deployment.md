@@ -4,7 +4,8 @@ Betriebshandbuch für die automatisierte Bereitstellung des Cast-Receivers (GHCR
 
 ## Architektur-Überblick
 
-- **Cast-Receiver (`apps/web`, `packages/golf-core`):** Statischer Produktions-Build (`RECEIVER_ONLY=1`, Einstieg `/index.html` + Same-Origin-Iframe `/play.html`) in einem unprivilegierten `nginx:1.27-bookworm`-Container auf Port `8080` (direkter `nginx`-Start ohne `/docker-entrypoint.sh`).
+- **Cast-Receiver (`apps/web`, `packages/golf-core`) + WebSocket-Relay (`deploy/server.mjs`):** Statischer Produktions-Build (`RECEIVER_ONLY=1`, Einstieg `/index.html` + Same-Origin-Iframe `/play.html` + Desktop-Chrome-Starter `/start.html` + Flutter-Web-Controller `/controller/`) in einem unprivilegierten `node:24-bookworm-slim`-Container auf Port `8080`. Der integrierte WebSocket-Relay (`/ws`) stellt flüchtige 4-stellige Raumcodes samt QR-SVG bereit, ohne `deploy/compose.yml` zu ändern.
+- **Reverse-Proxy-Hinweis für `/ws`:** WebSocket-Upgrade auf `/ws` durchleiten (bei Caddy automatisch aktiv).
 - **Getrennte Infrastruktur:** Eigene Subdomain, eigener Portainer-Stack, eigener Port (`127.0.0.1:3200:8080`), eigenes GHCR-Image (`ghcr.io/<owner>/<repo>`) und eigener Webhook — keine Ressourcen von `love-daily` mitbenutzen.
 - **Mobile Controller (`apps/mobile`, `packages/swing`):** Unabhängige Workflows für PR-Checks (ohne Secrets/Signatur) sowie Tag-/Dispatch-gesteuerte Beta-Builds für Android und iOS.
 

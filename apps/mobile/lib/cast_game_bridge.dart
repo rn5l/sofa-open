@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'cast_transport.dart';
 
 const defaultCastAppId = String.fromEnvironment(
   'CAST_APP_ID',
@@ -143,16 +143,22 @@ class PlayerScoreSummary {
 
 /// Bidirectional Google Cast bridge shared across Play Mode and SensorLab.
 class CastGameBridge extends ChangeNotifier {
-  CastGameBridge({String? initialAppId, String? initialTvQuality})
-    : _appId = normalizeCastAppId(initialAppId),
-      _tvQuality = normalizeTvQuality(initialTvQuality);
+  CastGameBridge({
+    String? initialAppId,
+    String? initialTvQuality,
+    CastTransport? transport,
+  }) : _appId = normalizeCastAppId(initialAppId),
+       _tvQuality = normalizeTvQuality(initialTvQuality),
+       _transport = transport ?? createDefaultCastTransport();
 
-  static bool _sdkConfigured = false;
+  final CastTransport _transport;
   String _appId;
   String _tvQuality;
 
   String get appId => _appId;
-  bool get sdkConfigured => _sdkConfigured;
+  bool get sdkConfigured => _transport.sdkConfigured;
+  bool get isWebRelay => _transport.isWebRelay;
+  String? get roomCode => _transport.roomCode;
   String get tvQuality => _tvQuality;
 
   TvQualityPreset get tvQualityPreset => tvQualityPresets.firstWhere(
@@ -185,14 +191,11 @@ class CastGameBridge extends ChangeNotifier {
     }
     _appId = candidate;
     notifyListeners();
-    return _sdkConfigured;
+    return _transport.sdkConfigured;
   }
 
-  late final _sessions = GoogleCastSessionManager.instance;
-  late final _discovery = GoogleCastDiscoveryManager.instance;
-
-  StreamSubscription<GoogleCastSession?>? _sessionSub;
-  StreamSubscription<GoogleCastMessage>? _messageSub;
+  StreamSubscription<CastConnectionPhase>? _sessionSub;
+  StreamSubscription<String>? _messageSub;
   Timer? _launchTimeout;
   Timer? _shotSafetyTimer;
 
@@ -360,26 +363,19 @@ class CastGameBridge extends ChangeNotifier {
   final Stopwatch _throttleClock = Stopwatch()..start();
   int _lastStateSentMs = -200;
 
+  Future<void> autoConnectIfAvailable() async {
+    if (!isWebRelay) return;
+    await _configure();
+    await _transport.autoConnectIfAvailable();
+  }
+
   Future<void> _configure() async {
     if (initialized) return;
-    if (!_sdkConfigured) {
-      await GoogleCastContext.instance.setSharedInstanceWithOptions(
-        Platform.isIOS
-            ? IOSGoogleCastOptions(
-                GoogleCastDiscoveryCriteriaInitialize.initWithApplicationID(
-                  _appId,
-                ),
-              )
-            : GoogleCastOptionsAndroid(appId: _appId),
-      );
-      await _sessions.addMessageChannel(castChannel);
-      _sdkConfigured = true;
-    }
+    await _transport.configure(_appId, castChannel);
 
-    _sessionSub = _sessions.currentSessionStream.listen((session) {
+    _sessionSub = _transport.connectionStream.listen((phase) {
       final wasConnected = connected;
-      final online =
-          session?.connectionState == GoogleCastConnectState.connected;
+      final online = phase == CastConnectionPhase.connected;
       if (online) {
         _launchTimeout?.cancel();
         pendingDevice = null;
@@ -395,8 +391,10 @@ class CastGameBridge extends ChangeNotifier {
         roundComplete = false;
       }
       status = online
-          ? 'TV verbunden'
-          : session?.connectionState == GoogleCastConnectState.connecting
+          ? (isWebRelay && roomCode != null
+                ? 'Raum $roomCode verbunden'
+                : 'TV verbunden')
+          : phase == CastConnectionPhase.connecting
           ? 'TV verbindet …'
           : 'TV verbinden';
       notifyListeners();
@@ -406,10 +404,9 @@ class CastGameBridge extends ChangeNotifier {
       }
     });
 
-    _messageSub = _sessions.messageStream.listen((msg) {
-      if (msg.namespace != castChannel) return;
+    _messageSub = _transport.messageStream.listen((message) {
       try {
-        final data = jsonDecode(msg.message);
+        final data = jsonDecode(message);
         if (data is! Map<String, dynamic>) return;
 
         if (data['ack'] is int) {
@@ -713,44 +710,23 @@ class CastGameBridge extends ChangeNotifier {
       final disconnectRequested = connected;
       await _configure();
       if (connected && !disconnectRequested) return;
-      if (connected) {
-        await sendCommand('close');
-        await _sessions.endSessionAndStopCasting();
+      if (!context.mounted) return;
+      final launchedName = await _transport.chooseAndConnect(
+        context,
+        appId: _appId,
+        channel: castChannel,
+        connected: connected,
+        onBeforeDisconnect: () => sendCommand('close'),
+      );
+      if (launchedName == null) return;
+      if (launchedName.isEmpty) {
+        pendingDevice = null;
+        status = 'TV-Start fehlgeschlagen';
+        notifyListeners();
         return;
       }
-      await _discovery.startDiscovery(activeScan: true);
-      if (!context.mounted) return;
-      final device = await showDialog<GoogleCastDevice>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Cast-Fernseher wählen'),
-          content: StreamBuilder<List<GoogleCastDevice>>(
-            stream: _discovery.devicesStream,
-            initialData: _discovery.devices,
-            builder: (_, snap) => SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if ((snap.data ?? []).isEmpty) const Text('Suche im WLAN …'),
-                  for (final d in snap.data ?? <GoogleCastDevice>[])
-                    ListTile(
-                      title: Text(d.friendlyName),
-                      onTap: () => Navigator.pop(ctx, d),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Schließen'),
-            ),
-          ],
-        ),
-      );
-      if (device != null && context.mounted) {
-        pendingDevice = device.friendlyName;
+      if (!connected) {
+        pendingDevice = launchedName;
         status = 'TV wird gestartet …';
         notifyListeners();
         _launchTimeout?.cancel();
@@ -761,22 +737,15 @@ class CastGameBridge extends ChangeNotifier {
             notifyListeners();
           }
         });
-        final ok = await _sessions.startSessionWithDevice(device);
-        if (!ok) {
-          pendingDevice = null;
-          status = 'TV-Start fehlgeschlagen';
-          notifyListeners();
-        }
       }
     } catch (e) {
-      status = 'Cast-Fehler';
+      status = isWebRelay ? 'Verbindungsfehler' : 'Cast-Fehler';
       notifyListeners();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Cast: $e')));
+            .showSnackBar(SnackBar(content: Text('Verbindung: $e')));
       }
     } finally {
-      if (initialized) await _discovery.stopDiscovery();
       busy = false;
       notifyListeners();
     }
@@ -794,7 +763,7 @@ class CastGameBridge extends ChangeNotifier {
       ...extra,
     };
     try {
-      await _sessions
+      await _transport
           .sendMessage(castChannel, jsonEncode(payload))
           .timeout(const Duration(seconds: 3));
     } catch (_) {
@@ -992,7 +961,7 @@ class CastGameBridge extends ChangeNotifier {
             },
     };
     try {
-      await _sessions
+      await _transport
           .sendMessage(castChannel, jsonEncode(data))
           .timeout(const Duration(seconds: 3));
     } catch (_) {
@@ -1008,6 +977,7 @@ class CastGameBridge extends ChangeNotifier {
     _trailingState?.cancel();
     _sessionSub?.cancel();
     _messageSub?.cancel();
+    _transport.dispose();
     super.dispose();
   }
 }

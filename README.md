@@ -50,4 +50,5 @@ python3 tools/cast_golf_preview.py <TV_NAME>       # Smoke-test Cast receiver on
 
 Automatisierte Receiver- und Mobile-Pipelines (GitHub Actions, Docker/Nginx/GHCR, Portainer, Android/iOS-Betas und Rollback) sind in [docs/deployment.md](docs/deployment.md) dokumentiert.
 - Der produktive Cast-Receiver-Einstieg ist `/index.html` (mit eingebettetem `/play.html` Same-Origin-Frame), **kein** `/cast/`-Verzeichnis.
+- Browser-Workflow ohne App (z. B. iPhone / MacBook Chrome): TV über `/start.html` starten, QR-Code scannen → öffnet den Flutter-Web-Controller unter `/controller/?room=XXXX` über `/ws`.
 - Editoren (`course-editor.html`, `avatar-editor.html`) und `/__dev/*` werden im Receiver-Container nicht ausgeliefert.

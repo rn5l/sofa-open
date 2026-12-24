@@ -12,6 +12,7 @@ import 'app_updater.dart';
 import 'course_banner.dart';
 import 'cast_game_bridge.dart';
 import 'motion.dart';
+import 'motion_permission.dart';
 import 'putt_power.dart';
 import 'swipe_shot_pad.dart';
 
@@ -616,8 +617,16 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     );
   }
 
-  void _startSensors() {
+  Future<void> _startSensors() async {
     _stopSensors();
+    final granted = await requestMotionPermissionIfNeeded();
+    if (!mounted) return;
+    if (!granted) {
+      setState(() {
+        _sensorError = 'Bewegungssensoren wurden im Browser nicht freigegeben.';
+      });
+      return;
+    }
     _loadPlayerCalibration();
     _sensorError = null;
     _motionSub = widget.source().listen(
@@ -1826,6 +1835,19 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                     },
                   ),
                   const Divider(height: 24),
+                  if (widget.cast.isWebRelay) ...[
+                    const Text(
+                      'Web-Controller',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.cast.roomCode != null
+                          ? 'Verbunden mit Raum ${widget.cast.roomCode}'
+                          : 'Nicht verbunden — QR-Code scannen oder Raumcode eingeben.',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ] else ...[
                   const Text(
                     'Cast-Empfänger (Application ID)',
                     style: TextStyle(color: muted),
@@ -1895,6 +1917,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       ),
                     ],
                   ),
+                  ],
                   if (widget.updater.isAndroid) ...[
                     const Divider(height: 24),
                     const Text(

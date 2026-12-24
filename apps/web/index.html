@@ -11,11 +11,19 @@ h1{font:italic 900 4vw/1 Georgia,serif;color:#fff8e6;margin:0}strong{display:blo
 meter{width:100%;height:2.5vw;accent-color:#dbef8e}
 meter::-webkit-meter-optimum-value{background:#dbef8e}
 canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
-.desktop-link{position:fixed;bottom:16px;right:20px;font:600 14px system-ui,sans-serif;color:#dbef8e;text-decoration:none;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:999px;border:1px solid rgba(219,239,142,.4)}
-#welcome{display:flex;gap:2vh;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 70% 0%,#236452,#0b3027 80%)}
-#welcome h1{font-size:8vw;letter-spacing:-.05em}
-#choice{font-size:1.9vw;color:#e3f2df}
-#course{font-size:1.5vw;letter-spacing:.18em;color:#d5f786;font-weight:800}
+.desktop-links{position:fixed;bottom:16px;right:20px;display:flex;gap:10px}
+.desktop-link{font:600 14px system-ui,sans-serif;color:#dbef8e;text-decoration:none;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:999px;border:1px solid rgba(219,239,142,.4)}
+#welcome{display:flex;gap:1.8vh;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 70% 0%,#236452,#0b3027 80%)}
+#welcome h1{font-size:7vw;letter-spacing:-.05em}
+#choice{font-size:1.8vw;color:#e3f2df;margin:0}
+#course{font-size:1.4vw;letter-spacing:.18em;color:#d5f786;font-weight:800}
+#ws-pair{display:flex;align-items:center;gap:2.2vw;margin-top:1.4vh;padding:1.6vh 2.4vw;border-radius:1.8vw;background:rgba(9,38,30,.68);border:1px solid rgba(219,239,142,.35)}
+#ws-qr{width:min(19vh,16vw);height:min(19vh,16vw);border-radius:1vw;overflow:hidden;background:#f5f5e9;padding:.6vh;flex:none}
+#ws-qr svg{width:100%;height:100%;display:block}
+#ws-meta{text-align:left;display:flex;flex-direction:column;gap:.4vh}
+#ws-label{font-size:1.15vw;letter-spacing:.16em;text-transform:uppercase;color:#cfe6d2;font-weight:700}
+#ws-code{font:800 4.2vw/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#d5f786;letter-spacing:.14em}
+#ws-hint{font-size:1.3vw;color:#e3f2df;margin:0}
 #loading-overlay{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;gap:2vh;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 70% 0%,#236452,#0b3027 80%);color:#f5f5e9}
 #loading-spinner{width:5.2vh;height:5.2vh;border-radius:50%;border:4px solid rgba(255,255,255,.22);border-top-color:#d5f786;animation:so-spin .75s linear infinite}
 #loading-overlay p{margin:0;font-size:2.1vw;font-weight:700;letter-spacing:.01em}
@@ -23,45 +31,130 @@ canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
 @keyframes so-spin{to{transform:rotate(360deg)}}
 [hidden]{display:none!important}
 </style>
-<main id="welcome"><img src="/sofa-open.svg" alt="" style="width:min(32vh,28vw)"><h1>Sofa Open</h1><span id="course">WOHNZIMMER-GOLF</span><p id="choice">Starte eine Runde oder öffne das Schwunglabor auf dem Handy.</p></main>
+<main id="welcome">
+  <img src="/sofa-open.svg" alt="" style="width:min(24vh,21vw)">
+  <h1>Sofa Open</h1>
+  <span id="course">WOHNZIMMER-GOLF</span>
+  <p id="choice">Starte eine Runde oder öffne das Schwunglabor auf dem Handy.</p>
+  <div id="ws-pair" hidden>
+    <div id="ws-qr" aria-label="QR-Code für Handy-Controller"></div>
+    <div id="ws-meta">
+      <span id="ws-label">Raumcode · Browser-Controller</span>
+      <span id="ws-code">----</span>
+      <p id="ws-hint">Mit iPhone oder Android scannen</p>
+    </div>
+  </div>
+</main>
 <div id="loading-overlay" hidden><img src="/sofa-open.svg" alt="" style="width:min(16vh,14vw)"><div id="loading-spinner"></div><p>Platz wird vorbereitet …</p><span id="loading-course" hidden></span></div>
 <main id="lab" hidden><section><h1><img src="/sofa-open.svg" alt="" style="width:1.35em;vertical-align:middle;margin-right:.25em">Sofa Open</h1><p id="hint" aria-live="polite"></p><p id="club">Probeschwung</p><strong id="power">–</strong><meter id="meter" min="0" max="1" value="0" aria-label="Schlagstärke"></meter><p id="direction">Bereit für den ersten Schlag</p><p id="spin"></p></section><canvas width="640" height="720" aria-label="Schlagvorschau von oben"></canvas></main>
-<a class="desktop-link" id="desktop-link" href="./play.html">Desktop 3D-Spiel öffnen →</a>
+<div class="desktop-links" id="desktop-links">
+  <a class="desktop-link" href="./start.html">Auf TV starten</a>
+  <a class="desktop-link" href="./play.html">Desktop 3D-Spiel →</a>
+</div>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <script src="./receiver.js"></script>
 <script src="./golf-cast.js"></script>
 <script>
 if (navigator.userAgent.includes('CrKey')) {
-  document.getElementById('desktop-link').hidden = true;
+  document.getElementById('desktop-links').hidden = true;
 }
-if (window.cast && cast.framework && cast.framework.CastReceiverContext) {
-  const context = cast.framework.CastReceiverContext.getInstance();
-  const golfBridge = createGolfPreview(context, channel);
+
+const hasCast = Boolean(window.cast && cast.framework && cast.framework.CastReceiverContext);
+const castContext = hasCast ? cast.framework.CastReceiverContext.getInstance() : null;
+let relaySocket = null;
+
+const muxContext = {
+  sendCustomMessage(ns, senderId, data) {
+    if (ns === 'ws') {
+      if (relaySocket && relaySocket.readyState === WebSocket.OPEN) {
+        relaySocket.send(JSON.stringify({ type: 'reply', senderId, payload: data }));
+      }
+      return;
+    }
+    if (castContext) {
+      castContext.sendCustomMessage(ns, senderId, data);
+    }
+  }
+};
+
+const golfBridge = createGolfPreview(muxContext, channel);
+
+function handleIncoming(senderId, rawData, ns) {
+  let data = rawData;
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch { return; }
+  }
+  if (golfBridge(senderId, data, ns)) {
+    if (data.golfGame === 'close' || data.golfGame === 'start') {
+      document.getElementById('welcome').hidden = false;
+      document.getElementById('lab').hidden = true;
+    }
+    return;
+  }
+  const snapshot = readSnapshot(rawData);
+  if (!snapshot) return;
+  document.getElementById('welcome').hidden = true;
+  document.getElementById('lab').hidden = false;
+  draw(snapshot.shot, snapshot.hint, snapshot.livePower);
+  muxContext.sendCustomMessage(ns, senderId, { ack: snapshot.revision });
+}
+
+if (castContext) {
   for (const ns of channels) {
-    context.addCustomMessageListener(ns, event => {
-      let data = event.data;
-      if (typeof data === 'string') {
-        try { data = JSON.parse(data); } catch { return; }
-      }
-      if (golfBridge(event.senderId, data, ns)) {
-        if (data.golfGame === 'close' || data.golfGame === 'start') {
-          document.getElementById('welcome').hidden = false;
-          document.getElementById('lab').hidden = true;
-        }
-        return;
-      }
-      const snapshot = readSnapshot(event.data);
-      if (!snapshot) return;
-      document.getElementById('welcome').hidden = true;
-      document.getElementById('lab').hidden = false;
-      draw(snapshot.shot, snapshot.hint, snapshot.livePower);
-      context.sendCustomMessage(ns, event.senderId, {ack:snapshot.revision});
+    castContext.addCustomMessageListener(ns, event => {
+      handleIncoming(event.senderId, event.data, ns);
     });
   }
-  context.start({
+  castContext.start({
     disableIdleTimeout: true,
     customNamespaces: Object.fromEntries(channels.map(ns => [ns, cast.framework.system.MessageType.JSON])),
   });
 }
+
+(function connectRelay() {
+  if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
+  let retryMs = 2000;
+  function open() {
+    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let ws;
+    try {
+      ws = new WebSocket(`${scheme}//${location.host}/ws`);
+    } catch {
+      return;
+    }
+    relaySocket = ws;
+    ws.addEventListener('open', () => {
+      retryMs = 2000;
+      ws.send(JSON.stringify({ type: 'createRoom' }));
+    });
+    ws.addEventListener('message', event => {
+      let msg;
+      try { msg = JSON.parse(String(event.data)); } catch { return; }
+      if (msg.type === 'roomCreated' && typeof msg.code === 'string') {
+        document.getElementById('ws-code').textContent = msg.code;
+        const qrWrap = document.getElementById('ws-qr');
+        if (typeof msg.qrSvg === 'string' && msg.qrSvg.startsWith('<svg')) {
+          const parsed = new DOMParser().parseFromString(msg.qrSvg, 'image/svg+xml');
+          const svg = parsed.documentElement;
+          if (svg && svg.nodeName.toLowerCase() === 'svg') {
+            qrWrap.replaceChildren(document.importNode(svg, true));
+          }
+        }
+        document.getElementById('ws-pair').hidden = false;
+      } else if (msg.type === 'message' && typeof msg.senderId === 'string') {
+        handleIncoming(msg.senderId, msg.payload, 'ws');
+      }
+    });
+    ws.addEventListener('close', () => {
+      if (relaySocket === ws) relaySocket = null;
+      setTimeout(open, retryMs);
+      retryMs = Math.min(10000, Math.round(retryMs * 1.5));
+    });
+    ws.addEventListener('error', () => {
+      try { ws.close(); } catch {}
+    });
+  }
+  open();
+})();
 </script>
 </html>

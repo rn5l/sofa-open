@@ -105,11 +105,13 @@ export default defineConfig({
       input: receiverOnly
         ? {
             receiver: resolve(__dirname, 'index.html'),
-            play: resolve(__dirname, 'play.html')
+            play: resolve(__dirname, 'play.html'),
+            start: resolve(__dirname, 'start.html')
           }
         : {
             receiver: resolve(__dirname, 'index.html'),
             play: resolve(__dirname, 'play.html'),
+            start: resolve(__dirname, 'start.html'),
             courseEditor: resolve(__dirname, 'course-editor.html'),
             avatarEditor: resolve(__dirname, 'avatar-editor.html')
           }

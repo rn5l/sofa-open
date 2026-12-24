@@ -5,7 +5,9 @@ on:
     branches: ["main"]
     paths:
       - "apps/web/**"
+      - "apps/mobile/**"
       - "packages/golf-core/**"
+      - "packages/swing/**"
       - "package.json"
       - "package-lock.json"
       - "Dockerfile"
@@ -16,7 +18,9 @@ on:
     branches: ["main"]
     paths:
       - "apps/web/**"
+      - "apps/mobile/**"
       - "packages/golf-core/**"
+      - "packages/swing/**"
       - "package.json"
       - "package-lock.json"
       - "Dockerfile"
@@ -30,6 +34,7 @@ permissions: {}
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  FLUTTER_VERSION: "3.50.1"
 
 concurrency:
   group: swingclub-receiver-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
@@ -55,13 +60,33 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix deploy
 
       - name: Run physics and Cast bridge tests
         run: npm run test:golf
 
+      - name: Run WebSocket relay and static server tests
+        run: node --test apps/web/test/relay.test.mjs
+
       - name: Run full web build check
         run: npm run build
+
+      - name: Set up Flutter for Web Controller build
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Build Flutter Web controller into deploy/controller-web
+        run: |
+          cd apps/mobile
+          flutter pub get
+          flutter build web --release --base-href /controller/
+          rm -rf ../../deploy/controller-web/*
+          cp -R build/web/* ../../deploy/controller-web/
 
       - name: Build receiver Docker image for smoke test
         run: |
@@ -87,6 +112,21 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Set up Flutter for Web Controller build
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Build Flutter Web controller into deploy/controller-web
+        run: |
+          cd apps/mobile
+          flutter pub get
+          flutter build web --release --base-href /controller/
+          rm -rf ../../deploy/controller-web/*
+          cp -R build/web/* ../../deploy/controller-web/
 
       - name: Record build timestamp
         id: build_meta

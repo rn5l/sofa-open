@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cast_game_bridge.dart';
+import 'cast_transport.dart';
 
 class CastDisplay extends StatefulWidget {
   const CastDisplay({
@@ -25,10 +24,9 @@ class CastDisplay extends StatefulWidget {
 }
 
 class _CastDisplayState extends State<CastDisplay> {
-  late final sessions = GoogleCastSessionManager.instance;
-  late final discovery = GoogleCastDiscoveryManager.instance;
-  StreamSubscription<GoogleCastSession?>? sessionEvents;
-  StreamSubscription<GoogleCastMessage>? replies;
+  CastTransport? _ownTransport;
+  StreamSubscription<CastConnectionPhase>? sessionEvents;
+  StreamSubscription<String>? replies;
   Timer? retry, launchTimeout;
   String? pendingDevice;
 
@@ -107,7 +105,7 @@ class _CastDisplayState extends State<CastDisplay> {
           hint: widget.hint,
           livePower: widget.livePower,
         );
-      } else {
+      } else if (_ownTransport != null) {
         final shot = widget.shot;
         final data = {
           'version': 1,
@@ -121,7 +119,7 @@ class _CastDisplayState extends State<CastDisplay> {
                     k: shot[k],
                 },
         };
-        await sessions
+        await _ownTransport!
             .sendMessage(castChannel, jsonEncode(data))
             .timeout(const Duration(seconds: 3));
       }
@@ -133,24 +131,16 @@ class _CastDisplayState extends State<CastDisplay> {
   }
 
   Future<void> configure() async {
+    final transport = _ownTransport ??= createDefaultCastTransport();
     final id = widget.cast?.appId ?? defaultCastAppId;
-    await GoogleCastContext.instance.setSharedInstanceWithOptions(
-      Platform.isIOS
-          ? IOSGoogleCastOptions(
-              GoogleCastDiscoveryCriteriaInitialize.initWithApplicationID(id),
-            )
-          : GoogleCastOptionsAndroid(appId: id),
-    );
-    await sessions.addMessageChannel(castChannel);
+    await transport.configure(id, castChannel);
     if (!mounted) return;
-    sessionEvents = sessions.currentSessionStream.listen((session) {
+    sessionEvents = transport.connectionStream.listen((phase) {
       if (!mounted) return;
-      final online =
-          session?.connectionState == GoogleCastConnectState.connected;
+      final online = phase == CastConnectionPhase.connected;
       if (!online &&
           pendingDevice != null &&
-          (session == null ||
-              session.connectionState == GoogleCastConnectState.disconnected)) {
+          phase == CastConnectionPhase.disconnected) {
         launchFailed();
         return;
       }
@@ -167,16 +157,16 @@ class _CastDisplayState extends State<CastDisplay> {
         lastAttemptMs = -3000;
         status = online
             ? 'TV verbunden · warte auf Anzeige'
-            : session?.connectionState == GoogleCastConnectState.connecting
+            : phase == CastConnectionPhase.connecting
             ? 'TV verbindet …'
             : 'Fernseher verbinden';
       });
       if (online) unawaited(send());
     });
-    replies = sessions.messageStream.listen((msg) {
-      if (!mounted || msg.namespace != castChannel) return;
+    replies = transport.messageStream.listen((message) {
+      if (!mounted) return;
       try {
-        final data = jsonDecode(msg.message);
+        final data = jsonDecode(message);
         if (data is Map &&
             data['ack'] is int &&
             connected &&
@@ -204,60 +194,33 @@ class _CastDisplayState extends State<CastDisplay> {
     try {
       if (!initialized) await configure();
       if (!initialized || !mounted) return;
-      if (connected) {
-        await sessions.endSessionAndStopCasting();
+      final transport = _ownTransport!;
+      final launched = await transport.chooseAndConnect(
+        context,
+        appId: widget.cast?.appId ?? defaultCastAppId,
+        channel: castChannel,
+        connected: connected,
+        onBeforeDisconnect: () async {},
+      );
+      if (launched == null || !mounted) return;
+      if (launched.isEmpty) {
+        launchFailed();
         return;
       }
-      await discovery.startDiscovery(activeScan: true);
-      if (!mounted) return;
-      final device = await showDialog<GoogleCastDevice>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Cast-Fernseher wählen'),
-          content: StreamBuilder<List<GoogleCastDevice>>(
-            stream: discovery.devicesStream,
-            initialData: discovery.devices,
-            builder: (_, snap) => SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if ((snap.data ?? []).isEmpty) const Text('Suche im WLAN …'),
-                  for (final d in snap.data ?? <GoogleCastDevice>[])
-                    ListTile(
-                      title: Text(d.friendlyName),
-                      onTap: () => Navigator.pop(ctx, d),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Schließen'),
-            ),
-          ],
-        ),
-      );
-      if (device != null && mounted) {
+      if (!connected) {
         setState(() {
-          pendingDevice = device.friendlyName;
+          pendingDevice = launched;
           status = 'TV wird gestartet …';
         });
         launchTimeout = Timer(const Duration(seconds: 15), launchFailed);
-        debugPrint(
-          'Sofa Open Cast: Start von ${widget.cast?.appId ?? defaultCastAppId} auf ${device.friendlyName} angefragt.',
-        );
-        if (!await sessions.startSessionWithDevice(device)) launchFailed();
       }
     } catch (e) {
       launchFailed();
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Cast: $e')));
+            .showSnackBar(SnackBar(content: Text('Verbindung: $e')));
       }
     } finally {
-      if (initialized) await discovery.stopDiscovery();
       if (mounted) setState(() => busy = false);
     }
   }
@@ -269,6 +232,7 @@ class _CastDisplayState extends State<CastDisplay> {
     retry?.cancel();
     sessionEvents?.cancel();
     replies?.cancel();
+    _ownTransport?.dispose();
     super.dispose();
   }
 

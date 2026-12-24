@@ -1,7 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
+
+import 'app_updater_io.dart'
+    if (dart.library.js_interop) 'app_updater_web.dart';
 
 const defaultAndroidUpdateUrl = String.fromEnvironment(
   'ANDROID_UPDATE_URL',
@@ -92,7 +94,7 @@ class AppUpdater {
   final Future<bool> Function(Uri uri)? launchUrl;
   final String metadataUrl;
 
-  bool get isAndroid => isAndroidOverride ?? Platform.isAndroid;
+  bool get isAndroid => isAndroidOverride ?? platformIsAndroid;
 
   Future<InstalledAppVersion> getInstalledVersion() async {
     final override = readInstalledVersion;
@@ -121,7 +123,9 @@ class AppUpdater {
 
   Future<UpdateCheckResult> checkForUpdate() async {
     final uri = Uri.parse(metadataUrl);
-    final body = await (fetchText != null ? fetchText!(uri) : _httpGet(uri));
+    final body = await (fetchText != null
+        ? fetchText!(uri)
+        : platformHttpGet(uri));
     final decoded = jsonDecode(body);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException(
@@ -145,33 +149,6 @@ class AppUpdater {
       return ok ?? false;
     } on PlatformException {
       return false;
-    }
-  }
-
-  static Future<String> _httpGet(Uri uri) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final request = await client.getUrl(uri).timeout(
-        const Duration(seconds: 10),
-      );
-      request.followRedirects = true;
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(
-        const Duration(seconds: 10),
-      );
-      if (response.statusCode == HttpStatus.notFound) {
-        throw const HttpException(
-          'Noch kein Android-Release auf GitHub veröffentlicht.',
-        );
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
-          'Update-Prüfung fehlgeschlagen (HTTP ${response.statusCode}).',
-        );
-      }
-      return await response.transform(utf8.decoder).join();
-    } finally {
-      client.close(force: true);
     }
   }
 }

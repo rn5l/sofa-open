@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swing/swing.dart';
 import 'package:sofa_open/app_updater.dart';
 import 'package:sofa_open/cast_game_bridge.dart';
+import 'package:sofa_open/cast_transport.dart';
 import 'package:sofa_open/motion.dart';
 import 'package:sofa_open/putt_power.dart';
 import 'package:sofa_open/play_controller_page.dart';
@@ -22,6 +23,58 @@ class _MockCastBridge extends CastGameBridge {
   ]) async {
     sentCommands.add(command);
     sentPayloads.add({'command': command, ...extra});
+  }
+}
+
+class _FakeWebTransport implements CastTransport {
+  final _conn = StreamController<CastConnectionPhase>.broadcast();
+  final _msgs = StreamController<String>.broadcast();
+  final List<String> sent = [];
+  String? code;
+  bool autoConnected = false;
+
+  @override
+  bool get isWebRelay => true;
+  @override
+  bool get sdkConfigured => false;
+  @override
+  String? get roomCode => code;
+  @override
+  Stream<CastConnectionPhase> get connectionStream => _conn.stream;
+  @override
+  Stream<String> get messageStream => _msgs.stream;
+
+  @override
+  Future<void> configure(String appId, String channel) async {}
+
+  @override
+  Future<void> autoConnectIfAvailable() async {
+    autoConnected = true;
+    code = '4821';
+    _conn.add(CastConnectionPhase.connected);
+  }
+
+  @override
+  Future<String?> chooseAndConnect(
+    BuildContext context, {
+    required String appId,
+    required String channel,
+    required bool connected,
+    required Future<void> Function() onBeforeDisconnect,
+  }) async => 'Raum 4821';
+
+  @override
+  Future<void> sendMessage(String channel, String jsonPayload) async {
+    sent.add(jsonPayload);
+  }
+
+  void emitHostMessage(String json) => _msgs.add(json);
+  void emitDisconnect() => _conn.add(CastConnectionPhase.disconnected);
+
+  @override
+  void dispose() {
+    _conn.close();
+    _msgs.close();
   }
 }
 
@@ -1477,6 +1530,56 @@ void main() {
         'https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk',
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'WebRelay transport auto-connects, plays shot, and hides native Cast ID settings',
+    (tester) async {
+      final transport = _FakeWebTransport();
+      final cast = CastGameBridge(transport: transport);
+      addTearDown(cast.dispose);
+
+      expect(cast.isWebRelay, isTrue);
+      await cast.autoConnectIfAvailable();
+      await tester.pump();
+
+      expect(transport.autoConnected, isTrue);
+      expect(cast.connected, isTrue);
+      expect(cast.roomCode, '4821');
+      expect(transport.sent.single, contains('"golfGame":"resume"'));
+
+      transport.emitHostMessage(
+        '{"golfGame":1,"type":"snapshot","turnId":1,"readyForShot":true,"clubId":"driver","hole":1}',
+      );
+      await tester.pump();
+      expect(cast.canShoot, isTrue);
+
+      await cast.sendShot(
+        clubId: 'driver',
+        power: 0.85,
+        deviationDeg: 0,
+        sideSpin: 0,
+      );
+      expect(transport.sent.last, contains('"golfGame":"shot"'));
+
+      await tester.pumpWidget(MaterialApp(home: PlayControllerPage(cast: cast)));
+      await tester.pumpAndSettle();
+      transport.emitDisconnect();
+      await tester.pumpAndSettle();
+      expect(cast.connected, isFalse);
+
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Einstellungen'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Web-Controller'), findsOneWidget);
+      expect(find.text('Cast-Empfänger (Application ID)'), findsNothing);
     },
   );
 }

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="/sofa-open.svg" type="image/svg+xml" />
+  <title>Sofa Open · Auf Fernseher starten</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at 70% 0%, #236452, #0b3027 80%);
+      color: #f5f5e9;
+      font: 16px/1.45 system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      width: min(460px, 100%);
+      padding: 32px 28px;
+      border-radius: 24px;
+      background: rgba(9, 38, 30, 0.86);
+      border: 1px solid rgba(219, 239, 142, 0.28);
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .crest { width: 108px; height: auto; margin-bottom: 8px; }
+    h1 {
+      margin: 0;
+      font: italic 900 42px/1.05 Georgia, serif;
+      color: #fff8e6;
+    }
+    .sub {
+      margin: 8px 0 24px;
+      color: #cfe6d2;
+      font-size: 15px;
+    }
+    button.primary {
+      width: 100%;
+      padding: 15px 18px;
+      border: 0;
+      border-radius: 999px;
+      background: #d5f786;
+      color: #0b3027;
+      font: 800 16px system-ui, sans-serif;
+      cursor: pointer;
+    }
+    button.primary:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    #status {
+      min-height: 22px;
+      margin: 14px 0 0;
+      font-size: 14px;
+      color: #dbef8e;
+    }
+    .note {
+      margin: 16px 0 22px;
+      font-size: 13px;
+      color: #b7d4bc;
+    }
+    .links {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .links a {
+      font: 600 13px system-ui, sans-serif;
+      color: #dbef8e;
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(219, 239, 142, 0.35);
+      background: rgba(0, 0, 0, 0.22);
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="crest" src="/sofa-open.svg" alt="Sofa Open" />
+    <h1>Sofa Open</h1>
+    <p class="sub">Starte das Spiel per Desktop-Chrome auf dem Cast-Fernseher.</p>
+    <button id="btn-cast" class="primary" type="button" disabled>Auf Fernseher starten</button>
+    <p id="status">Google Cast wird geladen …</p>
+    <p class="note">
+      Danach einfach den QR-Code auf dem Fernseher mit iPhone oder Android scannen — das MacBook kann anschließend geschlossen werden.
+    </p>
+    <div class="links">
+      <a href="./play.html">Direkt im Browser spielen</a>
+      <a href="./controller/">Handy-Controller öffnen</a>
+    </div>
+  </main>
+
+  <script>
+    const CAST_APP_ID = '235C7E4E';
+    const statusEl = document.getElementById('status');
+    const btn = document.getElementById('btn-cast');
+    let castReady = false;
+
+    function updateCastState(ctx) {
+      const state = ctx.getCastState();
+      if (state === cast.framework.CastState.NO_DEVICES_AVAILABLE) {
+        statusEl.textContent = 'Kein Cast-Fernseher im WLAN gefunden (Desktop-Chrome erforderlich).';
+        btn.disabled = true;
+      } else if (state === cast.framework.CastState.CONNECTED) {
+        statusEl.textContent = 'Verbunden! Scanne jetzt den QR-Code auf dem Fernseher.';
+        btn.textContent = 'Verbindung trennen';
+        btn.disabled = false;
+      } else {
+        statusEl.textContent = 'Bereit — wähle deinen Fernseher aus.';
+        btn.textContent = 'Auf Fernseher starten';
+        btn.disabled = false;
+      }
+    }
+
+    window.__onGCastApiAvailable = isAvailable => {
+      if (!isAvailable || !window.cast?.framework?.CastContext) {
+        statusEl.textContent = 'Google Cast ist in diesem Browser nicht verfügbar (bitte Desktop-Chrome öffnen).';
+        return;
+      }
+      castReady = true;
+      const ctx = cast.framework.CastContext.getInstance();
+      ctx.setOptions({
+        receiverApplicationId: CAST_APP_ID,
+        autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+      });
+      ctx.addEventListener(
+        cast.framework.CastContextEventType.CAST_STATE_CHANGED,
+        () => updateCastState(ctx),
+      );
+      updateCastState(ctx);
+    };
+
+    btn.addEventListener('click', async () => {
+      if (!castReady) return;
+      const ctx = cast.framework.CastContext.getInstance();
+      try {
+        if (ctx.getCastState() === cast.framework.CastState.CONNECTED) {
+          await ctx.endCurrentSession(true);
+        } else {
+          await ctx.requestSession();
+        }
+      } catch (err) {
+        if (err !== 'cancel') {
+          statusEl.textContent = `Cast-Start fehlgeschlagen: ${err}`;
+        }
+      }
+    });
+
+    setTimeout(() => {
+      if (!castReady) {
+        statusEl.textContent = 'Google Cast nicht verfügbar — nutze Desktop-Chrome oder öffne das Spiel direkt im Browser.';
+      }
+    }, 5000);
+  </script>
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</body>
+</html>
