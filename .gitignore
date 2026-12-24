@@ -13,3 +13,4 @@ tools/dgm1/out/
 deploy/node_modules/
 deploy/controller-web/*
 !deploy/controller-web/.gitkeep
+design_goal/
