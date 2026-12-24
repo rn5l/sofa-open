@@ -641,6 +641,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       });
       return;
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     _loadPlayerCalibration();
     _sensorError = null;
     _motionSub = widget.source().listen(

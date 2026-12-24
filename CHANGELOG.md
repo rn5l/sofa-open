@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — Web-Raumcode-Ziffernfeld gegen iOS „Zum Widerrufen schütteln“ ([2026-12-24-web-room-code-keypad](plans/review/2026-12-24-web-room-code-keypad.md))
+
+- `[mobile]` `[web]` `apps/mobile/lib/room_code_dialog.dart` & `cast_transport_web.dart`: Natives `TextField` im 4-stelligen Raumcode-Dialog durch ein reines Flutter-0–9-Tastenfeld (ohne `EditableText`/`<input>`) ersetzt, sodass iOS Safari beim Beitreten keinen Undo-Verlauf für „Eingabe widerrufen / wiederholen“ anlegt. Synchronisiert `?room=XXXX` beim Verbinden/Trennen via `history.replaceState`.
+- `[mobile]` `apps/mobile/lib/play_controller_page.dart`: Gibt beim Start der Sensoren (nach `requestMotionPermissionIfNeeded()`) einen ggf. aktiven Fokus per `FocusManager.instance.primaryFocus?.unfocus()` frei.
+- **Checks:** `flutter analyze && flutter test` (51/51 inkl. `room_code_dialog_test.dart`, auch auf `320×568` / `1,2×`) ✓ · `flutter build web --release --base-href /controller/` (Wasm dry run OK) ✓ · `npm run test:golf` (144 Carry-Fälle, 0 m, 8/8 Cast) ✓ *(offen: Echttest auf iPhone Safari in neuem Tab)*
+
 ## 2026-12-24 — Getrennte Richtung vs. Handgelenks-Slice/Hook (`v0.5.1`) & höhere Sensitivität
 
 - `[swing]` `[mobile]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.1'`): `sideSpin` im vollen Schwung wird jetzt direkt aus der **geschwindigkeitsnormierten Handgelenks-/Schaftdrehung** im Abschwung bis zum echten Schaft-Minimum berechnet (`w · shaft / max(2,5, |w|)`, gewichtet mit dem aktiven Abschwung, Deadzone `0,05`, Sättigung bei `0,27`) — Drehen nach rechts erzeugt verlässlich **Slice (`+`)**, nach links **Hook (`-`)**. Sensitivität der Richtung erhöht (Deadzone `4° → 2°`, Faktor `1,15×`).

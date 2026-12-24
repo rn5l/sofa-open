@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
 import 'cast_transport.dart';
+import 'room_code_dialog.dart';
 
 CastTransport createDefaultCastTransport() => WebRelayTransport();
 
@@ -39,6 +40,22 @@ class WebRelayTransport implements CastTransport {
     final scheme = base.scheme == 'https' ? 'wss' : 'ws';
     final port = base.hasPort ? ':${base.port}' : '';
     return Uri.parse('$scheme://${base.host}$port/ws');
+  }
+
+  void _syncRoomUrl(String? code) {
+    try {
+      final params = Map<String, String>.from(Uri.base.queryParameters);
+      if (code != null && code.isNotEmpty) {
+        params['room'] = code;
+      } else {
+        params.remove('room');
+      }
+      final updated = Uri.base.replace(
+        queryParameters: params.isEmpty ? null : params,
+      );
+      final target = '${updated.path}${updated.hasQuery ? '?${updated.query}' : ''}';
+      web.window.history.replaceState(null, '', target);
+    } catch (_) {}
   }
 
   void _closeSocket() {
@@ -99,6 +116,7 @@ class WebRelayTransport implements CastTransport {
         if (type == 'joined') {
           timeout.cancel();
           _roomCode = code;
+          _syncRoomUrl(code);
           if (!completer.isCompleted) completer.complete(null);
           if (!_disposed) {
             _connectionController.add(CastConnectionPhase.connected);
@@ -175,72 +193,18 @@ class WebRelayTransport implements CastTransport {
       await onBeforeDisconnect();
       _closeSocket();
       _roomCode = null;
+      _syncRoomUrl(null);
       if (!_disposed) {
         _connectionController.add(CastConnectionPhase.disconnected);
       }
       return null;
     }
 
-    final controller = TextEditingController(text: _roomCode ?? '');
-    String? errorText;
-    bool joining = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Mit Fernseher verbinden'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Gib den 4-stelligen Raumcode vom Fernseher ein (oder scanne den QR-Code).',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Raumcode',
-                  hintText: 'z. B. 4821',
-                  errorText: errorText,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: joining ? null : () => Navigator.pop(ctx, false),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(
-              onPressed: joining
-                  ? null
-                  : () async {
-                      setDialogState(() {
-                        joining = true;
-                        errorText = null;
-                      });
-                      final err = await _joinRoom(controller.text);
-                      if (!ctx.mounted) return;
-                      if (err == null) {
-                        Navigator.pop(ctx, true);
-                      } else {
-                        setDialogState(() {
-                          joining = false;
-                          errorText = err;
-                        });
-                      }
-                    },
-              child: Text(joining ? 'Verbinde …' : 'Verbinden'),
-            ),
-          ],
-        ),
-      ),
+    final ok = await showRoomCodeDialog(
+      context,
+      initialCode: _roomCode ?? '',
+      onSubmit: _joinRoom,
     );
-    controller.dispose();
     return ok == true ? 'Raum $_roomCode' : null;
   }
 
