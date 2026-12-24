@@ -84,8 +84,16 @@ Festgelegte Flutter-Version: `3.50.1` (passend zu Dart `^3.14.0` in `apps/mobile
 - **`workflow_dispatch`:** Plattformen (`android`, `ios`, `both`), Android-Format (`aab`, `apk`, `both`), optionaler Play-Internal-Upload, iOS-Modus (`no-codesign`, `ipa`, `testflight`), optionaler `build_name`, `build_number` und `cast_app_id`.
 - **Monotone Buildnummern:** Standard ist `GITHUB_RUN_NUMBER + MOBILE_BUILD_NUMBER_OFFSET`. Vor dem Umzug oder nach einem Repo-Reset den Offset als Repository-Variable erhöhen.
 
-### Android Release-Signatur & Play Internal Testing
+### Android Release-Signatur, kostenlose APK-Releases & Play Internal Testing
 `apps/mobile/android/app/build.gradle.kts` fällt für Release-Builds **nicht** mehr auf den Debug-Key zurück. Fehlt `apps/mobile/android/key.properties`, bricht ein Release-Build sauber mit einer `GradleException` ab.
+
+**Kostenlose Verteilung ohne Google Play (\$0):**
+- Das Repository `rn5l/sofa-open` ist öffentlich, sodass signierte APKs direkt über GitHub Releases ausgeliefert werden können.
+- Workflow starten unter **Actions → Mobile CI and Beta Builds → Run workflow**: `platforms: android`, `android_format: apk`, `publish_android_release: true`, `cast_app_id: 235C7E4E`.
+- Dauerhafter Direktlink zur neuesten APK: `https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk`
+- Update-Metadaten für die App: `https://github.com/rn5l/sofa-open/releases/latest/download/android-latest.json`
+- In der Android-App prüft **Einstellungen → App-Update (Android) → Nach Update suchen** die `buildNumber` gegen die installierte Version und öffnet bei neuerem Stand den APK-Download im Browser.
+- Lokales Keystore-Backup liegt außerhalb des Repositories unter `~/.config/sofa-open/` (`upload-keystore.jks`, `keystore-credentials.txt`, `key.properties`, jeweils `chmod 600`). **Unbedingt im Passwortmanager sichern**, sonst lassen sich künftige APKs nicht über bestehende Installationen updaten.
 
 Lokales `apps/mobile/android/key.properties` (bereits in `.gitignore`!):
 ```properties

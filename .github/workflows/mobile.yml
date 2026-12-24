@@ -32,11 +32,16 @@ on:
         description: "Android artifact format"
         type: choice
         required: true
-        default: aab
+        default: apk
         options:
-          - aab
           - apk
+          - aab
           - both
+      publish_android_release:
+        description: "Publish signed APK + android-latest.json as GitHub Release"
+        type: boolean
+        required: false
+        default: false
       upload_android_internal:
         description: "Upload AAB to Google Play internal testing track"
         type: boolean
@@ -122,6 +127,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      build_name: ${{ steps.version.outputs.build_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      android_format: ${{ steps.version.outputs.android_format }}
+      cast_app_id: ${{ steps.version.outputs.cast_app_id }}
+      artifact_name: sofa-open-android-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
     env:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
 
@@ -180,7 +191,7 @@ jobs:
             exit 1
           fi
 
-          android_format="${INPUT_FORMAT:-aab}"
+          android_format="${INPUT_FORMAT:-both}"
           cast_app_id="${INPUT_CAST_APP_ID:-235C7E4E}"
           if ! [[ "$cast_app_id" =~ ^[A-Za-z0-9]+$ ]]; then
             echo "::error::cast_app_id must be alphanumeric (got '${cast_app_id}')."
@@ -240,7 +251,9 @@ jobs:
             flutter build appbundle --release \
               --build-name="$BUILD_NAME" \
               --build-number="$BUILD_NUMBER" \
-              --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+              --dart-define="CAST_APP_ID=${CAST_APP_ID}" \
+              --dart-define="APP_BUILD_NAME=${BUILD_NAME}" \
+              --dart-define="APP_BUILD_NUMBER=${BUILD_NUMBER}"
             cp build/app/outputs/bundle/release/app-release.aab "$out_dir/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.aab"
           fi
 
@@ -248,7 +261,9 @@ jobs:
             flutter build apk --release \
               --build-name="$BUILD_NAME" \
               --build-number="$BUILD_NUMBER" \
-              --dart-define="CAST_APP_ID=${CAST_APP_ID}"
+              --dart-define="CAST_APP_ID=${CAST_APP_ID}" \
+              --dart-define="APP_BUILD_NAME=${BUILD_NAME}" \
+              --dart-define="APP_BUILD_NUMBER=${BUILD_NUMBER}"
             cp build/app/outputs/flutter-apk/app-release.apk "$out_dir/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.apk"
           fi
 
@@ -317,6 +332,84 @@ jobs:
         if: always()
         shell: bash
         run: rm -f apps/mobile/android/key.properties "${RUNNER_TEMP}/upload-keystore.jks"
+
+  publish-android-release:
+    name: Publish Android APK GitHub Release
+    needs: build-android
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish_android_release == true) ||
+      startsWith(github.ref, 'refs/tags/mobile-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Android artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build-android.outputs.artifact_name }}
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Publish GitHub Release with APK and android-latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD_NAME: ${{ needs.build-android.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.build-android.outputs.build_number }}
+          ANDROID_FORMAT: ${{ needs.build-android.outputs.android_format }}
+          CAST_APP_ID: ${{ needs.build-android.outputs.cast_app_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [[ "$ANDROID_FORMAT" != "apk" && "$ANDROID_FORMAT" != "both" ]]; then
+            echo "::error::Publishing an Android APK release requires android_format: apk or both."
+            exit 1
+          fi
+
+          assets_dir="${RUNNER_TEMP}/release-assets"
+          versioned_apk="${assets_dir}/sofa-open-${BUILD_NAME}+${BUILD_NUMBER}.apk"
+          stable_apk="${assets_dir}/sofa-open.apk"
+          meta_json="${assets_dir}/android-latest.json"
+
+          if [[ ! -f "$versioned_apk" ]]; then
+            echo "::error::Expected APK not found: ${versioned_apk}"
+            exit 1
+          fi
+
+          cp "$versioned_apk" "$stable_apk"
+          tag="android-b${BUILD_NUMBER}"
+
+          ASSETS_DIR="$assets_dir" TAG="$tag" python3 -c '
+          import datetime, json, os
+          repo = os.environ["REPO"]
+          tag = os.environ["TAG"]
+          meta = {
+              "buildName": os.environ["BUILD_NAME"],
+              "buildNumber": int(os.environ["BUILD_NUMBER"]),
+              "tag": tag,
+              "commit": os.environ["COMMIT_SHA"],
+              "castAppId": os.environ["CAST_APP_ID"],
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/sofa-open.apk",
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          with open(os.path.join(os.environ["ASSETS_DIR"], "android-latest.json"), "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+              f.write("\n")
+          '
+
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" "$versioned_apk" "$stable_apk" "$meta_json" --clobber -R "$REPO"
+            gh release edit "$tag" --latest -R "$REPO"
+          else
+            gh release create "$tag" "$versioned_apk" "$stable_apk" "$meta_json" \
+              -R "$REPO" \
+              --latest \
+              --title "Sofa Open Android v${BUILD_NAME} (Build ${BUILD_NUMBER})" \
+              --notes "Signierte Android-APK für das Testing (Cast-App-ID: \`${CAST_APP_ID}\`, Commit: \`${COMMIT_SHA:0:7}\`)."
+          fi
+
+          echo "Published https://github.com/${REPO}/releases/tag/${tag}"
+          echo "Direct APK: https://github.com/${REPO}/releases/latest/download/sofa-open.apk"
 
   build-ios:
     name: Build iOS Release

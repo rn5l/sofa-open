@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — Kostenlose Android-APK-Releases & In-App-Updater ([2026-12-24-android-apk-releases-and-updater](plans/review/2026-12-24-android-apk-releases-and-updater.md))
+
+- `[mobile]` `[tools]` Nativen `MethodChannel` (`us.ludewig.sofaopen/updater`: `getInstalledVersion`, `openUrl`) in `MainActivity.kt` sowie `AppUpdater` (`apps/mobile/lib/app_updater.dart`) ergänzt. In **Einstellungen** prüft **App-Update (Android) → Nach Update suchen** gegen `android-latest.json` und öffnet den direkten APK-Download im Browser.
+- `[tools]` `[meta]` Signier-Keystore lokal außerhalb des Repos (`~/.config/sofa-open/`, `chmod 600`) angelegt, die 4 Android-Signing-Secrets in GitHub gesetzt, `rn5l/sofa-open` auf `public` umgestellt und den Job `publish-android-release` in `.github/workflows/mobile.yml` ergänzt (veröffentlicht `sofa-open-<v>.apk`, `sofa-open.apk` und `android-latest.json` als GitHub Release); `docs/deployment.md` aktualisiert.
+- **Checks:** `dart analyze` (0 Issues) ✓ · `flutter analyze && flutter test` (43/43) ✓ · `./gradlew :app:compileDebugKotlin` ✓ · YAML-Syntax ✓ *(offen: Gerätetest Erstinstallation & In-App-Update)*
+
 ## 2026-12-24 — [Golf-Core / Mobile / Swing] Putt-/Chip-/Schwung-/Swipe-Sensitivität sowie Wind & Slice-Kurve
 
 - [mobile] / [swing] `packages/swing/lib/swing.dart`, `apps/mobile/lib/play_controller_page.dart`: Putten großzügiger (`fullPuttDeg: 23° → 34°`), eigenes Chip-Profil (`fullChipDeg: 64°`, `chipScale = 64 / 130`, Startschwelle `0,42 rad/s`, Mindestausholweg `0,09 rad`, Tempo-Referenz `3,0 rad/s`), volle Schwünge etwas ruhiger (`fullSwingDeg: 110° → 130°`), `sideSpin` empfindlicher (`(|rollRate| - 0,08) / 1,6`).

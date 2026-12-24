@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swing/swing.dart';
+import 'package:sofa_open/app_updater.dart';
 import 'package:sofa_open/cast_game_bridge.dart';
 import 'package:sofa_open/motion.dart';
 import 'package:sofa_open/putt_power.dart';
@@ -1395,6 +1396,87 @@ void main() {
       await tester.tap(find.byTooltip('Spieler 1 entfernen'));
       await tester.pumpAndSettle();
       expect(prefs.getStringList('play-player-tees')?.first, 'women');
+    },
+  );
+
+  test('AppUpdater compares latest release buildNumber accurately', () async {
+    final updaterNewer = AppUpdater(
+      isAndroidOverride: true,
+      readInstalledVersion: () async =>
+          const InstalledAppVersion(versionName: '0.1.0', buildNumber: 1),
+      fetchText: (_) async =>
+          '{"buildName":"0.2.0","buildNumber":12,"tag":"android-b12","apkUrl":"https://github.com/rn5l/sofa-open/releases/download/android-b12/sofa-open.apk"}',
+    );
+    final newer = await updaterNewer.checkForUpdate();
+    expect(newer.hasUpdate, isTrue);
+    expect(newer.latest.buildNumber, 12);
+
+    final updaterCurrent = AppUpdater(
+      isAndroidOverride: true,
+      readInstalledVersion: () async =>
+          const InstalledAppVersion(versionName: '0.2.0', buildNumber: 12),
+      fetchText: (_) async =>
+          '{"buildName":"0.2.0","buildNumber":12,"tag":"android-b12","apkUrl":"https://github.com/rn5l/sofa-open/releases/download/android-b12/sofa-open.apk"}',
+    );
+    final current = await updaterCurrent.checkForUpdate();
+    expect(current.hasUpdate, isFalse);
+  });
+
+  testWidgets(
+    'Settings sheet checks for Android update and launches APK download URL',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Uri? launched;
+      final updater = AppUpdater(
+        isAndroidOverride: true,
+        readInstalledVersion: () async =>
+            const InstalledAppVersion(versionName: '0.1.0', buildNumber: 1),
+        fetchText: (_) async =>
+            '{"buildName":"0.2.0","buildNumber":12,"tag":"android-b12","apkUrl":"https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk"}',
+        launchUrl: (uri) async {
+          launched = uri;
+          return true;
+        },
+      );
+      final cast = _MockCastBridge();
+      addTearDown(cast.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(home: PlayControllerPage(cast: cast, updater: updater)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Einstellungen'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Einstellungen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('App-Update (Android)'), findsOneWidget);
+      expect(find.text('Installiert: v0.1.0 (Build 1)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Nach Update suchen'));
+      await tester.tap(find.text('Nach Update suchen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Neue Version verfügbar: v0.2.0 (Build 12)'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('APK herunterladen'));
+      await tester.tap(find.text('APK herunterladen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        launched.toString(),
+        'https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk',
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

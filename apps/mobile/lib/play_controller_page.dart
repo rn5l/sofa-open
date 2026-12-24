@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swing/swing.dart';
 
 import 'address_pose.dart';
+import 'app_updater.dart';
 import 'course_banner.dart';
 import 'cast_game_bridge.dart';
 import 'motion.dart';
@@ -60,12 +61,14 @@ class PlayControllerPage extends StatefulWidget {
     this.openLab,
     this.prefs,
     this.source = deviceMotion,
+    this.updater = const AppUpdater(),
   });
 
   final CastGameBridge cast;
   final Future<void> Function()? openLab;
   final SharedPreferences? prefs;
   final Stream<Motion> Function() source;
+  final AppUpdater updater;
 
   @override
   State<PlayControllerPage> createState() => _PlayControllerPageState();
@@ -1733,6 +1736,11 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Future<void> _openSettings() async {
     final controller = TextEditingController(text: widget.cast.appId);
     String? errorText;
+    InstalledAppVersion? installedVersion;
+    bool versionLoadStarted = false;
+    bool checkingUpdate = false;
+    UpdateCheckResult? updateResult;
+    String? updateError;
     final selectedId = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1740,6 +1748,15 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final currentId = widget.cast.appId;
+          if (widget.updater.isAndroid && !versionLoadStarted) {
+            versionLoadStarted = true;
+            unawaited(
+              widget.updater.getInstalledVersion().then((v) {
+                if (!ctx.mounted) return;
+                setSheetState(() => installedVersion = v);
+              }),
+            );
+          }
           return SafeArea(
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
@@ -1878,6 +1895,101 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       ),
                     ],
                   ),
+                  if (widget.updater.isAndroid) ...[
+                    const Divider(height: 24),
+                    const Text(
+                      'App-Update (Android)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      installedVersion == null
+                          ? 'Installierte Version wird gelesen …'
+                          : 'Installiert: v${installedVersion!.versionName} (Build ${installedVersion!.buildNumber})',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: checkingUpdate
+                          ? null
+                          : () async {
+                              setSheetState(() {
+                                checkingUpdate = true;
+                                updateError = null;
+                              });
+                              try {
+                                final result = await widget.updater
+                                    .checkForUpdate();
+                                if (!ctx.mounted) return;
+                                setSheetState(() {
+                                  updateResult = result;
+                                  installedVersion = result.installed;
+                                });
+                              } catch (e) {
+                                if (!ctx.mounted) return;
+                                setSheetState(() {
+                                  updateResult = null;
+                                  updateError = e.toString().replaceFirst(
+                                    RegExp(r'^[A-Za-z]+Exception:\s*'),
+                                    '',
+                                  );
+                                });
+                              } finally {
+                                if (ctx.mounted) {
+                                  setSheetState(() => checkingUpdate = false);
+                                }
+                              }
+                            },
+                      icon: const Icon(Icons.system_update_rounded, size: 18),
+                      label: Text(
+                        checkingUpdate
+                            ? 'Prüfe Updates …'
+                            : 'Nach Update suchen',
+                      ),
+                    ),
+                    if (updateError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        updateError!,
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ] else if (updateResult != null) ...[
+                      const SizedBox(height: 8),
+                      if (updateResult!.hasUpdate) ...[
+                        Text(
+                          'Neue Version verfügbar: v${updateResult!.latest.buildName} (Build ${updateResult!.latest.buildNumber})',
+                          style: const TextStyle(
+                            color: lime,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: () async {
+                            final ok = await widget.updater.openDownload(
+                              updateResult!.latest,
+                            );
+                            if (!ok && ctx.mounted) {
+                              setSheetState(() {
+                                updateError =
+                                    'Download-Link konnte nicht geöffnet werden.';
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('APK herunterladen'),
+                        ),
+                      ] else
+                        Text(
+                          'Aktuell (v${updateResult!.latest.buildName}, Build ${updateResult!.latest.buildNumber}).',
+                          style: const TextStyle(color: lime, fontSize: 12),
+                        ),
+                    ],
+                  ],
                 ],
               ),
             ),
