@@ -149,6 +149,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   final _playerCalibrations = <String, ({V3 axis, V3 bias, V3 gravity})>{};
   int _lastPaintUs = 0;
   final _references = <String, double>{};
+  InstalledAppVersion? _installedVersion;
+  bool _checkingUpdate = false;
+  UpdateCheckResult? _updateResult;
+  String? _updateError;
 
   _ClubItem get _club => _dortmundClubs[_clubIdx];
   bool get _isPutt => _club.id == 'pt';
@@ -250,6 +254,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
 
     _loadReferences();
+    if (widget.updater.isAndroid) {
+      unawaited(
+        widget.updater.getInstalledVersion().then((v) {
+          if (!mounted) return;
+          setState(() => _installedVersion = v);
+        }),
+      );
+    }
     if (widget.cast.gameActive) _onCastChanged();
   }
 
@@ -1735,6 +1747,118 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       title: const Text('TV-Leistung anzeigen'),
                       onChanged: (v) => setState(() => _benchOverlay = v!),
                     ),
+                  if (widget.updater.isAndroid) ...[
+                    const Divider(height: 24),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'App-Update (Android)',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _installedVersion == null
+                                ? 'Installierte Version wird gelesen …'
+                                : 'Installiert: v${_installedVersion!.versionName} (Build ${_installedVersion!.buildNumber})',
+                            style: const TextStyle(color: muted, fontSize: 12),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: _checkingUpdate
+                                ? null
+                                : () async {
+                                    setState(() {
+                                      _checkingUpdate = true;
+                                      _updateError = null;
+                                    });
+                                    try {
+                                      final result = await widget.updater
+                                          .checkForUpdate();
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _updateResult = result;
+                                        _installedVersion = result.installed;
+                                      });
+                                    } catch (e) {
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _updateResult = null;
+                                        _updateError = e.toString().replaceFirst(
+                                          RegExp(r'^[A-Za-z]+Exception:\s*'),
+                                          '',
+                                        );
+                                      });
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _checkingUpdate = false);
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(
+                              Icons.system_update_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _checkingUpdate
+                                  ? 'Prüfe Updates …'
+                                  : 'Nach Update suchen',
+                            ),
+                          ),
+                          if (_updateError != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _updateError!,
+                              style: const TextStyle(
+                                color: Colors.amberAccent,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ] else if (_updateResult != null) ...[
+                            const SizedBox(height: 8),
+                            if (_updateResult!.hasUpdate) ...[
+                              Text(
+                                'Neue Version verfügbar: v${_updateResult!.latest.buildName} (Build ${_updateResult!.latest.buildNumber})',
+                                style: const TextStyle(
+                                  color: lime,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: () async {
+                                  final ok = await widget.updater.openDownload(
+                                    _updateResult!.latest,
+                                  );
+                                  if (!ok && mounted) {
+                                    setState(() {
+                                      _updateError =
+                                          'Download-Link konnte nicht geöffnet werden.';
+                                    });
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('APK herunterladen'),
+                              ),
+                            ] else
+                              Text(
+                                'Aktuell (v${_updateResult!.latest.buildName}, Build ${_updateResult!.latest.buildNumber}).',
+                                style: const TextStyle(
+                                  color: lime,
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -1747,11 +1871,6 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Future<void> _openSettings() async {
     final controller = TextEditingController(text: widget.cast.appId);
     String? errorText;
-    InstalledAppVersion? installedVersion;
-    bool versionLoadStarted = false;
-    bool checkingUpdate = false;
-    UpdateCheckResult? updateResult;
-    String? updateError;
     final selectedId = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1759,15 +1878,6 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final currentId = widget.cast.appId;
-          if (widget.updater.isAndroid && !versionLoadStarted) {
-            versionLoadStarted = true;
-            unawaited(
-              widget.updater.getInstalledVersion().then((v) {
-                if (!ctx.mounted) return;
-                setSheetState(() => installedVersion = v);
-              }),
-            );
-          }
           return SafeArea(
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
@@ -1919,101 +2029,6 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                       ),
                     ],
                   ),
-                  ],
-                  if (widget.updater.isAndroid) ...[
-                    const Divider(height: 24),
-                    const Text(
-                      'App-Update (Android)',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      installedVersion == null
-                          ? 'Installierte Version wird gelesen …'
-                          : 'Installiert: v${installedVersion!.versionName} (Build ${installedVersion!.buildNumber})',
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: checkingUpdate
-                          ? null
-                          : () async {
-                              setSheetState(() {
-                                checkingUpdate = true;
-                                updateError = null;
-                              });
-                              try {
-                                final result = await widget.updater
-                                    .checkForUpdate();
-                                if (!ctx.mounted) return;
-                                setSheetState(() {
-                                  updateResult = result;
-                                  installedVersion = result.installed;
-                                });
-                              } catch (e) {
-                                if (!ctx.mounted) return;
-                                setSheetState(() {
-                                  updateResult = null;
-                                  updateError = e.toString().replaceFirst(
-                                    RegExp(r'^[A-Za-z]+Exception:\s*'),
-                                    '',
-                                  );
-                                });
-                              } finally {
-                                if (ctx.mounted) {
-                                  setSheetState(() => checkingUpdate = false);
-                                }
-                              }
-                            },
-                      icon: const Icon(Icons.system_update_rounded, size: 18),
-                      label: Text(
-                        checkingUpdate
-                            ? 'Prüfe Updates …'
-                            : 'Nach Update suchen',
-                      ),
-                    ),
-                    if (updateError != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        updateError!,
-                        style: const TextStyle(
-                          color: Colors.amberAccent,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ] else if (updateResult != null) ...[
-                      const SizedBox(height: 8),
-                      if (updateResult!.hasUpdate) ...[
-                        Text(
-                          'Neue Version verfügbar: v${updateResult!.latest.buildName} (Build ${updateResult!.latest.buildNumber})',
-                          style: const TextStyle(
-                            color: lime,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        FilledButton.icon(
-                          onPressed: () async {
-                            final ok = await widget.updater.openDownload(
-                              updateResult!.latest,
-                            );
-                            if (!ok && ctx.mounted) {
-                              setSheetState(() {
-                                updateError =
-                                    'Download-Link konnte nicht geöffnet werden.';
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.download_rounded, size: 18),
-                          label: const Text('APK herunterladen'),
-                        ),
-                      ] else
-                        Text(
-                          'Aktuell (v${updateResult!.latest.buildName}, Build ${updateResult!.latest.buildNumber}).',
-                          style: const TextStyle(color: lime, fontSize: 12),
-                        ),
-                    ],
                   ],
                 ],
               ),

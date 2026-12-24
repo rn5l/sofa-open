@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-24 — App-Update-Bereich direkt unter „Mehr“
+
+- `[mobile]` `apps/mobile/lib/play_controller_page.dart`: **App-Update (Android)** inkl. Versionsanzeige und **Nach Update suchen** aus dem `Einstellungen`-Sheet direkt auf den Tab **Mehr** verschoben (`initState` lädt die installierte Version).
+- `[mobile]` `apps/mobile/test/play_controller_test.dart`: Widget-Test an den neuen Platz auf **Mehr** angepasst.
+- **Checks:** `flutter analyze && flutter test test/play_controller_test.dart` (`0` Issues, `26/26`) ✓
+
 ## 2026-12-24 — 3D-Quaternion-Schwungdetektor (`v0.5.0`) & Pendel-Richtung für Chip/Putt ([2026-12-24-quaternion-full-swing](plans/review/2026-12-24-quaternion-full-swing.md))
 
 - `[mobile]` `[swing]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.0'`): Neuer reiner Dart-3D-Quaternion-Pfad für **volle Schwünge** (`!putt && !chip`) mit echter Schaft-Minimum-Kontakterkennung (`shaftAngle`, eliminiert `+20..+110 ms` Nachlauf im Durchschwung) und 3×3-Kovarianz-Hauptachse (Jacobi-Eigenlösung) für Weltkoordinaten-Aushol- und Abschwung-Ebene. `deviationDeg` (Deadzone `4°`) misst die Abweichung der Abschwung-Ebene von der Kalibrierungsachse; `sideSpin` (Deadzone `6°`, voll bei `32°`) misst den Schwungpfad-Versatz zwischen Aushol- und Abschwung-Ebene statt roher `w.y`-Release-Spitzen. **Putt & Chip** behalten die Pendel-Richtungserkennung (`deviationDeg` aktiv) bei, `sideSpin` ist jetzt auch für Chips direkt `0`.

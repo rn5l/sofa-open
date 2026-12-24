@@ -1476,7 +1476,7 @@ void main() {
   });
 
   testWidgets(
-    'Settings sheet checks for Android update and launches APK download URL',
+    'Mehr tab checks for Android update and launches APK download URL',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1503,11 +1503,10 @@ void main() {
       await tester.tap(find.text('Mehr'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Einstellungen'),
+        find.text('App-Update (Android)'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Einstellungen'));
       await tester.pumpAndSettle();
 
       expect(find.text('App-Update (Android)'), findsOneWidget);
