@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-26 — Schlag vormerken, entspanntere Putt-Ausgangslage & Auto-Start im Schwunglabor
+
+- `[mobile]` `apps/mobile/lib/play_controller_page.dart`: **„Schlag aktivieren“** bleibt nach der Kalibrierung immer bedienbar. Tippt man den Knopf vor Erreichen der Ausgangslage, wird der Schlag vorgemerkt (`Ausgangslage · Abbrechen`) und automatisch scharfgeschaltet, sobald die Ausgangslage kurz ruhig gehalten wird (kein zweites Tippen nötig; abbrechbar und bei Schläger-/Griff-/Turnwechsel zurückgesetzt).
+- `[mobile]` `apps/mobile/lib/address_pose.dart`: Optionaler `relaxed`-Modus für **Putten & Chippen** (`tiltCos: 0,92 / 0,84`, `speed: 0,50`, `hold: 320 ms`, `grace: 500 ms`), damit kleine Handbewegungen beim Ansprechen die Bereitschaft nicht sofort abbrechen.
+- `[mobile]` `apps/mobile/lib/main.dart`: **Schwunglabor** aktiviert jeden Schwung standardmäßig automatisch (`Automatisch starten`-Schalter, per Abbrechen kurz pausierbar), behält die letzte Auswertung bis zum nächsten Ausholen sichtbar und lässt Schläger, Chip-Modus, Griff, Referenz und Neukalibrierung im Wartezustand bedienbar.
+- `[mobile]` `apps/mobile/test/widget_test.dart`, `play_controller_test.dart`: Tests für Auto-Arm im Schwunglabor, `relaxed`-Ausgangslage und vorgemerkten Live-Schlag ergänzt/angepasst.
+- **Checks:** `flutter analyze && flutter test` (`0` Issues, `52/52`) ✓
+
 ## 2026-12-24 — Ausgewogener Mittelweg für Richtung & Slice/Hook (`v0.5.2`)
 
 - `[swing]` `packages/swing/lib/swing.dart` (`detectorVersion: '0.5.2'`): Gewichtete **Treffpunkt-Rampe** (`0,4 + 1,2 × progress`) für `sideSpin` gleicht frühes Öffnen und spätes Release neutral aus (`14` Rohspuren: Ø `rr = -0,002`, `9/14` exakt `0,00`, Bereich `-0,39..+0,43` — kein Slice-Bias mehr, reagiert aber `4×` stärker nah am Treffpunkt!). Mittelweg bei den Deadzones: Richtung `3,0°` / Faktor `1,05×`, Spin `0,065` / Bereich `0,25`.

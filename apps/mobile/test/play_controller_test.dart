@@ -1581,4 +1581,80 @@ void main() {
       expect(find.text('Cast-Empfänger (Application ID)'), findsNothing);
     },
   );
+
+  testWidgets(
+    'Schlag aktivieren can be pre-armed before address pose and fires after settling',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({'play-input-mode': 'sensor'});
+      final prefs = await SharedPreferences.getInstance();
+      final samples = StreamController<Motion>.broadcast();
+      addTearDown(samples.close);
+      final cast = _MockCastBridge()..connected = true;
+      addTearDown(cast.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayControllerPage(
+            cast: cast,
+            prefs: prefs,
+            source: () => samples.stream,
+          ),
+        ),
+      );
+      cast.acceptGameMessage({
+        'golfGame': 1,
+        'type': 'snapshot',
+        'hole': 1,
+        'par': 3,
+        'turnId': 1,
+        'readyForShot': true,
+        'lie': 'green',
+        'clubId': 'pt',
+        'distance': 4.0,
+      });
+      await tester.pumpAndSettle();
+
+      var us = 0;
+      void feed(int count, double x, {V3 acceleration = const V3(0, 0, 9.81)}) {
+        for (var i = 0; i < count; i++) {
+          samples.add((
+            us: us += 10000,
+            gyro: V3(x, 0, 0),
+            acceleration: acceleration,
+          ));
+        }
+      }
+
+      // Calibrate rest + axis, then tilt away from address pose.
+      feed(95, 0);
+      feed(30, 1);
+      feed(45, 0, acceleration: const V3(0, 9.81, 0));
+      await tester.pump(const Duration(milliseconds: 120));
+
+      // Button must stay enabled even while not in address pose.
+      await tester.tap(find.text('Schlag aktivieren'));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Ausgangslage · Abbrechen'), findsOneWidget);
+      expect(find.text('Scharf · kurz in Ausgangslage'), findsOneWidget);
+
+      // Returning to address pose automatically promotes to the live shot.
+      feed(45, 0);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('Abbrechen'), findsOneWidget);
+
+      // Wait out the settle guard, then putt -> fires real shot with no second tap.
+      feed(25, 0);
+      feed(40, 0.7);
+      feed(30, -1.4);
+      await tester.pump(const Duration(milliseconds: 120));
+
+      final shots = cast.sentPayloads
+          .where((p) => p['command'] == 'shot')
+          .toList();
+      expect(shots, hasLength(1));
+      expect((shots.single['shot'] as Map)['club'], 'pt');
+    },
+  );
 }

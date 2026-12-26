@@ -143,6 +143,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Detector _detector = Detector();
   AddressPose _address = AddressPose();
   bool _practiceSwing = false;
+  bool _liveShotQueued = false;
   SwingResult? _practiceResult;
   bool _labOpen = false;
   String? _calibratedPlayerKey;
@@ -342,9 +343,10 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _lastTurn = -1;
         return;
       }
-      if (!cast.canShoot && (_isSwinging || _practiceSwing)) {
+      if (!cast.canShoot && (_isSwinging || _practiceSwing || _liveShotQueued)) {
         _detector.cancel();
         _practiceSwing = false;
+        _liveShotQueued = false;
         _practiceResult = null;
       }
       if (_lastTurn != cast.turnId ||
@@ -435,6 +437,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _lastPaintUs = 0;
     _calibratedPlayerKey = null;
     _practiceSwing = false;
+    _liveShotQueued = false;
     _practiceResult = null;
   }
 
@@ -450,6 +453,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _detector = Detector();
     _address = AddressPose();
     _practiceSwing = false;
+    _liveShotQueued = false;
     _practiceResult = null;
     var saved = _playerCalibrations[key];
     if (saved == null) {
@@ -535,7 +539,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     }
     if (_motionSub == null) return 'Sensoren starten für Schwung';
     if (_practiceResult != null) {
-      return 'Probe · ${(_power(_practiceResult!.power) * 100).round()} % · ${_address.ready ? 'erneut ausholen' : 'zurück in Position'}';
+      return _liveShotQueued
+          ? 'Scharf · kurz in Ausgangslage'
+          : 'Probe · ${(_power(_practiceResult!.power) * 100).round()} % · ${_address.ready ? 'erneut ausholen' : 'zurück in Position'}';
+    }
+    if (_liveShotQueued) {
+      return 'Scharf · kurz in Ausgangslage';
     }
     switch (_detector.phase) {
       case Phase.rest:
@@ -546,7 +555,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
       case Phase.contact:
         return _address.ready
             ? 'Bereit · Schlag aktivieren'
-            : 'Zur Ansprechposition zurück';
+            : 'Ausgangslage einnehmen oder aktivieren';
       case Phase.armed:
         return _practiceSwing
             ? 'Probeschwung · bereit'
@@ -654,6 +663,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           sample.gyro,
           sample.acceleration,
           _waitingForPractice ? Phase.ready : prevPhase,
+          relaxed: _isShortGame,
         );
         if (_waitingForPractice && !_address.ready) {
           _detector.cancel();
@@ -676,6 +686,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             _practiceSwing = false;
             _practiceResult = hit;
           } else if (widget.cast.canShoot) {
+            _liveShotQueued = false;
             unawaited(
               widget.cast.sendShot(
                 clubId: _club.id,
@@ -695,7 +706,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
             _address.ready &&
             (_detector.phase == Phase.ready ||
                 _detector.phase == Phase.contact)) {
-          _arm(practice: true);
+          if (_liveShotQueued) {
+            _liveShotQueued = false;
+            _arm(practice: false, ignoreMotionUs: 180000);
+          } else {
+            _arm(practice: true);
+          }
         }
         final phaseChanged =
             prevPhase != _detector.phase || wasReady != _address.ready;
@@ -721,26 +737,32 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     _syncLiveState(force: true);
   }
 
-  void _arm({required bool practice}) {
+  void _arm({required bool practice, int? ignoreMotionUs}) {
     _practiceSwing = practice;
     _detector.arm(
       putt: _isPutt,
       chip: _isChip,
       left: _leftHanded,
       fullAngleDeg: _referenceDeg,
-      ignoreMotionUs: practice ? 250000 : 0,
+      ignoreMotionUs: ignoreMotionUs ?? (practice ? 250000 : 0),
     );
   }
 
   void _armOrCancel() {
     if (!widget.cast.canShoot || (_practiceSwing && _isSwinging)) return;
-    final cancel = _isSwinging;
+    final cancel = _liveShotQueued || _isSwinging;
     setState(() {
       _detector.cancel();
       _practiceSwing = false;
       _practiceResult = null;
-      if (!cancel && _address.ready) {
+      if (cancel) {
+        _liveShotQueued = false;
+      } else if (_address.ready) {
         _arm(practice: false);
+        HapticFeedback.selectionClick();
+      } else {
+        // Pre-arm: switches cleanly into the live shot once address pose is held.
+        _liveShotQueued = true;
         HapticFeedback.selectionClick();
       }
     });
@@ -765,6 +787,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _detector.cancel();
         _practiceSwing = false;
       }
+      _liveShotQueued = false;
       _clubIdx = _neighborIndex(delta);
       _spinMode = _effectiveSpinMode(_spinMode);
       _practiceResult = null;
@@ -2065,6 +2088,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   void _setLeft(bool value) {
     if (_isSwinging) return;
     setState(() {
+      _liveShotQueued = false;
       _leftHanded = value;
       if (_motionSub != null) _loadPlayerCalibration();
     });
@@ -2432,7 +2456,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                 ),
               ),
               child: Text(
-                swinging
+                _liveShotQueued
+                    ? 'Ausgangslage · Abbrechen'
+                    : swinging
                     ? (_practiceSwing ? 'Probeschwung' : 'Abbrechen')
                     : 'Schlag aktivieren',
                 style: const TextStyle(
@@ -2533,10 +2559,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
         _waitingForPractice ||
         _detector.phase == Phase.ready ||
         _detector.phase == Phase.contact;
+    final calibrated =
+        _motionSub != null &&
+        _detector.phase != Phase.rest &&
+        _detector.phase != Phase.learn;
     final canArm =
         cast.canShoot &&
-        _motionSub != null &&
-        ((swinging && !_practiceSwing) || (ready && _address.ready));
+        calibrated &&
+        ((swinging && !_practiceSwing) || _liveShotQueued || ready);
     final enabled = cast.canShoot && !swinging && !_saving;
     final lie =
         const {

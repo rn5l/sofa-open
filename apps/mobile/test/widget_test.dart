@@ -50,27 +50,19 @@ void main() {
       'Probeschwung starten',
     );
     expect(tester.widget<FilledButton>(swingButton).onPressed, isNull);
+    // Settling at address pose auto-arms the swing in SensorLab.
     feed(55, 0);
     await tester.pump();
     await tester.pump();
-    await Scrollable.ensureVisible(
-      tester.element(swingButton),
-      alignment: 0.55,
-    );
+    expect(find.text('Bereit · abbrechen'), findsOneWidget);
+    // Wait out the 250ms auto-arm settle guard before starting backswing.
+    feed(30, 0);
     await tester.pump();
-    final thumb = await tester.startGesture(tester.getCenter(swingButton));
-    feed(8, 2, acceleration: const V3(0, 9.81, 0));
-    await tester.pump();
-    expect(tester.widget<FilledButton>(swingButton).onPressed, isNotNull);
-    await thumb.up();
-    feed(7, 2);
-    feed(6, 0);
-    await tester.pump();
-    expect(find.text('Versuch abbrechen'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Ausholreserve'), -120);
     feed(70, 1);
     await tester.pump();
     await tester.pump();
+    expect(find.text('Versuch abbrechen'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Ausholreserve'), -120);
     expect(find.text('Ausholreserve'), findsOneWidget);
     expect(find.text('31 %'), findsOneWidget);
     feed(45, -2);
@@ -91,17 +83,12 @@ void main() {
     final row = jsonDecode(prefs.getStringList('swings-v1')!.single);
     expect(row['referenceDeg'], 130);
     expect(row['selectedAsReference'], true);
+    // Returning to address automatically arms the next swing while keeping the readout.
     feed(55, 0);
     await tester.pump();
-
     await tester.pump();
-    await tester.scrollUntilVisible(swingButton, -120);
-    await Scrollable.ensureVisible(tester.element(swingButton), alignment: 0.5);
-    await tester.pump();
-    await tester.tap(swingButton);
-    await tester.pump();
-    await tester.scrollUntilVisible(find.text('0 %'), -160);
-    expect(find.text('0 %'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bereit · abbrechen'), -120);
+    expect(find.text('Bereit · abbrechen'), findsOneWidget);
     await samples.close();
   });
 
@@ -159,6 +146,29 @@ void main() {
       us += 200000;
       feed(1, V3.zero, neutral, Phase.ready);
       expect(pose.ready, isFalse);
+
+      // Relaxed mode (putting/chipping) keeps ready through small tilts.
+      final slightTilt = const V3(0.45, 0, 0.89).scaled(9.81);
+      for (var i = 0; i < 40; i++) {
+        pose.update(
+          us += 10000,
+          const V3(0.3, 0, 0),
+          neutral,
+          Phase.ready,
+          relaxed: true,
+        );
+      }
+      expect(pose.ready, isTrue);
+      for (var i = 0; i < 45; i++) {
+        pose.update(
+          us += 10000,
+          V3.zero,
+          slightTilt,
+          Phase.ready,
+          relaxed: true,
+        );
+      }
+      expect(pose.ready, isTrue);
     },
   );
 

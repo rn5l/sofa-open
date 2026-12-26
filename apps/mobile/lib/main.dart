@@ -78,6 +78,8 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
   Detector detector = Detector();
   String club = 'iron';
   bool chipMode = false;
+  bool autoArm = true;
+  bool _manualPaused = false;
   bool left = false;
   int turn = 0, lastPaint = 0;
   final session = DateTime.now().microsecondsSinceEpoch.toString();
@@ -184,6 +186,7 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
     detector = Detector();
     address = AddressPose();
     calibrationConfirmed = false;
+    _manualPaused = false;
     history.clear();
     previousUs = null;
     lastPaint = 0;
@@ -231,12 +234,37 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
     _listenSensors();
   }
 
+  void _armSwing({required bool automatic}) {
+    turn++;
+    saved = null;
+    trace = null;
+    if (!automatic) result = null;
+    detector.arm(
+      putt: putt,
+      chip: chip,
+      left: left,
+      fullAngleDeg: reference,
+      ignoreMotionUs: automatic ? 250000 : 120000,
+    );
+  }
+
   void _listenSensors() {
     subscription = widget.source().listen(
       (sample) {
         final previous = detector.phase;
         final wasReady = address.ready;
-        address.update(sample.us, sample.gyro, sample.acceleration, previous);
+        final waitingArmed = previous == Phase.armed;
+        address.update(
+          sample.us,
+          sample.gyro,
+          sample.acceleration,
+          waitingArmed ? Phase.ready : previous,
+          relaxed: putt || chip,
+        );
+        if (!address.ready) _manualPaused = false;
+        if (waitingArmed && autoArm && !address.ready) {
+          detector.cancel();
+        }
         final hit = detector.sample(
           sample.us,
           sample.gyro,
@@ -280,6 +308,14 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
           saveLog();
           HapticFeedback.lightImpact();
         }
+        if (autoArm &&
+            !_manualPaused &&
+            !writing &&
+            address.ready &&
+            (detector.phase == Phase.ready ||
+                detector.phase == Phase.contact)) {
+          _armSwing(automatic: true);
+        }
         if (sample.us - lastPaint >= 50000 ||
             previous != detector.phase ||
             wasReady != address.ready) {
@@ -299,8 +335,15 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final active = subscription != null;
+    final inMotion =
+        active &&
+        (detector.phase == Phase.backswing ||
+            detector.phase == Phase.downswing);
+    final waitingArmed = active && detector.phase == Phase.armed;
     final ready =
-        detector.phase == Phase.ready || detector.phase == Phase.contact;
+        waitingArmed ||
+        detector.phase == Phase.ready ||
+        detector.phase == Phase.contact;
     final swinging =
         active &&
         detector.phase.index >= Phase.armed.index &&
@@ -308,7 +351,9 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
     final hint = !active
         ? (message.isEmpty ? 'Sensoren starten' : message)
         : ready
-        ? address.ready
+        ? waitingArmed
+              ? 'Bereit · jetzt ausholen'
+              : address.ready
               ? 'Bereit zum Schwung'
               : 'Zur Ausgangslage zurück'
         : prompts[detector.phase]!;
@@ -366,7 +411,7 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                               ),
                             ),
                             TextButton(
-                              onPressed: swinging ? null : start,
+                              onPressed: inMotion ? null : start,
                               child: const Text('Neu kalibrieren'),
                             ),
                           ],
@@ -402,16 +447,16 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
             LayoutBuilder(
               builder: (context, constraints) {
                 final meter = SwingMeter(
-                  power: swinging
+                  power: inMotion
                       ? detector.powerCeiling
                       : result?['power'] as double?,
-                  deviation: swinging
+                  deviation: inMotion
                       ? detector.deviationDeg
                       : result?['deviationDeg'] as double?,
-                  spin: swinging
+                  spin: inMotion
                       ? detector.sideSpin
                       : result?['sideSpin'] as double?,
-                  live: swinging,
+                  live: inMotion,
                 );
                 final sensors = LabCard(
                   title: 'Sensordaten',
@@ -475,28 +520,26 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                   ),
                 ),
                 onPressed: swinging
-                    ? () => setState(detector.cancel)
+                    ? () => setState(() {
+                        _manualPaused = true;
+                        detector.cancel();
+                      })
                     : active && ready && address.ready && !writing
                     ? () {
                         if (!address.ready) return;
                         setState(() {
-                          turn++;
-                          saved = null;
-                          trace = null;
-                          result = null;
-                          detector.arm(
-                            putt: putt,
-                            chip: chip,
-                            left: left,
-                            fullAngleDeg: reference,
-                            ignoreMotionUs: 120000,
-                          );
+                          _manualPaused = false;
+                          _armSwing(automatic: false);
                         });
                         HapticFeedback.heavyImpact();
                       }
                     : null,
                 child: Text(
-                  swinging ? 'Versuch abbrechen' : 'Probeschwung starten',
+                  inMotion
+                      ? 'Versuch abbrechen'
+                      : waitingArmed
+                      ? 'Bereit · abbrechen'
+                      : 'Probeschwung starten',
                   style: const TextStyle(
                     fontSize: 23,
                     fontWeight: FontWeight.w700,
@@ -512,9 +555,12 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                     (entry) => ChoiceChip(
                       label: Text(entry.value),
                       selected: club == entry.key,
-                      onSelected: swinging
+                      onSelected: inMotion
                           ? null
-                          : (_) => setState(() => club = entry.key),
+                          : (_) => setState(() {
+                              if (waitingArmed) detector.cancel();
+                              club = entry.key;
+                            }),
                     ),
                   )
                   .toList(),
@@ -527,15 +573,33 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                   'Nutzt Richtungserkennung wie beim Putten, kürzerer Ausholweg',
                 ),
                 value: chipMode,
-                onChanged: swinging
+                onChanged: inMotion
                     ? null
-                    : (value) => setState(() => chipMode = value),
+                    : (value) => setState(() {
+                        if (waitingArmed) detector.cancel();
+                        chipMode = value;
+                      }),
               ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Automatisch starten'),
+              subtitle: const Text(
+                'Aktiviert jeden Schwung in der Ausgangslage selbstständig',
+              ),
+              value: autoArm,
+              onChanged: inMotion
+                  ? null
+                  : (value) => setState(() {
+                      autoArm = value;
+                      _manualPaused = false;
+                      if (!value && waitingArmed) detector.cancel();
+                    }),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Linkshändig'),
               value: left,
-              onChanged: swinging
+              onChanged: inMotion
                   ? null
                   : (value) => setState(() {
                       left = value;
@@ -572,17 +636,20 @@ class _SensorLabState extends State<SensorLab> with WidgetsBindingObserver {
                   divisions: (maxAngle - minAngle).round(),
                   value: reference,
                   label: '${reference.round()}°',
-                  onChanged: swinging
+                  onChanged: inMotion
                       ? null
-                      : (value) => setState(() => references[profile] = value),
-                  onChangeEnd: swinging ? null : saveReference,
+                      : (value) => setState(() {
+                          if (waitingArmed) detector.cancel();
+                          references[profile] = value;
+                        }),
+                  onChangeEnd: inMotion ? null : saveReference,
                 ),
                 const Text(
                   'Oder spiele einen für dich vollen Probeschwung und übernimm seinen Winkel.',
                 ),
               ],
             ),
-            if (!swinging && log.isNotEmpty) _accuracyPanel(),
+            if (!inMotion && log.isNotEmpty) _accuracyPanel(),
             if (result case final r?) ...[
               const Divider(height: 32),
               Text(
