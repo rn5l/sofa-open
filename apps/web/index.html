@@ -55,8 +55,13 @@ canvas{width:100%;height:85vh;background:#214d3d;border-radius:2vw}
 <script src="./receiver.js"></script>
 <script src="./golf-cast.js"></script>
 <script>
-if (navigator.userAgent.includes('CrKey')) {
+const isTvApp = new URLSearchParams(location.search).has('tvapp');
+if (navigator.userAgent.includes('CrKey') || isTvApp) {
   document.getElementById('desktop-links').hidden = true;
+}
+if (isTvApp) {
+  document.getElementById('ws-label').textContent = 'Raumcode · Handy-Controller';
+  document.getElementById('ws-hint').textContent = 'Mit iPhone oder Android scannen · kein Cast nötig';
 }
 
 const hasCast = Boolean(window.cast && cast.framework && cast.framework.CastReceiverContext);

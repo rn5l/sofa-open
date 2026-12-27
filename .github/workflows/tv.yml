@@ -1,0 +1,242 @@
+name: Android TV App Build & Release
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "apps/tv/**"
+      - ".github/workflows/tv.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/tv/**"
+      - ".github/workflows/tv.yml"
+    tags:
+      - "tv-v*"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish signed TV APK + tv-latest.json as GitHub Release"
+        type: boolean
+        required: false
+        default: true
+      build_name:
+        description: "Optional version name (defaults to 0.1.0)"
+        type: string
+        required: false
+        default: "0.1.0"
+      build_number:
+        description: "Optional monotonic build number (defaults to github.run_number)"
+        type: string
+        required: false
+        default: ""
+      tv_url:
+        description: "URL loaded by the Android TV wrapper"
+        type: string
+        required: false
+        default: "https://sofaopen.ludewig.us/?tvapp=1"
+
+permissions: {}
+
+jobs:
+  build-tv:
+    name: Build Android TV APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      build_name: ${{ steps.version.outputs.build_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      artifact_name: sofa-open-tv-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Resolve version and URL
+        id: version
+        env:
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+          INPUT_TV_URL: ${{ inputs.tv_url }}
+        shell: bash
+        run: |
+          build_name="${INPUT_BUILD_NAME:-0.1.0}"
+          if [[ -n "$INPUT_BUILD_NUMBER" ]]; then
+            build_number="$INPUT_BUILD_NUMBER"
+          else
+            build_number="$GITHUB_RUN_NUMBER"
+          fi
+          if ! [[ "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::build_number must be a positive integer (got '${build_number}')."
+            exit 1
+          fi
+          tv_url="${INPUT_TV_URL:-https://sofaopen.ludewig.us/?tvapp=1}"
+          if [[ "$tv_url" != https://* ]]; then
+            echo "::error::tv_url must start with https:// (got '${tv_url}')."
+            exit 1
+          fi
+          echo "build_name=${build_name}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "tv_url=${tv_url}" >> "$GITHUB_OUTPUT"
+          echo "Resolved TV build: ${build_name}+${build_number} (${tv_url})"
+
+      - name: Build debug APK (PR check)
+        if: github.event_name == 'pull_request'
+        working-directory: apps/tv
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          TV_URL: ${{ steps.version.outputs.tv_url }}
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PtvVersionName="$BUILD_NAME" \
+            -PtvVersionCode="$BUILD_NUMBER" \
+            -PsofaOpenTvUrl="$TV_URL"
+
+      - name: Configure Android release signing
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          missing=()
+          [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -z "$ANDROID_KEY_ALIAS" ]] && missing+=("ANDROID_KEY_ALIAS")
+          [[ -z "$ANDROID_KEY_PASSWORD" ]] && missing+=("ANDROID_KEY_PASSWORD")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing required Android signing secret(s): ${missing[*]}"
+            exit 1
+          fi
+
+          keystore_path="${RUNNER_TEMP}/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+
+          cat > apps/tv/key.properties <<EOF
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${keystore_path}
+          EOF
+          chmod 600 apps/tv/key.properties
+
+      - name: Build signed Android TV release APK
+        if: github.event_name != 'pull_request'
+        working-directory: apps/tv
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          TV_URL: ${{ steps.version.outputs.tv_url }}
+        shell: bash
+        run: |
+          ./gradlew :app:assembleRelease \
+            -PtvVersionName="$BUILD_NAME" \
+            -PtvVersionCode="$BUILD_NUMBER" \
+            -PsofaOpenTvUrl="$TV_URL"
+
+          out_dir="${RUNNER_TEMP}/tv-artifacts"
+          mkdir -p "$out_dir"
+          cp app/build/outputs/apk/release/app-release.apk "$out_dir/sofa-open-tv-${BUILD_NAME}+${BUILD_NUMBER}.apk"
+
+          cert_info=$(keytool -printcert -jarfile "$out_dir/sofa-open-tv-${BUILD_NAME}+${BUILD_NUMBER}.apk")
+          if printf '%s' "$cert_info" | grep -q "CN=Android Debug"; then
+            echo "::error::TV APK is signed with the debug keystore!"
+            exit 1
+          fi
+          echo "Verified release signature for sofa-open-tv-${BUILD_NAME}+${BUILD_NUMBER}.apk."
+
+      - name: Upload TV APK artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sofa-open-tv-${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }}
+          path: ${{ runner.temp }}/tv-artifacts/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Clean up signing material
+        if: always()
+        shell: bash
+        run: rm -f apps/tv/key.properties "${RUNNER_TEMP}/upload-keystore.jks"
+
+  publish-tv-release:
+    name: Publish TV APK GitHub Release
+    needs: build-tv
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) ||
+      startsWith(github.ref, 'refs/tags/tv-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download TV APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build-tv.outputs.artifact_name }}
+          path: ${{ runner.temp }}/tv-release-assets
+
+      - name: Publish GitHub Release with TV APK and tv-latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD_NAME: ${{ needs.build-tv.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.build-tv.outputs.build_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          assets_dir="${RUNNER_TEMP}/tv-release-assets"
+          versioned_apk="${assets_dir}/sofa-open-tv-${BUILD_NAME}+${BUILD_NUMBER}.apk"
+          stable_apk="${assets_dir}/sofa-open-tv.apk"
+          meta_json="${assets_dir}/tv-latest.json"
+
+          if [[ ! -f "$versioned_apk" ]]; then
+            echo "::error::Expected TV APK not found: ${versioned_apk}"
+            exit 1
+          fi
+
+          cp "$versioned_apk" "$stable_apk"
+          tag="tv-b${BUILD_NUMBER}"
+
+          ASSETS_DIR="$assets_dir" TAG="$tag" python3 -c '
+          import datetime, json, os
+          repo = os.environ["REPO"]
+          tag = os.environ["TAG"]
+          meta = {
+              "app": "sofa-open-tv",
+              "buildName": os.environ["BUILD_NAME"],
+              "buildNumber": int(os.environ["BUILD_NUMBER"]),
+              "tag": tag,
+              "commit": os.environ["COMMIT_SHA"],
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/sofa-open-tv.apk",
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          with open(os.path.join(os.environ["ASSETS_DIR"], "tv-latest.json"), "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+              f.write("\n")
+          '
+
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" "$versioned_apk" "$stable_apk" "$meta_json" --repo "$REPO" --clobber
+          else
+            gh release create "$tag" "$versioned_apk" "$stable_apk" "$meta_json" \
+              --repo "$REPO" \
+              --title "Sofa Open TV ${BUILD_NAME} (Build ${BUILD_NUMBER})" \
+              --notes "Eigenständige Android-TV-App (ohne Casting) mit QR-/WebSocket-Controller. Automatischer Download: https://github.com/${REPO}/releases/download/${tag}/sofa-open-tv.apk" \
+              --latest=false
+          fi

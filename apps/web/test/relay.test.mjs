@@ -27,6 +27,7 @@ test('Static server enforces MIME, caching, security headers, and 404 isolation'
   fs.writeFileSync(path.join(dir, 'version.json'), JSON.stringify({ sha: 'abc123' }));
   fs.writeFileSync(path.join(dir, 'assets', 'play-AbCdEf12.js'), 'console.log(1);');
   fs.writeFileSync(path.join(dir, 'assets', 'trees', 'PineTree_1.glb'), 'glTF');
+  fs.writeFileSync(path.join(dir, 'abendrunde.m4a'), 'ftypM4A ');
   fs.writeFileSync(path.join(dir, 'controller', 'index.html'), '<h1>Controller</h1>');
   fs.writeFileSync(path.join(dir, 'course-editor.html'), '<h1>Hidden</h1>');
 
@@ -69,6 +70,32 @@ test('Static server enforces MIME, caching, security headers, and 404 isolation'
     assert.equal(glb.status, 200);
     assert.equal(glb.headers.get('content-type'), 'model/gltf-binary');
     assert.equal(glb.headers.get('cache-control'), 'no-cache');
+    const glbEtag = glb.headers.get('etag');
+    assert.ok(glbEtag, 'expected ETag on .glb response');
+    assert.ok(glb.headers.get('last-modified'), 'expected Last-Modified on .glb response');
+
+    const glb304 = await fetch(`${base}/assets/trees/PineTree_1.glb`, {
+      headers: { 'If-None-Match': glbEtag },
+    });
+    assert.equal(glb304.status, 304);
+    assert.equal((await glb304.text()).length, 0);
+
+    const glbWeak304 = await fetch(`${base}/assets/trees/PineTree_1.glb`, {
+      headers: { 'If-None-Match': `W/${glbEtag}` },
+    });
+    assert.equal(glbWeak304.status, 304);
+
+    const glbIms304 = await fetch(`${base}/assets/trees/PineTree_1.glb`, {
+      headers: { 'If-Modified-Since': glb.headers.get('last-modified') },
+    });
+    assert.equal(glbIms304.status, 304);
+
+    const m4a = await fetch(`${base}/abendrunde.m4a`);
+    assert.equal(m4a.status, 200);
+    assert.equal(m4a.headers.get('content-type'), 'audio/mp4');
+    assert.ok(m4a.headers.get('etag'), 'expected ETag on .m4a response');
+
+    assert.equal(ver.headers.get('etag'), null, 'no-store response should omit ETag');
 
     assert.equal((await fetch(`${base}/course-editor.html`)).status, 404);
     assert.equal((await fetch(`${base}/avatar-editor.html`)).status, 404);

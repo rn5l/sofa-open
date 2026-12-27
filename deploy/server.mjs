@@ -23,6 +23,7 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
+  '.m4a': 'audio/mp4',
   '.otf': 'font/otf',
   '.ttf': 'font/ttf',
   '.woff': 'font/woff',
@@ -190,8 +191,36 @@ export function createServer({ publicDir = process.env.PUBLIC_DIR || '/app/publi
       }
 
       const ext = path.extname(candidate).toLowerCase();
+      const cacheControl = cacheControlFor(urlPath);
+      const etag = `"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}"`;
+      const lastModified = stats.mtime.toUTCString();
+
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-      res.setHeader('Cache-Control', cacheControlFor(urlPath));
+      res.setHeader('Cache-Control', cacheControl);
+
+      if (cacheControl !== 'no-store') {
+        res.setHeader('ETag', etag);
+        res.setHeader('Last-Modified', lastModified);
+
+        const ifNoneMatch = req.headers['if-none-match'];
+        let notModified = false;
+        if (typeof ifNoneMatch === 'string' && ifNoneMatch.trim().length > 0) {
+          notModified = ifNoneMatch
+            .split(',')
+            .map(part => part.trim().replace(/^W\//i, ''))
+            .some(tag => tag === etag || tag === '*');
+        } else if (typeof req.headers['if-modified-since'] === 'string') {
+          const ims = Date.parse(req.headers['if-modified-since']);
+          if (Number.isFinite(ims) && Math.floor(stats.mtimeMs / 1000) * 1000 <= ims) {
+            notModified = true;
+          }
+        }
+        if (notModified) {
+          res.statusCode = 304;
+          res.end();
+          return;
+        }
+      }
 
       if (method === 'HEAD') {
         res.setHeader('Content-Length', stats.size);

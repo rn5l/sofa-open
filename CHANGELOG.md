@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-27 — Android-TV-App (`apps/tv`) & HTTP-Caching (`ETag` / `304`) ([2026-12-27-android-tv-app](plans/review/2026-12-27-android-tv-app.md))
+
+- `[tools]` `[web]` `deploy/server.mjs`, `apps/web/test/relay.test.mjs`, `apps/web/index.html`: `.m4a`-MIME (`audio/mp4`) sowie `ETag` / `Last-Modified` / `If-None-Match` / `If-Modified-Since` → `304 Not Modified` für alle nicht-`no-store` Antworten ergänzt (deutlich flotterer Neustart auf TV/Chromecast bei unveränderten `.glb`-, Bild- und Audio-Assets). Bei `?tvapp=1` werden die Desktop-Links ausgeblendet und der QR-Hinweis ohne Cast-Verweis angezeigt.
+- `[tv]` `[tools]` `apps/tv/`: Eigenständige, Cast-freie Android-TV-Wrapper-APK (`us.ludewig.sofaopen.tv`, 986 KB Debug-APK) mit `LEANBACK_LAUNCHER`, `320×180`-TV-Banner, Querformat, Vollbild, `FLAG_KEEP_SCREEN_ON`, WebView-Disk-Cache (`LOAD_DEFAULT`), lokalem Cast-SDK-Intercept, D-Pad-tauglichem Offline-Retry-Overlay und Zurück-Dialog.
+- `[tools]` `.github/workflows/tv.yml`: Baut die signierte `sofa-open-tv.apk` mit den bestehenden Android-Signing-Secrets und veröffentlicht sie samt `tv-latest.json` als GitHub Release (`tv-b<N>`, `--latest=false`, damit `/releases/latest/download/sofa-open.apk` für die Handy-App unberührt bleibt).
+- **Checks:** `relay.test.mjs` (2/2 inkl. `ETag`/`304`/`.m4a`) ✓ · `npm run test:golf` (144 Carry-Fälle, 0 m, 8/8 Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `./gradlew :app:assembleDebug` (986 KB) ✓ · YAML-Syntax ✓ *(offen: Echttest auf Google TV der Eltern)*
+
 ## 2026-12-26 — Schlag vormerken, entspanntere Putt-Ausgangslage & Auto-Start im Schwunglabor
 
 - `[mobile]` `apps/mobile/lib/play_controller_page.dart`: **„Schlag aktivieren“** bleibt nach der Kalibrierung immer bedienbar. Tippt man den Knopf vor Erreichen der Ausgangslage, wird der Schlag vorgemerkt (`Ausgangslage · Abbrechen`) und automatisch scharfgeschaltet, sobald die Ausgangslage kurz ruhig gehalten wird (kein zweites Tippen nötig; abbrechbar und bei Schläger-/Griff-/Turnwechsel zurückgesetzt).

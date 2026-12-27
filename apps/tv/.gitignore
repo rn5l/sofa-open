@@ -1,0 +1,8 @@
+local.properties
+key.properties
+*.jks
+*.keystore
+.gradle/
+.kotlin/
+build/
+app/build/

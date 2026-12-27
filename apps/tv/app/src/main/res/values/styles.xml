@@ -1,0 +1,6 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">#09261E</item>
+        <item name="android:colorBackground">#09261E</item>
+    </style>
+</resources>

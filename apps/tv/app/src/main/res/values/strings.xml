@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Sofa Open TV</string>
+    <string name="offline_title">Verbindung fehlgeschlagen</string>
+    <string name="offline_message">Sofa Open konnte nicht geladen werden. WLAN-Verbindung prüfen – es wird automatisch erneut versucht.</string>
+    <string name="offline_retry">Erneut versuchen</string>
+    <string name="exit_title">Sofa Open TV beenden?</string>
+    <string name="exit_cancel">Abbrechen</string>
+    <string name="exit_confirm">Beenden</string>
+</resources>
