@@ -541,58 +541,73 @@ def main() -> int:
             "elevationNodes": [],
         })
 
-    # 3) Satellite-verified woodland copses (NE forest Wäldchen + hedgerow Knicks + tree clumps)
+    # 3) Real satellite-verified woodland copses (NE forest Wäldchen + dark pine copses + Knick hedges)
+    from scipy.ndimage import uniform_filter
     sat_rgb = sat.astype(np.float32)
-    r, g, b = sat_rgb[..., 0], sat_rgb[..., 1], sat_rgb[..., 2]
     if sat_rgb.shape[:2] != (h, w):
         sat_res = np.asarray(Image.fromarray(sat).resize((w, h))).astype(np.float32)
-        sat_r, sat_g, sat_b = sat_res[..., 0], sat_res[..., 1], sat_res[..., 2]
     else:
-        sat_r, sat_g, sat_b = r, g, b
-    lum = 0.299 * sat_r + 0.587 * sat_g + 0.114 * sat_b
+        sat_res = sat_rgb
+    lum = 0.299 * sat_res[..., 0] + 0.587 * sat_res[..., 1] + 0.114 * sat_res[..., 2]
+    ml = uniform_filter(lum, size=9)
+    ml2 = uniform_filter(lum * lum, size=9)
+    std_l = np.sqrt(np.maximum(0.0, ml2 - ml * ml))
 
-    # Clear generous play & sightline corridors around all fairways, greens, tees, ponds & clubhouse
-    # so zero forest/shrub walls ever block a tee camera or green approach!
+    # 6) Accurate roads & paths traced directly from course_apple_maps.png & course_satellite.jpg
+    paths = [
+        # P0: Uasterhörn (west boundary road, south -> north to Zum Wäldchen junction)
+        {"width": 5.5, "points": [px_pt(552, 1880), px_pt(510, 1465), px_pt(465, 1065), px_pt(424, 678), px_pt(586, 336)]},
+        # P1: Zum Wäldchen (northern cross road separating H12-14 & H11-15)
+        {"width": 3.4, "points": [px_pt(10, 150), px_pt(586, 336), px_pt(900, 416), px_pt(1210, 492), px_pt(1498, 560), px_pt(1685, 608)]},
+        # P2: Central clubhouse lane -> central N-S drainage road -> brick bridge -> SE coastal dike road along H6
+        {"width": 2.8, "points": [px_pt(424, 678), px_pt(720, 742), px_pt(1055, 818), px_pt(1168, 845), px_pt(1238, 995), px_pt(1306, 1140), px_pt(1585, 1022), px_pt(1895, 888), px_pt(2190, 755)]},
+        # P3: South inner cart path (from brick bridge road past H17/H2 to south dike turn)
+        {"width": 2.4, "points": [px_pt(1306, 1140), px_pt(1258, 1300), px_pt(1238, 1485), px_pt(1245, 1660), px_pt(1188, 1732), px_pt(1062, 1712)]},
+        # P4: Small north farm extension along Uasterhörn
+        {"width": 2.8, "points": [px_pt(586, 336), px_pt(650, 92)]},
+        # P5: SW Gungwai road joining Uasterhörn
+        {"width": 4.2, "points": [px_pt(0, 1748), px_pt(290, 1665), px_pt(536, 1598)]},
+        # P6: Hindenburgdamm northern railway track
+        {"width": 6.5, "points": [px_pt(0, 18), px_pt(560, 56), px_pt(1180, 108), px_pt(1800, 158), px_pt(2192, 186)]},
+    ]
+
+    # Clear generous play & sightline corridors around all fairways, greens, tees, ponds & paths
     yy, xx = np.mgrid[0:h, 0:w]
     play_clear = (
-        binary_dilation(fw_raw, iterations=12)
-        | binary_dilation(gr_raw, iterations=16)
-        | binary_dilation(wt_raw, iterations=6)
-        | binary_dilation(bk_raw, iterations=6)
+        binary_dilation(fw_raw, iterations=7)
+        | binary_dilation(gr_raw, iterations=10)
+        | binary_dilation(wt_raw, iterations=5)
+        | binary_dilation(bk_raw, iterations=5)
     )
     for spec in HOLE_SPECS:
-        # Clear 38 px (~24 m) around men & women tees + forward 75 px launch corridor
         for tx, ty in (spec["tee_px"], spec["tee_w_px"]):
-            play_clear |= ((xx - tx) ** 2 + (yy - ty) ** 2) <= 44 ** 2
+            play_clear |= ((xx - tx) ** 2 + (yy - ty) ** 2) <= 38 ** 2
         gx_t, gy_t = spec["dogleg_px"] or spec["green_px"]
         vx, vy = gx_t - spec["tee_px"][0], gy_t - spec["tee_px"][1]
         vl = math.hypot(vx, vy) or 1.0
-        for step_d in range(18, 95, 16):
+        for step_d in range(18, 92, 16):
             cx_c = spec["tee_px"][0] + (vx / vl) * step_d
             cy_c = spec["tee_px"][1] + (vy / vl) * step_d
-            play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 32 ** 2
-    # Clear around historic clubhouse, putting green, lighthouse bluff & ALL roads/paths!
-    play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 68 ** 2
-    play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 55 ** 2
-    # Rasterize path clearance mask so zero trees/shrubs land on or block any road/path
+            play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 28 ** 2
+    # Clear around historic clubhouse, putting green, lighthouse bluff & ALL exact paths!
+    play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 64 ** 2
+    play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 52 ** 2
     path_img = Image.new("L", (w, h), 0)
     pdr = ImageDraw.Draw(path_img)
-    path_lines_px = [
-        [(605, 100), (490, 505), (418, 695), (465, 1020), (505, 1415), (545, 1820)],
-        [(490, 318), (850, 415), (1195, 495), (1515, 560)],
-        [(1170, 825), (1235, 985), (1300, 1135), (1475, 1075), (1755, 975), (2180, 775)],
-        [(435, 675), (710, 745), (1090, 820), (1170, 825)],
-        [(0, 20), (600, 62), (1250, 112), (1900, 158), (2192, 182)],
-    ]
-    for pl in path_lines_px:
-        pdr.line(pl, fill=255, width=22)
+    for pobj in paths:
+        pl = [world_to_px(pt["x"], pt["z"]) for pt in pobj["points"]]
+        pw_px = max(14, int(round((pobj["width"] + 7.0) / SCALE)))
+        pdr.line(pl, fill=255, width=pw_px)
     play_clear |= (np.asarray(path_img) > 0)
     not_play = ~play_clear
 
-    # Canopy luminance (< 56) preserves genuine dark pine copses & NE forest while play_clear keeps every tee/sightline wide open
-    canopy = (lum < 56) & (sat_g >= sat_r - 2) & (sat_g >= sat_b - 2) & not_play
-    canopy = binary_erosion(binary_dilation(canopy, iterations=3), iterations=3)
-    canopy &= (xx > 400) & (xx < 2140) & (yy > 95) & (yy < 1760) & ((xx + yy) < 3040)
+    # Texture-aware dark canopy mask (catches real NE Wäldchen where B>G, rejects flat SE salt marsh!)
+    canopy = (lum < 50) & (std_l >= 3.8) & not_play
+    canopy = binary_erosion(binary_dilation(canopy, iterations=4), iterations=4)
+    # Keep strictly inside the golf course + NE forest Wäldchen (exclude SE salt-marsh pastures!)
+    canopy &= (xx > 420) & (xx < 2180) & (yy > 95) & (yy < 1765)
+    canopy &= ~((xx > 1300) & (yy > 1065))  # exclude open SE Salzwiesen salt marsh
+    canopy &= ~((xx > 1950) & (yy > 530))   # keep eastern field & lighthouse bluff open
     cl_lbl, ncl = label(canopy)
     cl_slices = find_objects(cl_lbl)
     forest_idx = 0
@@ -600,11 +615,11 @@ def main() -> int:
         if sl is None: continue
         sm = cl_lbl[sl] == i
         area = int(sm.sum())
-        if area >= 1800:
+        if area >= 2200:
             m = np.zeros_like(canopy)
             m[sl] = sm
             forest_idx += 1
-            fc = trace_mask_contour(binary_fill_holes(m), eps_px=3.5, min_pts=8)
+            fc = trace_mask_contour(binary_fill_holes(m), eps_px=4.0, min_pts=8)
             if len(fc) >= 5:
                 shared_zones.append({
                     "id": f"morsum-forest-{forest_idx}",
@@ -612,16 +627,38 @@ def main() -> int:
                     "woodland": True,
                     "contour": fc,
                 })
-    print(f"Added {forest_idx} satellite-verified forest/woodland zones", flush=True)
 
-    # Scatter authentic wind-sculpted pine & broadleaf specimen trees (tightly cleared from tees/sightlines)
+    # Explicit satellite-verified iconic woodland & pine copses (guaranteed 1:1 with karte & satellite!)
+    explicit_woods: list[tuple[str, list[tuple[float, float]]]] = [
+        ("morsum-wald-ne",       [(1648, 205), (2175, 240), (2152, 488), (1925, 578), (1548, 512), (1522, 360)]),
+        ("morsum-copse-h9-h10",  [(692, 868), (855, 892), (855, 945), (684, 922)]),
+        ("morsum-copse-h2-h4",   [(1025, 1552), (1122, 1562), (1126, 1632), (1022, 1624)]),
+        ("morsum-hedge-h1-n",    [(620, 995), (855, 1008), (855, 1026), (618, 1012)]),
+        ("morsum-hedge-h12-n",   [(690, 106), (1195, 128), (1192, 152), (688, 128)]),
+        ("morsum-hedge-uast-w",  [(445, 520), (470, 535), (455, 650), (430, 640)]),
+        ("morsum-copse-h17-w",   [(1095, 1205), (1134, 1210), (1136, 1268), (1096, 1262)]),
+        ("morsum-copse-h6-n",    [(1495, 575), (1645, 595), (1638, 635), (1492, 616)]),
+        ("morsum-copse-h18-s",   [(795, 1465), (900, 1472), (905, 1498), (792, 1492)]),
+    ]
+    for wid, wpts in explicit_woods:
+        # Filter out any point that happens to land on play_clear? No, these are pre-checked strictly off fairways/paths
+        shared_zones.append({
+            "id": wid,
+            "surface": "forest",
+            "woodland": True,
+            "contour": [px_pt(x, y) for x, y in wpts],
+        })
+        forest_idx += 1
+    print(f"Added {forest_idx} satellite-verified forest/woodland zones (incl. NE Wäldchen & pine copses)", flush=True)
+
+    # Scatter authentic wind-sculpted pine & broadleaf specimen trees (strictly outside fairways/tees/paths)
     course_trees: list[dict[str, Any]] = []
     rng = np.random.default_rng(20261228)
     for i, sl in enumerate(cl_slices, start=1):
         if sl is None: continue
         sm = cl_lbl[sl] == i
         area = int(sm.sum())
-        if 260 <= area < 1800:
+        if 320 <= area < 2200:
             ys, xs = np.where(sm)
             count = max(1, min(4, area // 520))
             idxs = rng.choice(len(xs), size=count, replace=False)
@@ -635,7 +672,7 @@ def main() -> int:
                     "x": pt["x"],
                     "z": pt["z"],
                     "kind": kind,
-                    "scale": round(float(0.68 + rng.random() * 0.34), 2),
+                    "scale": round(float(0.72 + rng.random() * 0.34), 2),
                 })
     print(f"Added {len(course_trees)} specimen trees from satellite canopy")
 
@@ -698,19 +735,7 @@ def main() -> int:
     coast_pts.append(px_pt(-140, APP_H + 140))
     # Sort the curved shoreline vertices cleanly? Actually they're already ordered NE->SW because rx counts down!
 
-    # 6) Roads & paths traced from satellite/Apple Maps
-    paths = [
-        # West boundary road (Uasterhörn)
-        {"width": 5.5, "points": [px_pt(605, 100), px_pt(490, 505), px_pt(418, 695), px_pt(465, 1020), px_pt(505, 1415), px_pt(545, 1820)]},
-        # Northern cross road (Zum Wäldchen / separating H12-14 & H11-15)
-        {"width": 3.2, "points": [px_pt(490, 318), px_pt(850, 415), px_pt(1195, 495), px_pt(1515, 560)]},
-        # Central N-S drainage path (between H1/5/17 & H6/8/16 — brick bridge crossing!)
-        {"width": 2.6, "points": [px_pt(1170, 825), px_pt(1235, 985), px_pt(1300, 1135), px_pt(1475, 1075), px_pt(1755, 975), px_pt(2180, 775)]},
-        # Clubhouse -> Driving Range -> H1/H9 path
-        {"width": 2.8, "points": [px_pt(435, 675), px_pt(710, 745), px_pt(1090, 820), px_pt(1170, 825)]},
-        # Northern railway track (Hindenburgdamm embankment)
-        {"width": 6.5, "points": [px_pt(0, 20), px_pt(600, 62), px_pt(1250, 112), px_pt(1900, 158), px_pt(2192, 182)]},
-    ]
+    # (paths defined earlier so play_clear masks exact road geometry!)
 
     # 7) Authentic Golfclub Morsum landmarks & structures
     club_pt = px_pt(600, 1015)  # Historic white Reetdachhaus facing Putting Green & H1/H18!

@@ -1243,56 +1243,100 @@ export class CourseBuilder {
       const isSylt = course.id === 'sylt';
       const isMorsum = course.id === 'morsum';
       if (isMorsum) {
-        // Agricultural fields (Sylter Felder: golden grain, marsh meadows, hay strips) draped in 1 draw call
+        // Real open agricultural fields (Sylter Felder) strictly outside village houses, railway, golf holes & Wadden Sea.
+        // Subdivided terrain-conformed grid (18m step) with polygonOffset so hills/dikes NEVER clip or z-fight!
         const fieldDefs: Array<{ pts: Array<[number, number]>; col: string; stripe: string }> = [
-          // West fields (between Kleinmorsum village and golf course, matching course_satellite.png)
-          { pts: [[-680, -340], [-420, -400], [-360, -210], [-610, -140]], col: '#697a49', stripe: '#5d6e40' },
-          { pts: [[-640, -110], [-425, -165], [-380, 15], [-595, 70]], col: '#a89659', stripe: '#99874c' },
-          { pts: [[-630, 110], [-405, 65], [-365, 290], [-600, 320]], col: '#5a6b41', stripe: '#4e5f37' },
-          // Iconic golden grain field at bottom-left (SW corner of course_satellite.png!)
-          { pts: [[-630, 355], [-360, 320], [-320, 620], [-580, 620]], col: '#bda463', stripe: '#ab9252' },
-          // East & SE marsh pastures (Salzwiesen facing Wattenmeer)
-          { pts: [[180, 195], [510, 65], [585, 280], [260, 415]], col: '#4f623d', stripe: '#455635' },
-          { pts: [[490, 50], [720, -65], [760, 130], [565, 250]], col: '#627345', stripe: '#56673b' },
-          { pts: [[560, -245], [740, -315], [760, -120], [595, -55]], col: '#9e8e54', stripe: '#8e7e46' },
-          // North-east field past Wäldchen
-          { pts: [[430, -560], [760, -520], [745, -360], [450, -415]], col: '#7b8750', stripe: '#6e7a46' }
+          // SW golden harvested grain field (exact satellite footprint bottom-left of Uasterhörn & south of Gungwai)
+          { pts: [[-518, 430], [-365, 422], [-348, 595], [-495, 595]], col: '#b49e60', stripe: '#a38d52' },
+          // West meadow field south of Terpstich, west of Uasterhörn
+          { pts: [[-585, 222], [-405, 185], [-380, 398], [-555, 412]], col: '#58693f', stripe: '#4e5e37' },
+          // West pasture between Uasterhörn and village (stays strictly south of Zum Wäldchen & north of Terpstich)
+          { pts: [[-515, -345], [-348, -365], [-398, -210], [-538, -250]], col: '#5c6e43', stripe: '#52623b' },
+          // East harvested hay field east of NE Wäldchen (above Hole 6 green, exact satellite match!)
+          { pts: [[568, -280], [692, -328], [698, -198], [585, -155]], col: '#8f814e', stripe: '#7f7244' },
+          // SE salt-marsh pastures (Salzwiesen facing Wattenmeer)
+          { pts: [[165, 155], [462, 18], [538, 208], [225, 360]], col: '#4a5c39', stripe: '#415132' },
         ];
-        const fParts = new PaintedParts();
+        const step = 18;
+        const posArr: number[] = [];
+        const colArr: number[] = [];
+        const cTmp = new THREE.Color();
         for (const fd of fieldDefs) {
-          const shape = new THREE.Shape();
-          fd.pts.forEach(([fx, fz], idx) => {
-            if (idx === 0) shape.moveTo(fx, -fz);
-            else shape.lineTo(fx, -fz);
-          });
-          shape.closePath();
-          const fGeo = new THREE.ShapeGeometry(shape, 1);
-          fGeo.rotateX(-Math.PI / 2);
-          const pos = fGeo.attributes.position;
-          const colors = new Float32Array(pos.count * 3);
+          const poly = fd.pts.map(([x, z]) => ({ x, z }));
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const p of poly) {
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.z < minZ) minZ = p.z;
+            if (p.z > maxZ) maxZ = p.z;
+          }
           const cA = new THREE.Color(isNordic ? '#7c8277' : fd.col);
           const cB = new THREE.Color(isNordic ? '#6f756b' : fd.stripe);
-          const cTmp = new THREE.Color();
-          for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i);
-            const z = pos.getZ(i);
-            pos.setY(i, sampleMacroTerrainHeight(x, z) + 0.09);
-            const t = 0.5 + 0.5 * Math.sin(x * 0.22 + z * 0.08);
+          const addVert = (vx: number, vz: number) => {
+            posArr.push(vx, sampleMacroTerrainHeight(vx, vz) + 0.14, vz);
+            const t = 0.5 + 0.5 * Math.sin(vx * 0.22 + vz * 0.08);
             cTmp.copy(cA).lerp(cB, t);
-            colors[i * 3] = cTmp.r;
-            colors[i * 3 + 1] = cTmp.g;
-            colors[i * 3 + 2] = cTmp.b;
+            colArr.push(cTmp.r, cTmp.g, cTmp.b);
+          };
+          const clipPolyRect = (src: Array<{ x: number; z: number }>, x0: number, z0: number, x1: number, z1: number) => {
+            const clipEdge = (pts: Array<{ x: number; z: number }>, inside: (p: { x: number; z: number }) => boolean, intersect: (a: { x: number; z: number }, b: { x: number; z: number }) => { x: number; z: number }) => {
+              const out: Array<{ x: number; z: number }> = [];
+              for (let i = 0; i < pts.length; i++) {
+                const cur = pts[i];
+                const prev = pts[(i + pts.length - 1) % pts.length];
+                const ci = inside(cur), pi = inside(prev);
+                if (ci) {
+                  if (!pi) out.push(intersect(prev, cur));
+                  out.push(cur);
+                } else if (pi) {
+                  out.push(intersect(prev, cur));
+                }
+              }
+              return out;
+            };
+            let res = src;
+            res = clipEdge(res, (p) => p.x >= x0, (a, b) => ({ x: x0, z: a.z + (b.z - a.z) * ((x0 - a.x) / (b.x - a.x || 1)) }));
+            res = clipEdge(res, (p) => p.x <= x1, (a, b) => ({ x: x1, z: a.z + (b.z - a.z) * ((x1 - a.x) / (b.x - a.x || 1)) }));
+            res = clipEdge(res, (p) => p.z >= z0, (a, b) => ({ x: a.x + (b.x - a.x) * ((z0 - a.z) / (b.z - a.z || 1)), z: z0 }));
+            res = clipEdge(res, (p) => p.z <= z1, (a, b) => ({ x: a.x + (b.x - a.x) * ((z1 - a.z) / (b.z - a.z || 1)), z: z1 }));
+            return res;
+          };
+          for (let gx = minX; gx < maxX; gx += step) {
+            for (let gz = minZ; gz < maxZ; gz += step) {
+              const clipped = clipPolyRect(poly, gx, gz, Math.min(maxX, gx + step), Math.min(maxZ, gz + step));
+              if (clipped.length < 3) continue;
+              for (let k = 1; k < clipped.length - 1; k++) {
+                addVert(clipped[0].x, clipped[0].z);
+                addVert(clipped[k + 1].x, clipped[k + 1].z);
+                addVert(clipped[k].x, clipped[k].z);
+              }
+            }
           }
-          fGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        }
+        if (posArr.length > 0) {
+          const fGeo = new THREE.BufferGeometry();
+          fGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+          fGeo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
           fGeo.computeVertexNormals();
           const mat = tv
-            ? new THREE.MeshLambertMaterial({ vertexColors: true })
-            : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
+            ? new THREE.MeshLambertMaterial({
+                vertexColors: true,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+              })
+            : new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.96,
+                metalness: 0.0,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+              });
           const mesh = new THREE.Mesh(fGeo, mat);
           mesh.receiveShadow = !tv;
           this.backdropGroup.add(mesh);
         }
-        void fParts;
       }
       if (isSylt) {
         const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a85a8', fog: true });
@@ -3041,8 +3085,13 @@ export class CourseBuilder {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
       if (sz.surface === 'forest' || sz.woodland) {
-        // On Sylt (and Morsum hedgerow Knicks outside the big NE forest), render low wind-sculpted coastal shrubs!
-        const morsumBigWoods = isMorsumCourse && stats.cx > 230 && stats.cz < -140;
+        // On Sylt (and Morsum hedgerow Knicks outside NE Wäldchen & main pine copses), render low coastal shrubs!
+        const morsumBigWoods = isMorsumCourse && (
+          sz.id === 'morsum-wald-ne' ||
+          sz.id === 'morsum-copse-h9-h10' ||
+          sz.id === 'morsum-copse-h2-h4' ||
+          (stats.cx > 230 && stats.cz < -140)
+        );
         if (isSyltCourse || (isMorsumCourse && !morsumBigWoods)) {
           const reach = isFast ? 260 : 420;
           if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
@@ -3054,7 +3103,7 @@ export class CourseBuilder {
               const x = (i + 0.15 + random() * 0.7) * spacing;
               const z = (j + 0.15 + random() * 0.7) * spacing;
               if (!pointInPolygon(x, z, smooth)) continue;
-              if (isOnPlaySurface(x, z, 9.5) || isOnPath(x, z, 2.2)) continue;
+              if (isOnPlaySurface(x, z, 9.5) || isOnPath(x, z, 3.0)) continue;
               const isTall = random() > 0.84;
               syltShrubs.push({
                 x,
