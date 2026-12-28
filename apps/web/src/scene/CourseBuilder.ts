@@ -2999,6 +2999,42 @@ export class CourseBuilder {
     const syltShrubs: Array<{ x: number; y: number; z: number; rx: number; h: number; rz: number; yaw: number; colIdx: number }> = [];
     const isSyltCourse = getActiveCourse().id === 'sylt';
     const isMorsumCourse = getActiveCourse().id === 'morsum';
+    const course = getActiveCourse();
+    const allPaths = course.environment?.paths ?? [];
+    const segDistSq = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => {
+      const vx = bx - ax;
+      const vz = bz - az;
+      const l2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2));
+      const ex = px - (ax + t * vx);
+      const ez = pz - (az + t * vz);
+      return ex * ex + ez * ez;
+    };
+    const isOnPath = (px: number, pz: number, pad: number): boolean => {
+      for (const path of allPaths) {
+        const pts = path.points;
+        const r = (path.width ?? 3) * 0.5 + pad;
+        const r2 = r * r;
+        for (let k = 0; k < pts.length - 1; k++) {
+          if (segDistSq(px, pz, pts[k].x, pts[k].z, pts[k + 1].x, pts[k + 1].z) < r2) return true;
+        }
+      }
+      return false;
+    };
+    const isOnPlaySurface = (px: number, pz: number, teePad = 6.5): boolean => {
+      for (const h of course.holes) {
+        if (Math.hypot(px - h.teeMen.x, pz - h.teeMen.z) < teePad) return true;
+        if (Math.hypot(px - h.teeWomen.x, pz - h.teeWomen.z) < teePad) return true;
+        if (h.green.contour && h.green.contour.length >= 3 && pointInPolygon(px, pz, h.green.contour)) return true;
+        for (const fc of h.fairwayContours ?? []) {
+          if (fc.length >= 3 && pointInPolygon(px, pz, fc)) return true;
+        }
+        for (const b of h.bunkers) {
+          if (b.contour && b.contour.length >= 3 && pointInPolygon(px, pz, b.contour)) return true;
+        }
+      }
+      return false;
+    };
     const woodland = new WoodlandGrid();
     const rnd = mulberry32(4242);
     for (const sz of zones) {
@@ -3018,6 +3054,7 @@ export class CourseBuilder {
               const x = (i + 0.15 + random() * 0.7) * spacing;
               const z = (j + 0.15 + random() * 0.7) * spacing;
               if (!pointInPolygon(x, z, smooth)) continue;
+              if (isOnPlaySurface(x, z, 9.5) || isOnPath(x, z, 2.2)) continue;
               const isTall = random() > 0.84;
               syltShrubs.push({
                 x,
@@ -3075,6 +3112,7 @@ export class CourseBuilder {
         const wx = minX + rnd() * (maxX - minX);
         const wz = minZ + rnd() * (maxZ - minZ);
         if (!pointInPolygon(wx, wz, smooth)) continue;
+        if (isOnPlaySurface(wx, wz, 7.0) || isOnPath(wx, wz, 1.8)) continue;
         tufts.push({
           x: wx,
           y: this.sampleRenderedHeight(wx, wz),
@@ -3114,6 +3152,50 @@ export class CourseBuilder {
       if (sMesh.instanceColor) sMesh.instanceColor.needsUpdate = true;
       sMesh.computeBoundingSphere();
       this.activeHoleGroup.add(sMesh);
+
+      // Morsum signature: lush Hortensien (hydrangea) blossoms clinging directly onto green coastal bushes!
+      if (isMorsumCourse && this.theme.id !== 'nordic') {
+        const blooms: Array<{ x: number; y: number; z: number; s: number; colIdx: number }> = [];
+        const bRnd = mulberry32(8191);
+        for (const s of syltShrubs) {
+          if (bRnd() > 0.52) continue;
+          const heads = isFast ? 2 : 3;
+          for (let k = 0; k < heads; k++) {
+            const ang = bRnd() * Math.PI * 2;
+            const rOff = s.rx * (0.45 + bRnd() * 0.42);
+            blooms.push({
+              x: s.x + Math.cos(ang) * rOff,
+              y: s.y + s.h * (0.55 + bRnd() * 0.42),
+              z: s.z + Math.sin(ang) * rOff,
+              s: 0.48 + bRnd() * 0.34,
+              colIdx: Math.floor(bRnd() * 6)
+            });
+          }
+        }
+        if (blooms.length > 0) {
+          const bGeo = new THREE.DodecahedronGeometry(1.0, 0);
+          const bMat = isFast
+            ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
+            : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72 });
+          const bMesh = new THREE.InstancedMesh(bGeo, bMat, blooms.length);
+          const bDummy = new THREE.Object3D();
+          const bCol = new THREE.Color();
+          const bPal = ['#d4336f', '#e76898', '#f5ebf0', '#9c62b0', '#bf3b68', '#eda0c2'];
+          blooms.forEach((b, idx) => {
+            bDummy.position.set(b.x, b.y, b.z);
+            bDummy.scale.set(b.s * 1.15, b.s * 0.9, b.s * 1.15);
+            bDummy.rotation.set(0, idx * 0.7, 0);
+            bDummy.updateMatrix();
+            bMesh.setMatrixAt(idx, bDummy.matrix);
+            bCol.set(bPal[b.colIdx]);
+            bMesh.setColorAt(idx, bCol);
+          });
+          bMesh.instanceMatrix.needsUpdate = true;
+          if (bMesh.instanceColor) bMesh.instanceColor.needsUpdate = true;
+          bMesh.computeBoundingSphere();
+          this.activeHoleGroup.add(bMesh);
+        }
+      }
     }
     if (tufts.length === 0) return;
     const isSyltDunes = (getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum') && this.theme.id !== 'nordic';
@@ -3177,37 +3259,7 @@ export class CourseBuilder {
       this.activeHoleGroup.add(mesh);
       this.grassTileMeshes.push({ mesh, cx: sumX / list.length, cz: sumZ / list.length });
     }
-
-    // Morsum signature wildflower meadow flecks (Blumenwiesen im Fescue-Rough — impression-05.jpg!)
-    if (getActiveCourse().id === 'morsum' && this.theme.id !== 'nordic') {
-      const flowers = tufts.filter((_, i) => i % (isFast ? 5 : 2) === 0);
-      if (flowers.length > 0) {
-        const fGeo = new THREE.DodecahedronGeometry(0.18, 0);
-        const fMat = isFast
-          ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
-          : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78 });
-        const fMesh = new THREE.InstancedMesh(fGeo, fMat, flowers.length);
-        const fDummy = new THREE.Object3D();
-        const fCol = new THREE.Color();
-        const fPalette = ['#f0d04e', '#4c79c7', '#cf4f82', '#f5f2e8', '#e69d45', '#a96ec4'];
-        flowers.forEach((t, idx) => {
-          const ox = Math.sin(idx * 12.9898) * 1.1;
-          const oz = Math.cos(idx * 78.233) * 1.1;
-          fDummy.position.set(t.x + ox, t.y + 0.34 + (idx % 3) * 0.08, t.z + oz);
-          const sc = 0.8 + ((idx * 37) % 10) * 0.07;
-          fDummy.scale.set(sc * 1.2, sc * 0.8, sc * 1.2);
-          fDummy.rotation.set(0, t.yaw, 0);
-          fDummy.updateMatrix();
-          fMesh.setMatrixAt(idx, fDummy.matrix);
-          fCol.set(fPalette[idx % fPalette.length]);
-          fMesh.setColorAt(idx, fCol);
-        });
-        fMesh.instanceMatrix.needsUpdate = true;
-        if (fMesh.instanceColor) fMesh.instanceColor.needsUpdate = true;
-        fMesh.computeBoundingSphere();
-        this.activeHoleGroup.add(fMesh);
-      }
-    }
+    // Keep Morsum dunes clean golden coastal fescue (blossoms belong on green bushes/Hortensien, not scattered across dunes).
   }
 
   private buildAllWaterPonds(activeHole: HoleDefinition): void {
@@ -3505,6 +3557,7 @@ export class CourseBuilder {
       const tuftRnd = mulberry32(4109);
       const dummy = new THREE.Object3D();
       let instanceIdx = 0;
+      const teeCourse = getActiveCourse();
       for (const spec of teeSpecs) {
         const rightX = -spec.dir.z;
         const rightZ = spec.dir.x;
@@ -3527,6 +3580,16 @@ export class CourseBuilder {
           const tx = centerX + spec.dir.x * localFwd + rightX * localSide;
           const tz = centerZ + spec.dir.z * localFwd + rightZ * localSide;
           const ty = this.sampleRenderedHeight(tx, tz);
+          const onFairway = teeCourse.holes.some((h) =>
+            (h.fairwayContours ?? []).some((fc) => fc.length >= 3 && pointInPolygon(tx, tz, fc))
+          );
+          if (onFairway) {
+            dummy.position.set(tx, ty - 10, tz);
+            dummy.scale.set(0.001, 0.001, 0.001);
+            dummy.updateMatrix();
+            tufts.setMatrixAt(instanceIdx++, dummy.matrix);
+            continue;
+          }
           const s = 0.72 + tuftRnd() * 0.65;
           dummy.position.set(tx, ty - 0.02, tz);
           dummy.rotation.set(0, tuftRnd() * Math.PI * 2, 0);

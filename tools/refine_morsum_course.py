@@ -239,26 +239,26 @@ def build_fairway_spine(
 
 
 # Exact Golfclub Morsum auf Sylt scorecard (golf-morsum-scorekarte.png)
-# Mapping verified against karte-golfplatz-morsum-sylt.jpg (Städler Golf Courses)
+# Order & tee pads verified hole-by-hole against karte-golfplatz-morsum-sylt.jpg (Städler Golf Courses)
 HOLE_SPECS: list[dict[str, Any]] = [
-    {"number": 1,  "name": "Am Reetdach",     "par": 4, "si": 7,  "y": 349, "r": 297, "tee_px": (735, 1185),  "tee_w_px": (810, 1212),  "green_px": (1095, 1364), "dogleg_px": (925, 1265)},
-    {"number": 2,  "name": "Zum Deich",       "par": 3, "si": 11, "y": 154, "r": 142, "tee_px": (1248, 1465), "tee_w_px": (1238, 1502), "green_px": (1207, 1688), "dogleg_px": None},
-    {"number": 3,  "name": "Südwiese",        "par": 4, "si": 1,  "y": 368, "r": 319, "tee_px": (1085, 1690), "tee_w_px": (1012, 1680), "green_px": (599, 1569),  "dogleg_px": (810, 1665)},
-    {"number": 4,  "name": "Marschblick",     "par": 4, "si": 5,  "y": 368, "r": 309, "tee_px": (685, 1518),  "tee_w_px": (750, 1532),  "green_px": (1160, 1481), "dogleg_px": (940, 1528)},
-    {"number": 5,  "name": "Kleiner Knick",   "par": 3, "si": 15, "y": 172, "r": 145, "tee_px": (1112, 1292), "tee_w_px": (1110, 1255), "green_px": (1111, 1078), "dogleg_px": None},
-    {"number": 6,  "name": "Wattenmeer",      "par": 5, "si": 3,  "y": 519, "r": 438, "tee_px": (1425, 1012), "tee_w_px": (1475, 972),  "green_px": (1973, 678),  "dogleg_px": (1710, 880)},
-    {"number": 7,  "name": "Inselteich",      "par": 4, "si": 17, "y": 275, "r": 232, "tee_px": (1905, 602),  "tee_w_px": (1848, 628),  "green_px": (1559, 767),  "dogleg_px": (1720, 685)},
-    {"number": 8,  "name": "Steinbrücke",     "par": 4, "si": 9,  "y": 277, "r": 236, "tee_px": (1480, 672),  "tee_w_px": (1458, 728),  "green_px": (1297, 1012), "dogleg_px": (1412, 855)},
-    {"number": 9,  "name": "Gegenwind",       "par": 5, "si": 13, "y": 434, "r": 370, "tee_px": (1065, 1002), "tee_w_px": (988, 985),   "green_px": (500, 857),   "dogleg_px": (765, 955)},
-    {"number": 10, "name": "Uasterhörn",      "par": 4, "si": 4,  "y": 408, "r": 349, "tee_px": (555, 795),   "tee_w_px": (612, 815),   "green_px": (1096, 894),  "dogleg_px": (845, 835)},
-    {"number": 11, "name": "Heidekamm",       "par": 5, "si": 8,  "y": 449, "r": 383, "tee_px": (1035, 780),  "tee_w_px": (972, 742),   "green_px": (606, 407),   "dogleg_px": (760, 625)},
-    {"number": 12, "name": "Hindenburgdamm",  "par": 4, "si": 6,  "y": 398, "r": 340, "tee_px": (718, 265),   "tee_w_px": (768, 232),   "green_px": (1211, 208),  "dogleg_px": (940, 195)},
-    {"number": 13, "name": "Am Wäldchen",     "par": 3, "si": 14, "y": 180, "r": 159, "tee_px": (1338, 208),  "tee_w_px": (1368, 222),  "green_px": (1545, 306),  "dogleg_px": None},
-    {"number": 14, "name": "Dünenzug",        "par": 5, "si": 10, "y": 469, "r": 395, "tee_px": (1425, 392),  "tee_w_px": (1358, 372),  "green_px": (839, 322),   "dogleg_px": (1115, 340)},
-    {"number": 15, "name": "Strandhafer",     "par": 4, "si": 12, "y": 374, "r": 319, "tee_px": (835, 480),   "tee_w_px": (888, 502),   "green_px": (1313, 578),  "dogleg_px": (1095, 540)},
-    {"number": 16, "name": "Teichinsel",      "par": 4, "si": 16, "y": 291, "r": 252, "tee_px": (1388, 635),  "tee_w_px": (1362, 665),  "green_px": (1253, 915),  "dogleg_px": (1222, 742)},
-    {"number": 17, "name": "Glockenblume",    "par": 3, "si": 18, "y": 152, "r": 137, "tee_px": (1254, 1138), "tee_w_px": (1242, 1168), "green_px": (1209, 1343), "dogleg_px": None},
-    {"number": 18, "name": "Heimwärts",       "par": 4, "si": 2,  "y": 372, "r": 316, "tee_px": (1085, 1412), "tee_w_px": (1018, 1412), "green_px": (561, 1325),  "dogleg_px": (800, 1390)},
+    {"number": 1,  "name": "Am Reetdach",     "par": 4, "si": 7,  "y": 349, "r": 297, "tee_px": (642, 1172),  "tee_w_px": (718, 1188),  "green_px": (1095, 1364), "dogleg_px": (918, 1260)},
+    {"number": 2,  "name": "Zum Deich",       "par": 3, "si": 11, "y": 154, "r": 142, "tee_px": (1248, 1455), "tee_w_px": (1238, 1495), "green_px": (1207, 1688), "dogleg_px": None},
+    {"number": 3,  "name": "Südwiese",        "par": 4, "si": 1,  "y": 368, "r": 319, "tee_px": (1112, 1688), "tee_w_px": (1035, 1682), "green_px": (599, 1569),  "dogleg_px": (812, 1664)},
+    {"number": 4,  "name": "Marschblick",     "par": 4, "si": 5,  "y": 368, "r": 309, "tee_px": (615, 1478),  "tee_w_px": (685, 1510),  "green_px": (1160, 1481), "dogleg_px": (940, 1528)},
+    {"number": 5,  "name": "Kleiner Knick",   "par": 3, "si": 15, "y": 172, "r": 145, "tee_px": (1120, 1318), "tee_w_px": (1114, 1278), "green_px": (1111, 1078), "dogleg_px": None},
+    {"number": 6,  "name": "Wattenmeer",      "par": 5, "si": 3,  "y": 519, "r": 438, "tee_px": (1395, 1022), "tee_w_px": (1460, 980),  "green_px": (1973, 678),  "dogleg_px": (1710, 880)},
+    {"number": 7,  "name": "Inselteich",      "par": 4, "si": 17, "y": 275, "r": 232, "tee_px": (1912, 598),  "tee_w_px": (1855, 628),  "green_px": (1559, 767),  "dogleg_px": (1720, 685)},
+    {"number": 8,  "name": "Steinbrücke",     "par": 4, "si": 9,  "y": 277, "r": 236, "tee_px": (1485, 668),  "tee_w_px": (1456, 728),  "green_px": (1297, 1012), "dogleg_px": (1412, 855)},
+    {"number": 9,  "name": "Gegenwind",       "par": 5, "si": 13, "y": 434, "r": 370, "tee_px": (1142, 1014), "tee_w_px": (1048, 1000), "green_px": (500, 857),   "dogleg_px": (765, 955)},
+    {"number": 10, "name": "Uasterhörn",      "par": 4, "si": 4,  "y": 408, "r": 349, "tee_px": (482, 768),   "tee_w_px": (555, 792),   "green_px": (1096, 894),  "dogleg_px": (845, 835)},
+    {"number": 11, "name": "Heidekamm",       "par": 5, "si": 8,  "y": 449, "r": 383, "tee_px": (1098, 812),  "tee_w_px": (1018, 770),  "green_px": (606, 407),   "dogleg_px": (760, 625)},
+    {"number": 12, "name": "Hindenburgdamm",  "par": 4, "si": 6,  "y": 398, "r": 340, "tee_px": (618, 302),   "tee_w_px": (702, 268),   "green_px": (1211, 208),  "dogleg_px": (940, 195)},
+    {"number": 13, "name": "Am Wäldchen",     "par": 3, "si": 14, "y": 180, "r": 159, "tee_px": (1314, 198),  "tee_w_px": (1355, 218),  "green_px": (1545, 306),  "dogleg_px": None},
+    {"number": 14, "name": "Dünenzug",        "par": 5, "si": 10, "y": 469, "r": 395, "tee_px": (1502, 422),  "tee_w_px": (1418, 390),  "green_px": (839, 322),   "dogleg_px": (1115, 340)},
+    {"number": 15, "name": "Strandhafer",     "par": 4, "si": 12, "y": 374, "r": 319, "tee_px": (736, 444),   "tee_w_px": (812, 472),   "green_px": (1313, 578),  "dogleg_px": (1095, 540)},
+    {"number": 16, "name": "Teichinsel",      "par": 4, "si": 16, "y": 291, "r": 252, "tee_px": (1416, 610),  "tee_w_px": (1375, 650),  "green_px": (1253, 915),  "dogleg_px": (1222, 742)},
+    {"number": 17, "name": "Glockenblume",    "par": 3, "si": 18, "y": 152, "r": 137, "tee_px": (1258, 1122), "tee_w_px": (1245, 1165), "green_px": (1209, 1343), "dogleg_px": None},
+    {"number": 18, "name": "Heimwärts",       "par": 4, "si": 2,  "y": 372, "r": 316, "tee_px": (1138, 1418), "tee_w_px": (1052, 1414), "green_px": (561, 1325),  "dogleg_px": (808, 1392)},
 ]
 
 
@@ -475,6 +475,17 @@ def main() -> int:
         fm, _ = fairways[hole_fw_idx[hn]]
         _, gm, g_cent = gr_cands[hole_gr_idx[hn]]
 
+        # Clean up Hole 18's Apple Maps fairway contour: remove stray south hook wrapping west of Pond 9
+        if hn == 18:
+            yy_f, xx_f = np.mgrid[0:h, 0:w]
+            fm = fm & ~((xx_f < 650) & (yy_f > 1368))
+            # Keep only the main connected fairway body
+            l18, n18 = label(fm)
+            if n18 > 1:
+                sizes = [(int((l18 == k).sum()), k) for k in range(1, n18 + 1)]
+                sizes.sort(reverse=True)
+                fm = l18 == sizes[0][1]
+
         fw_contour = trace_mask_contour(binary_fill_holes(fm), eps_px=2.2, min_pts=10)
         gr_contour = trace_mask_contour(binary_fill_holes(gm), eps_px=1.6, min_pts=10)
         gcx, gcz, grx, grz = poly_stats(gr_contour)
@@ -560,9 +571,22 @@ def main() -> int:
             cx_c = spec["tee_px"][0] + (vx / vl) * step_d
             cy_c = spec["tee_px"][1] + (vy / vl) * step_d
             play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 32 ** 2
-    # Clear around historic clubhouse, putting green & lighthouse bluff
+    # Clear around historic clubhouse, putting green, lighthouse bluff & ALL roads/paths!
     play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 68 ** 2
     play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 55 ** 2
+    # Rasterize path clearance mask so zero trees/shrubs land on or block any road/path
+    path_img = Image.new("L", (w, h), 0)
+    pdr = ImageDraw.Draw(path_img)
+    path_lines_px = [
+        [(605, 100), (490, 505), (418, 695), (465, 1020), (505, 1415), (545, 1820)],
+        [(490, 318), (850, 415), (1195, 495), (1515, 560)],
+        [(1170, 825), (1235, 985), (1300, 1135), (1475, 1075), (1755, 975), (2180, 775)],
+        [(435, 675), (710, 745), (1090, 820), (1170, 825)],
+        [(0, 20), (600, 62), (1250, 112), (1900, 158), (2192, 182)],
+    ]
+    for pl in path_lines_px:
+        pdr.line(pl, fill=255, width=22)
+    play_clear |= (np.asarray(path_img) > 0)
     not_play = ~play_clear
 
     # Canopy luminance (< 56) preserves genuine dark pine copses & NE forest while play_clear keeps every tee/sightline wide open
@@ -615,20 +639,18 @@ def main() -> int:
                 })
     print(f"Added {len(course_trees)} specimen trees from satellite canopy")
 
-    # 4) Organic golden fescue dune & wildflower deep_rough patches nestled strictly between fairways
-    # (zero overlap with fairways, greens, or ponds!)
+    # 4) Organic golden fescue dune deep_rough patches strictly between fairways (ZERO overlap!)
     dune_zones_px = [
-        ("morsum-dune-north-1", [(1218, 250), (1285, 240), (1352, 260), (1415, 288), (1425, 315), (1362, 326), (1265, 312), (1215, 285)]),
-        ("morsum-dune-north-2", [(995, 408), (1085, 420), (1182, 434), (1222, 460), (1165, 480), (1048, 468), (972, 444), (968, 422)]),
-        ("morsum-dune-west-11", [(618, 562), (682, 598), (748, 636), (805, 682), (792, 725), (722, 706), (642, 655), (602, 600)]),
-        ("morsum-meadow-h1",    [(818, 1172), (890, 1178), (962, 1202), (965, 1236), (900, 1244), (822, 1222), (790, 1196)]),
-        ("morsum-meadow-h18",   [(730, 1442), (815, 1438), (912, 1442), (955, 1458), (935, 1482), (835, 1488), (735, 1478), (708, 1460)]),
-        ("morsum-meadow-h6",    [(1680, 775), (1735, 745), (1780, 745), (1786, 778), (1742, 808), (1688, 806)]),
-        ("morsum-meadow-h15",   [(928, 622), (1035, 638), (1138, 658), (1185, 682), (1135, 706), (1022, 688), (918, 662), (904, 638)]),
-        ("morsum-meadow-h3",    [(692, 1662), (788, 1682), (885, 1698), (958, 1716), (945, 1748), (838, 1740), (720, 1718), (674, 1686)]),
-        ("morsum-dune-h17",     [(1145, 1225), (1168, 1218), (1182, 1255), (1182, 1320), (1164, 1348), (1146, 1315), (1140, 1265)]),
-        ("morsum-dune-h12-n",   [(840, 126), (940, 120), (1048, 126), (1112, 142), (1080, 162), (960, 160), (855, 152)]),
-        ("morsum-dune-h4-s",    [(680, 1435), (735, 1412), (775, 1422), (762, 1445), (702, 1455)]),
+        ("morsum-dune-north-1", [(1228, 254), (1288, 244), (1350, 262), (1410, 290), (1418, 314), (1356, 322), (1270, 310), (1222, 286)]),
+        ("morsum-dune-north-2", [(1002, 412), (1085, 422), (1178, 436), (1216, 460), (1160, 476), (1048, 466), (976, 444), (972, 424)]),
+        ("morsum-dune-west-11", [(624, 588), (668, 624), (718, 666), (762, 704), (748, 732), (685, 704), (620, 650), (596, 610)]),
+        ("morsum-meadow-h1",    [(912, 1138), (978, 1132), (1012, 1152), (1002, 1184), (940, 1186), (902, 1166)]),
+        ("morsum-meadow-h18",   [(748, 1456), (822, 1450), (885, 1452), (918, 1468), (898, 1486), (825, 1490), (745, 1480)]),
+        ("morsum-meadow-h6",    [(1686, 780), (1735, 752), (1774, 754), (1778, 782), (1738, 808), (1692, 804)]),
+        ("morsum-meadow-h15",   [(935, 626), (1035, 640), (1135, 660), (1178, 682), (1130, 702), (1022, 686), (924, 660), (912, 640)]),
+        ("morsum-meadow-h3",    [(735, 1732), (835, 1742), (930, 1748), (942, 1770), (838, 1772), (732, 1756)]),
+        ("morsum-dune-h17",     [(1148, 1228), (1166, 1224), (1176, 1255), (1176, 1318), (1162, 1344), (1148, 1312), (1144, 1265)]),
+        ("morsum-dune-h12-n",   [(845, 126), (940, 122), (1042, 128), (1105, 142), (1076, 158), (958, 156), (858, 150)]),
     ]
     for dz_id, pts_px in dune_zones_px:
         shared_zones.append({

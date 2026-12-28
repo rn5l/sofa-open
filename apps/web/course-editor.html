@@ -103,11 +103,15 @@
       }
       @media (max-width: 1120px) {
         .status { display: none; }
-        main { grid-template-columns: 184px 1fr 310px; }
+        main { grid-template-columns: 168px minmax(220px, 1fr) 260px; }
+      }
+      @media (max-width: 820px) {
+        main { grid-template-columns: 148px minmax(180px, 1fr); }
+        .sidebar { display: none; }
       }
       main {
         display: grid;
-        grid-template-columns: 204px 1fr 370px;
+        grid-template-columns: 204px minmax(280px, 1fr) 360px;
         min-height: 0;
       }
       /* Left Tool Dock */

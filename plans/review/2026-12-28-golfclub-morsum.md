@@ -12,6 +12,9 @@ touches:
   - apps/web/src/scene/CourseArchitecture.ts
   - apps/web/src/scene/CourseBuilder.ts
   - apps/web/src/audio/SoundEngine.ts
+  - apps/web/course-editor.html
+  - apps/web/src/editors/courseEditor.ts
+  - apps/web/vite.config.ts
   - tools/import_morsum_dem.py
   - tools/refine_morsum_course.py
   - CHANGELOG.md

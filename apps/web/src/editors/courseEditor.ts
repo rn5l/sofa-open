@@ -246,6 +246,11 @@ class CourseEditorApp {
     });
     this.overlaySelect?.addEventListener('change', () => {
       this.overlayId = this.overlaySelect!.value;
+      if (this.overlayId !== 'none') {
+        this.outlineOnly = true;
+        const cb = document.querySelector<HTMLInputElement>('#outline-only');
+        if (cb) cb.checked = true;
+      }
       this.drawMap();
       if (this.selection?.kind === 'reference') this.renderInspector();
     });
@@ -345,6 +350,7 @@ class CourseEditorApp {
         if (!this.overlayImages.has(ov.src)) {
           const img = new Image();
           img.onload = () => this.drawMap();
+          img.onerror = () => this.updateEditStatus(`Overlay failed: ${ov.src}`);
           img.src = ov.src;
           this.overlayImages.set(ov.src, img);
         }

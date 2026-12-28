@@ -26,7 +26,8 @@ function devSavePlugin(): Plugin {
               castrop: 'castrop.course.json',
               dortmund: 'dortmund.course.json',
               'pebble-beach': 'pebble-beach.course.json',
-              sylt: 'sylt.course.json'
+              sylt: 'sylt.course.json',
+              morsum: 'morsum.course.json'
             };
             const requestedId =
               parsed && typeof parsed === 'object' && typeof parsed.courseId === 'string'
