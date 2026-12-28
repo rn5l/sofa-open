@@ -6,6 +6,8 @@ import pebbleBeachJson from './pebble-beach.course.json';
 import pebbleBeachHeightmap from './pebble-beach.heightmap.json';
 import syltJson from './sylt.course.json';
 import syltHeightmap from './sylt.heightmap.json';
+import morsumJson from './morsum.course.json';
+import morsumHeightmap from './morsum.heightmap.json';
 import type {
   CoastlineSpec,
   CourseDefinition,
@@ -115,6 +117,11 @@ const COURSE_REGISTRY: Record<string, CourseDefinition> = {
     ...(syltJson as unknown as CourseDefinition),
     elevationNodes: [],
     heightmap: syltHeightmap as TerrainHeightmap
+  }),
+  morsum: normalizeCourse({
+    ...(morsumJson as unknown as CourseDefinition),
+    elevationNodes: [],
+    heightmap: morsumHeightmap as TerrainHeightmap
   })
 };
 
@@ -142,7 +149,7 @@ export function getAvailableCourses(): Array<{ id: string; name: string; locatio
 }
 
 export function playableCourse(id: unknown): CourseDefinition | undefined {
-  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach' && id !== 'sylt')) return;
+  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach' && id !== 'sylt' && id !== 'morsum')) return;
   return COURSE_REGISTRY[id];
 }
 

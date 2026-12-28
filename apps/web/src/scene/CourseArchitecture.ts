@@ -6,13 +6,15 @@ export class PaintedParts {
   private readonly parts: THREE.BufferGeometry[] = [];
 
   add(g: THREE.BufferGeometry, color: string, x: number, y: number, z: number): void {
-    g.translate(x, y, z);
-    const count = g.attributes.position.count;
+    const geom = g.index ? g.toNonIndexed() : g;
+    if (geom !== g) g.dispose();
+    geom.translate(x, y, z);
+    const count = geom.attributes.position.count;
     const rgb = new THREE.Color(color);
     const data = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) rgb.toArray(data, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(data, 3));
-    this.parts.push(g);
+    geom.setAttribute('color', new THREE.BufferAttribute(data, 3));
+    this.parts.push(geom);
   }
 
   box(color: string, x: number, y: number, z: number, w: number, h: number, d: number): void {
@@ -458,5 +460,222 @@ export function syltLighthouse(height: number, radius: number, tv: boolean): THR
   b.add(new THREE.CylinderGeometry(topR + 1.1, topR + 0.8, 0.85, 12), iron, 0, topY + 0.4, 0);
   b.add(new THREE.CylinderGeometry(topR * 0.82, topR * 0.82, height * 0.11, 12), glass, 0, topY + 0.85 + height * 0.055, 0);
   b.add(new THREE.ConeGeometry(topR + 0.35, height * 0.11, 12), iron, 0, topY + 0.85 + height * 0.165, 0);
+  return b.mesh(tv);
+}
+
+/**
+ * Iconic Golfclub Morsum auf Sylt clubhouse (impression-03.jpg, impression-google.png, impression-winter.jpeg):
+ * traditional whitewashed-brick Friesisches Reetdachhaus with thick curved reed-thatch roof,
+ * dark-green dormer windows, white brick chimney, sandstone terrace with large white sun umbrellas,
+ * Sylt Strandkörbe, and lush pink/magenta/white hydrangea hedges.
+ */
+export function morsumClubhouse(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const white = '#f2efe8';
+  const whiteShade = '#e2ddd2';
+  const thatch = '#726b5e';
+  const thatchLight = '#877f70';
+  const thatchRidge = '#4a453c';
+  const dormerGreen = '#2e463a';
+  const glass = '#2e434e';
+  const terrace = '#d7c8ae';
+  const umbrella = '#f7f5ee';
+  const wood = '#8f7b62';
+  const iron = '#2c3135';
+  const strandBlue = '#2c5c8f';
+
+  // Sandstone terrace extending on the +Z (course/Wadden Sea) and +X (Hole 18/putting green) sides
+  b.box(terrace, 2.0, 0.22, 6.2, 24.5, 0.44, 11.5);
+  b.box(whiteShade, 2.0, 0.04, 6.2, 25.0, 0.12, 12.0);
+
+  // Main whitewashed brick Friesenhaus body (20m wide x 10.5m deep x 3.8m eaves)
+  b.box(white, 0, 2.1, 0, 20.4, 3.9, 10.6);
+  // Subtle L-wing extension matching impression-winter.jpeg
+  b.box(white, -7.2, 2.0, 5.2, 6.4, 3.7, 4.8);
+
+  // Lower plinth & dark slate water table
+  b.box('#7e8184', 0, 0.22, 0, 20.6, 0.44, 10.8);
+
+  // Windows along front (+Z), back (-Z) and gable ends (+X / -X)
+  for (const wx of [-5.8, -1.8, 2.2, 6.2]) {
+    // Front terrace large panoramic windows
+    const isPanorama = wx === -1.8 || wx === 2.2;
+    const ww = isPanorama ? 3.2 : 1.5;
+    const wh = isPanorama ? 2.1 : 1.55;
+    b.box(white, wx, 1.85, 5.36, ww + 0.24, wh + 0.24, 0.16);
+    b.box(glass, wx, 1.85, 5.42, ww, wh, 0.12);
+    // Back (-Z) classic 6-pane Friesian windows
+    b.box(white, wx, 2.0, -5.36, 1.65, 1.65, 0.16);
+    b.box(glass, wx, 2.0, -5.42, 1.38, 1.38, 0.12);
+    if (!tv) {
+      b.box(white, wx, 2.0, -5.47, 0.08, 1.38, 0.06);
+      b.box(white, wx, 2.0, -5.47, 1.38, 0.08, 0.06);
+    }
+  }
+  for (const wz of [-2.8, 0.0, 2.8]) {
+    // East gable (+X) facing putting green (impression-03.jpg)
+    b.box(white, 10.26, 2.0, wz, 0.16, 1.6, 1.55);
+    b.box(glass, 10.32, 2.0, wz, 0.12, 1.35, 1.3);
+    if (!tv) {
+      b.box(white, 10.37, 2.0, wz, 0.06, 1.35, 0.08);
+      b.box(white, 10.37, 2.0, wz, 0.06, 0.08, 1.3);
+    }
+  }
+  // West gable (-X) windows + small dark wrought-iron "A S" monogram accent
+  for (const wz of [-2.2, 2.2]) {
+    b.box(glass, -10.32, 2.0, wz, 0.12, 1.35, 1.25);
+  }
+  // Upper gable windows under the hipped ends
+  b.box(glass, -10.28, 5.2, 0, 0.14, 1.2, 2.2);
+  b.box(glass, 10.28, 5.2, 0, 0.14, 1.2, 2.2);
+  if (!tv) {
+    b.box(iron, -10.35, 3.85, -1.6, 0.08, 0.72, 0.48);
+    b.box(iron, -10.35, 3.85, 1.6, 0.08, 0.72, 0.48);
+  }
+
+  // Thick layered Friesisches Reetdach (weathered silver-brown reed thatch with soft hipped overhang)
+  const roofMain = new THREE.CylinderGeometry(3.4, 9.6, 4.9, 4);
+  roofMain.rotateY(Math.PI / 4);
+  roofMain.scale(1.82, 1.0, 0.96);
+  b.add(roofMain, thatch, 0, 6.2, 0);
+  // Second softer overhang collar for thick plush reed eaves
+  const eaves = new THREE.CylinderGeometry(7.2, 10.6, 1.5, 4);
+  eaves.rotateY(Math.PI / 4);
+  eaves.scale(1.78, 1.0, 0.95);
+  b.add(eaves, thatchLight, 0, 4.35, 0);
+  // L-wing cross-gable thatch roof
+  const wingRoof = new THREE.CylinderGeometry(1.9, 5.2, 3.8, 4);
+  wingRoof.rotateY(Math.PI / 4);
+  wingRoof.scale(0.95, 1.0, 1.15);
+  b.add(wingRoof, thatch, -7.2, 5.4, 5.0);
+
+  // Dark moss-green ridge cap & lightning rod masts
+  b.box(thatchRidge, 0, 8.68, 0, 13.8, 0.46, 1.15);
+  b.box(thatchRidge, -7.2, 7.3, 4.4, 1.05, 0.36, 5.2);
+  for (const rx of [-6.0, 0, 6.0]) {
+    b.box(iron, rx, 9.55, 0, 0.08, 1.5, 0.08);
+  }
+
+  // White brick chimney with slate cap
+  b.box(white, 3.6, 9.4, -1.3, 1.35, 2.3, 1.35);
+  b.box(iron, 3.6, 10.62, -1.3, 1.55, 0.24, 1.55);
+
+  // Characteristic dark-green-cheeked dormer windows (Gauben)
+  const addDormer = (x: number, y: number, z: number, facingZ: number) => {
+    b.box(dormerGreen, x, y, z, 3.2, 1.45, 2.0);
+    b.box(thatchRidge, x, y + 0.85, z, 3.55, 0.38, 2.35);
+    b.box(white, x, y - 0.02, z + facingZ * 1.02, 2.45, 1.05, 0.14);
+    b.box(glass, x, y - 0.02, z + facingZ * 1.08, 2.2, 0.85, 0.1);
+  };
+  addDormer(-1.2, 5.45, 4.65, 1);
+  addDormer(4.4, 5.45, 4.65, 1);
+  addDormer(-1.8, 5.45, -4.65, -1);
+  addDormer(3.8, 5.45, -4.65, -1);
+  // Small eyebrow dormer on east (+X) roof facing putting green
+  b.box(dormerGreen, 7.6, 5.45, 0.0, 2.0, 1.25, 2.2);
+  b.box(thatchRidge, 7.6, 6.18, 0.0, 2.25, 0.32, 2.45);
+  b.box(glass, 8.65, 5.45, 0.0, 0.12, 0.82, 1.4);
+
+  // Large white octagonal terrace umbrellas & outdoor wooden dining tables
+  const umbrellaSpots: Array<[number, number, number]> = [
+    [-0.5, 7.6, 2.75],
+    [5.8, 7.6, 2.75],
+    [10.2, 6.6, 1.95]
+  ];
+  for (const [ux, uz, r] of umbrellaSpots) {
+    b.add(new THREE.CylinderGeometry(0.11, 0.14, 3.1, 6), wood, ux, 1.95, uz);
+    b.add(new THREE.ConeGeometry(r, 0.95, 8), umbrella, ux, 3.5, uz);
+    b.box('#a3947e', ux, 0.92, uz, 2.2, 0.12, 1.4);
+    for (const dx of [-0.75, 0.75]) {
+      b.box(wood, ux + dx, 0.65, uz + 0.95, 0.55, 0.55, 0.5);
+      b.box(wood, ux + dx, 0.65, uz - 0.95, 0.55, 0.55, 0.5);
+    }
+  }
+
+  // Blue-and-white striped Sylt Strandkörbe on the east terrace edge
+  for (const [sx, sz] of [[10.8, 3.2], [11.4, 9.6], [8.8, 10.6]]) {
+    b.box(white, sx, 1.15, sz, 1.45, 1.65, 1.12);
+    b.box(strandBlue, sx, 1.28, sz + 0.02, 1.4, 0.58, 1.14);
+  }
+
+  // Lush pink/magenta/white/lavender Hortensien hedge flanking the clubhouse wall & terrace (impression-google.png & 03)
+  const hydPalette = ['#c82e68', '#df5a89', '#f0e2e8', '#965ca6', '#b83464'];
+  const hedgeSpots: Array<[number, number, number]> = [
+    [-4.8, 10.8, 1.05], [-3.2, 10.9, 1.18], [-1.7, 10.8, 0.95], [0.0, 10.9, 1.1],
+    [11.2, 0.4, 1.0], [11.5, -1.6, 1.15], [11.4, -3.5, 1.05], [11.2, -5.2, 0.92],
+    [-11.3, 3.8, 1.05], [-11.5, 1.5, 1.18], [-11.4, -0.8, 0.98], [-11.2, -2.9, 1.12]
+  ];
+  hedgeSpots.forEach(([hx, hz, hs], i) => {
+    b.add(new THREE.DodecahedronGeometry(hs * 0.95, 0), '#2d4b29', hx, hs * 0.55, hz);
+    b.add(new THREE.DodecahedronGeometry(hs * 0.44, 0), hydPalette[i % hydPalette.length], hx + 0.25, hs * 0.95, hz + 0.15);
+    b.add(new THREE.DodecahedronGeometry(hs * 0.36, 0), hydPalette[(i + 2) % hydPalette.length], hx - 0.32, hs * 0.85, hz - 0.2);
+  });
+
+  return b.mesh(tv);
+}
+
+/** Authentic small blue-grey stone/brick arch footbridge (impression-05.jpg) with red penalty stakes. */
+export function morsumBrickBridge(width: number, length: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const stone = '#7d868e';
+  const stoneLight = '#9ea6ae';
+  const brickDark = '#4a4e54';
+  const stakeRed = '#c6352e';
+  const segs = tv ? 6 : 9;
+  const hw = width * 0.5;
+  for (let i = 0; i < segs; i++) {
+    const t = (i + 0.5) / segs - 0.5;
+    const z = t * length;
+    const archY = Math.cos(t * Math.PI) * 1.15;
+    const segLen = length / segs + 0.15;
+    b.box(stone, 0, archY + 0.18, z, width, 0.55, segLen);
+    for (const s of [-1, 1]) {
+      const px = s * (hw + 0.18);
+      b.box(i % 2 === 0 ? stone : stoneLight, px, archY + 0.72, z, 0.42, 0.85, segLen);
+      b.box(brickDark, px, archY + 1.2, z, 0.48, 0.16, segLen);
+    }
+  }
+  // Red penalty stakes flanking bridge approaches
+  for (const sx of [-hw - 0.65, hw + 0.65]) {
+    for (const sz of [-length * 0.56, length * 0.56]) {
+      b.box(stakeRed, sx, 0.48, sz, 0.09, 0.96, 0.09);
+    }
+  }
+  return b.mesh(tv);
+}
+
+/** Single-draw-call lush hydrangea (Hortensien) flower bed matching Morsum's signature colors. */
+export function morsumFlowerBed(rx: number, rz: number, seed: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const hydPalette = ['#c82e68', '#df5a89', '#f0e2e8', '#8c5ca8', '#b83260', '#e88cb0'];
+  const count = tv ? Math.max(6, Math.round((rx + rz) * 0.9)) : Math.max(10, Math.round((rx + rz) * 1.7));
+  let s = Math.floor(seed * 9973 + 1337) >>> 0;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0xffffffff;
+  };
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd());
+    const px = Math.cos(a) * rx * r * 0.9;
+    const pz = Math.sin(a) * rz * r * 0.9;
+    const hs = 0.75 + rnd() * 0.72;
+    b.add(new THREE.DodecahedronGeometry(hs, 0), rnd() > 0.5 ? '#2d4b29' : '#3a5d32', px, hs * 0.52, pz);
+    // 2-3 bright blossom heads per shrub
+    const blooms = tv ? 2 : 3;
+    for (let k = 0; k < blooms; k++) {
+      const ba = rnd() * Math.PI * 2;
+      const br = hs * (0.35 + rnd() * 0.3);
+      const bSize = hs * (0.28 + rnd() * 0.16);
+      const col = hydPalette[Math.floor(rnd() * hydPalette.length)];
+      b.add(
+        new THREE.DodecahedronGeometry(bSize, 0),
+        col,
+        px + Math.cos(ba) * br,
+        hs * (0.72 + rnd() * 0.42),
+        pz + Math.sin(ba) * br
+      );
+    }
+  }
   return b.mesh(tv);
 }

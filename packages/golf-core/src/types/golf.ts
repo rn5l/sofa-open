@@ -105,6 +105,9 @@ export interface StructureEntity {
     | 'sylt_clubhouse'
     | 'sylt_shelter'
     | 'sylt_hangar'
+    | 'morsum_clubhouse'
+    | 'brick_bridge'
+    | 'flower_bed'
     | 'lighthouse'
     | 'practice_flag';
   x: number;

@@ -5,7 +5,8 @@ const COURSE_TRACKS: Record<string, string> = {
   dortmund: './abendrunde.m4a',
   castrop: './castrop-wald.m4a',
   'pebble-beach': './pebble-kueste.m4a',
-  sylt: './sylt-duenen.m4a'
+  sylt: './sylt-duenen.m4a',
+  morsum: './sylt-duenen.m4a'
 };
 
 const MUSIC_VOLUME = 0.2;

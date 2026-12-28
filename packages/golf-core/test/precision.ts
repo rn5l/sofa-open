@@ -399,3 +399,40 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   setActiveCourse('dortmund');
   console.log(`Sylt LVermGeo SH DGM1, pond, ${totalBunkers} pot bunkers, ${duneZones.length} dune zones, ${forestZones.length} woods & ${sylt.trees?.length ?? 0} trees passed.`);
 }
+
+// Golfclub Morsum auf Sylt DGM1 heightmap, ponds, bunkers, Wadden Sea & 18-hole checks
+{
+  const morsum = setActiveCourse('morsum');
+  assert.ok(morsum.heightmap, 'Morsum LVermGeo SH DGM1 heightmap should be loaded');
+  assert.ok(morsum.heightmap.cols > 300 && morsum.heightmap.rows > 300, 'Morsum heightmap resolution');
+  assert.equal(morsum.holes.length, 18, 'Morsum must have 18 holes');
+  assert.equal(morsum.par, 72, 'Morsum must be Par 72');
+  assert.equal(morsum.environment?.coastline?.cliffHeightM, 0, 'Real DEM heights must not double-add cliffHeightM');
+  assert.ok((morsum.environment?.referenceOverlays?.length ?? 0) >= 2, 'Morsum reference overlays present');
+  const totalBunkers = morsum.holes.reduce((sum, h) => sum + h.bunkers.length, 0);
+  assert.ok(totalBunkers >= 35, `Morsum should have >= 35 bunkers (got ${totalBunkers})`);
+  const ponds = (morsum.sharedZones ?? []).filter((z) => z.surface === 'water');
+  assert.ok(ponds.length >= 8, `Morsum should have >= 8 inland ponds (got ${ponds.length})`);
+  const hasClub = (morsum.structures ?? []).some((s) => s.kind === 'morsum_clubhouse');
+  const hasBridge = (morsum.structures ?? []).some((s) => s.kind === 'brick_bridge');
+  const hasFlowers = (morsum.structures ?? []).some((s) => s.kind === 'flower_bed');
+  const hasLh = (morsum.structures ?? []).some((s) => s.kind === 'lighthouse');
+  assert.ok(hasClub && hasBridge && hasFlowers && hasLh, 'Morsum landmarks must include clubhouse, bridge, flowers & lighthouse');
+  for (const h of morsum.holes) {
+    assert.ok(Number.isFinite(h.distanceMen) && h.distanceMen! > 100 && Number.isFinite(h.distanceWomen) && h.distanceWomen! > 100, `Morsum H${h.number} distances must be populated`);
+    assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Morsum H${h.number} green center must be green`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Morsum H${h.number} teeMen must be on land`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Morsum H${h.number} teeWomen must be on land`);
+    const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);
+    for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      assert.ok(
+        Math.abs(sampleMacroTerrainHeight(h.teeMen.x + dx, h.teeMen.z + dz) - y0) < 0.08,
+        `Morsum H${h.number} teeMen should be flat inside 2 m`
+      );
+    }
+  }
+  // SE Wadden Sea corner must classify as water
+  assert.equal(sampleHoleTerrain(morsum.holes[5], 580, 520).surface, 'water', 'Morsum Wadden Sea SE must be water');
+  setActiveCourse('dortmund');
+  console.log(`Morsum LVermGeo SH DGM1, ${ponds.length} ponds, ${totalBunkers} bunkers & 18 holes passed.`);
+}

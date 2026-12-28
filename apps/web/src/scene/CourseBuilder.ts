@@ -7,6 +7,9 @@ import {
   coastalPier,
   coastalSeaRock,
   dortmundGrandstand,
+  morsumBrickBridge,
+  morsumClubhouse,
+  morsumFlowerBed,
   PaintedParts,
   syltClubhouse,
   syltHangar,
@@ -1175,6 +1178,21 @@ export class CourseBuilder {
         const tower = syltLighthouse(st.height ?? 38, st.radius ?? 4.2, tv);
         tower.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.4, st.z);
         this.backdropGroup.add(tower);
+      } else if (st.kind === 'morsum_clubhouse') {
+        const club = morsumClubhouse(tv);
+        club.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.15, st.z);
+        club.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(club);
+      } else if (st.kind === 'brick_bridge') {
+        const bridge = morsumBrickBridge(st.width ?? 3.6, st.depth ?? 7.8, tv);
+        bridge.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.12, st.z);
+        bridge.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(bridge);
+      } else if (st.kind === 'flower_bed') {
+        const bed = morsumFlowerBed(st.width ?? 6.5, st.depth ?? 4.2, st.x * 0.17 + st.z * 0.31, tv);
+        bed.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.08, st.z);
+        bed.rotation.y = st.yaw ?? 0;
+        this.backdropGroup.add(bed);
       }
     };
 
@@ -1223,6 +1241,59 @@ export class CourseBuilder {
       // On Sylt, keep coastal horizon LOW and bushy so BOTH the eastern Wadden Sea (Munkmarsch)
       // and the distant western North Sea shimmer across the low dune/shrub shoreline!
       const isSylt = course.id === 'sylt';
+      const isMorsum = course.id === 'morsum';
+      if (isMorsum) {
+        // Agricultural fields (Sylter Felder: golden grain, marsh meadows, hay strips) draped in 1 draw call
+        const fieldDefs: Array<{ pts: Array<[number, number]>; col: string; stripe: string }> = [
+          // West fields (between Kleinmorsum village and golf course, matching course_satellite.png)
+          { pts: [[-680, -340], [-420, -400], [-360, -210], [-610, -140]], col: '#697a49', stripe: '#5d6e40' },
+          { pts: [[-640, -110], [-425, -165], [-380, 15], [-595, 70]], col: '#a89659', stripe: '#99874c' },
+          { pts: [[-630, 110], [-405, 65], [-365, 290], [-600, 320]], col: '#5a6b41', stripe: '#4e5f37' },
+          // Iconic golden grain field at bottom-left (SW corner of course_satellite.png!)
+          { pts: [[-630, 355], [-360, 320], [-320, 620], [-580, 620]], col: '#bda463', stripe: '#ab9252' },
+          // East & SE marsh pastures (Salzwiesen facing Wattenmeer)
+          { pts: [[180, 195], [510, 65], [585, 280], [260, 415]], col: '#4f623d', stripe: '#455635' },
+          { pts: [[490, 50], [720, -65], [760, 130], [565, 250]], col: '#627345', stripe: '#56673b' },
+          { pts: [[560, -245], [740, -315], [760, -120], [595, -55]], col: '#9e8e54', stripe: '#8e7e46' },
+          // North-east field past Wäldchen
+          { pts: [[430, -560], [760, -520], [745, -360], [450, -415]], col: '#7b8750', stripe: '#6e7a46' }
+        ];
+        const fParts = new PaintedParts();
+        for (const fd of fieldDefs) {
+          const shape = new THREE.Shape();
+          fd.pts.forEach(([fx, fz], idx) => {
+            if (idx === 0) shape.moveTo(fx, -fz);
+            else shape.lineTo(fx, -fz);
+          });
+          shape.closePath();
+          const fGeo = new THREE.ShapeGeometry(shape, 1);
+          fGeo.rotateX(-Math.PI / 2);
+          const pos = fGeo.attributes.position;
+          const colors = new Float32Array(pos.count * 3);
+          const cA = new THREE.Color(isNordic ? '#7c8277' : fd.col);
+          const cB = new THREE.Color(isNordic ? '#6f756b' : fd.stripe);
+          const cTmp = new THREE.Color();
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const z = pos.getZ(i);
+            pos.setY(i, sampleMacroTerrainHeight(x, z) + 0.09);
+            const t = 0.5 + 0.5 * Math.sin(x * 0.22 + z * 0.08);
+            cTmp.copy(cA).lerp(cB, t);
+            colors[i * 3] = cTmp.r;
+            colors[i * 3 + 1] = cTmp.g;
+            colors[i * 3 + 2] = cTmp.b;
+          }
+          fGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          fGeo.computeVertexNormals();
+          const mat = tv
+            ? new THREE.MeshLambertMaterial({ vertexColors: true })
+            : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
+          const mesh = new THREE.Mesh(fGeo, mat);
+          mesh.receiveShadow = !tv;
+          this.backdropGroup.add(mesh);
+        }
+        void fParts;
+      }
       if (isSylt) {
         const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a85a8', fog: true });
         // Wadden Sea / Munkmarsch bay (EAST — ~550 m past east road!)
@@ -2221,17 +2292,23 @@ export class CourseBuilder {
         value: new THREE.Color(
           course.id === 'sylt' && this.theme.id !== 'nordic'
             ? (this.theme.id === 'golden-hour' ? '#acb057' : '#9ab057')
-            : p.rough
+            : course.id === 'morsum' && this.theme.id !== 'nordic'
+              ? (this.theme.id === 'golden-hour' ? '#6c8541' : '#5e7a3b')
+              : p.rough
         )
       },
       uColRoughAccent: {
         value: new THREE.Color(
           course.id === 'sylt' && this.theme.id !== 'nordic'
             ? (this.theme.id === 'golden-hour' ? '#939646' : '#83984a')
-            : p.roughAccent
+            : course.id === 'morsum' && this.theme.id !== 'nordic'
+              ? (this.theme.id === 'golden-hour' ? '#566d32' : '#4a642e')
+              : p.roughAccent
         )
       },
-      uIsSyltDunes: { value: course.id === 'sylt' && this.theme.id !== 'nordic' ? 1.0 : 0.0 },
+      uIsSyltDunes: {
+        value: (course.id === 'sylt' || course.id === 'morsum') && this.theme.id !== 'nordic' ? 1.0 : 0.0
+      },
       uColFairwayA: { value: new THREE.Color(p.fairwayA) },
       uColFairwayB: { value: new THREE.Color(p.fairwayB) },
       uColGreenA: { value: new THREE.Color(p.greenA) },
@@ -2921,14 +2998,16 @@ export class CourseBuilder {
     const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
     const syltShrubs: Array<{ x: number; y: number; z: number; rx: number; h: number; rz: number; yaw: number; colIdx: number }> = [];
     const isSyltCourse = getActiveCourse().id === 'sylt';
+    const isMorsumCourse = getActiveCourse().id === 'morsum';
     const woodland = new WoodlandGrid();
     const rnd = mulberry32(4242);
     for (const sz of zones) {
       const smooth = sampleOrganicContour(sz.contour, 4);
       const stats = computeContourZoneStats(smooth);
       if (sz.surface === 'forest' || sz.woodland) {
-        // On Sylt, wooded patches are dense coastal shrub/sea-buckthorn thickets (NOT tall inland forests!)
-        if (isSyltCourse) {
+        // On Sylt (and Morsum hedgerow Knicks outside the big NE forest), render low wind-sculpted coastal shrubs!
+        const morsumBigWoods = isMorsumCourse && stats.cx > 230 && stats.cz < -140;
+        if (isSyltCourse || (isMorsumCourse && !morsumBigWoods)) {
           const reach = isFast ? 260 : 420;
           if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
               (reach + Math.hypot(stats.rx, stats.rz)) ** 2) continue;
@@ -2981,7 +3060,7 @@ export class CourseBuilder {
       const minZ = stats.cz - stats.rz;
       const maxZ = stats.cz + stats.rz;
       const areaApprox = Math.max(100, (maxX - minX) * (maxZ - minZ) * 0.65);
-      const isSyltZone = getActiveCourse().id === 'sylt' && sz.surface === 'deep_rough';
+      const isSyltZone = (getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum') && sz.surface === 'deep_rough';
       const targetCount =
         this.quality === 'tv'
           ? Math.min(isSyltZone ? 40 : 26, Math.max(8, Math.round(areaApprox / (isSyltZone ? 72 : 115))))
@@ -3037,7 +3116,7 @@ export class CourseBuilder {
       this.activeHoleGroup.add(sMesh);
     }
     if (tufts.length === 0) return;
-    const isSyltDunes = getActiveCourse().id === 'sylt' && this.theme.id !== 'nordic';
+    const isSyltDunes = (getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum') && this.theme.id !== 'nordic';
     const tuftGeo = createDeepRoughTuftGeo(
       isSyltDunes ? '#bfa452' : this.theme.palette.roughAccent,
       isSyltDunes ? '#e6d285' : this.theme.palette.treeTop,
@@ -3097,6 +3176,37 @@ export class CourseBuilder {
       mesh.computeBoundingSphere();
       this.activeHoleGroup.add(mesh);
       this.grassTileMeshes.push({ mesh, cx: sumX / list.length, cz: sumZ / list.length });
+    }
+
+    // Morsum signature wildflower meadow flecks (Blumenwiesen im Fescue-Rough — impression-05.jpg!)
+    if (getActiveCourse().id === 'morsum' && this.theme.id !== 'nordic') {
+      const flowers = tufts.filter((_, i) => i % (isFast ? 5 : 2) === 0);
+      if (flowers.length > 0) {
+        const fGeo = new THREE.DodecahedronGeometry(0.18, 0);
+        const fMat = isFast
+          ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
+          : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78 });
+        const fMesh = new THREE.InstancedMesh(fGeo, fMat, flowers.length);
+        const fDummy = new THREE.Object3D();
+        const fCol = new THREE.Color();
+        const fPalette = ['#f0d04e', '#4c79c7', '#cf4f82', '#f5f2e8', '#e69d45', '#a96ec4'];
+        flowers.forEach((t, idx) => {
+          const ox = Math.sin(idx * 12.9898) * 1.1;
+          const oz = Math.cos(idx * 78.233) * 1.1;
+          fDummy.position.set(t.x + ox, t.y + 0.34 + (idx % 3) * 0.08, t.z + oz);
+          const sc = 0.8 + ((idx * 37) % 10) * 0.07;
+          fDummy.scale.set(sc * 1.2, sc * 0.8, sc * 1.2);
+          fDummy.rotation.set(0, t.yaw, 0);
+          fDummy.updateMatrix();
+          fMesh.setMatrixAt(idx, fDummy.matrix);
+          fCol.set(fPalette[idx % fPalette.length]);
+          fMesh.setColorAt(idx, fCol);
+        });
+        fMesh.instanceMatrix.needsUpdate = true;
+        if (fMesh.instanceColor) fMesh.instanceColor.needsUpdate = true;
+        fMesh.computeBoundingSphere();
+        this.activeHoleGroup.add(fMesh);
+      }
     }
   }
 
@@ -3683,7 +3793,7 @@ export class CourseBuilder {
       return 'broadleaf';
     };
 
-    const isSyltTreeCourse = getActiveCourse().id === 'sylt';
+    const isSyltTreeCourse = getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum';
     const resolveHeight = (kind: TreeInstanceInput['kind'], scale: number | undefined, baseTreeH: number): number => {
       if (isSyltTreeCourse) {
         return kind === 'bush' ? (scale ?? 1) * 2.8 : (scale ?? 1) * 8.2;

@@ -1,0 +1,889 @@
+#!/usr/bin/env python3
+"""
+Generate packages/golf-core/src/course/morsum.course.json (18 holes, Par 72) for
+Golfclub Morsum auf Sylt e.V. using:
+  - Calibrated LVermGeo SH 1 m LiDAR DGM1 elevation data (morsum.heightmap.json)
+  - Lossless vector geometry extracted directly from course_apple_maps.png
+    (all 18 fairways, 18 exact greens, 9 inland ponds + Hole 6 pond island,
+     all bunkers, driving range, putting/chipping greens, roads/paths, Wadden Sea coastline)
+  - Satellite-verified woodland copses, hedgerow Knicks & wind-sculpted coastal pines
+  - Authentic golden fescue dune roughs (deep_rough zones with wildflowers)
+  - Exact lengths, pars & stroke indices from golf-morsum-scorekarte.png
+  - Custom Morsum landmarks: Friesisches Reetdach-Clubhaus, Hortensien-Beete,
+    gewölbte Backsteinbrücke, Sylter Schutzhütten & Küsten-Leuchtturm.
+
+Usage:
+  uv run --with pillow --with numpy --with scipy python3 tools/refine_morsum_course.py --inspect
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import (
+    binary_dilation,
+    binary_erosion,
+    binary_fill_holes,
+    distance_transform_edt,
+    find_objects,
+    label,
+    map_coordinates,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+APP_PNG = REPO_ROOT / "design_goal/Golfclub Morsum/course_apple_maps.png"
+SAT_JPG = REPO_ROOT / "apps/web/public/morsum/course_satellite.jpg"
+MOSAIC_NPY = REPO_ROOT / "tools/dgm1/cache/morsum/morsum_course_1m.npy"
+OUT_COURSE = REPO_ROOT / "packages/golf-core/src/course/morsum.course.json"
+OUT_INSPECT_DIR = REPO_ROOT / "tools/dgm1/out"
+
+# Registered frame locked to course_apple_maps.png (2192 x 1882) & LVermGeo SH DGM1
+APP_W = 2192.0
+APP_H = 1882.0
+IMG_CX = 1096.0
+IMG_CY = 941.0
+SCALE = 0.63589  # m/px
+ROT_DEG = 0.129
+CENTER_E = 465045.85
+CENTER_N = 6080013.92
+
+BOUNDS = {"minX": -700, "maxX": 700, "minZ": -600, "maxZ": 600}
+REF_NHN = 2.2
+VERTICAL_BOOST = 1.35
+SEA_LEVEL_Y = -1.6
+
+
+def px_to_world(px: float, py: float) -> tuple[float, float]:
+    return ((px - IMG_CX) * SCALE, (py - IMG_CY) * SCALE)
+
+
+def px_pt(px: float, py: float) -> dict[str, float]:
+    wx, wz = px_to_world(px, py)
+    return {"x": round(wx, 2), "z": round(wz, 2)}
+
+
+def world_to_px(wx: float, wz: float) -> tuple[float, float]:
+    return (wx / SCALE + IMG_CX, wz / SCALE + IMG_CY)
+
+
+def world_to_utm(wx: float, wz: float) -> tuple[float, float]:
+    rad = math.radians(ROT_DEG)
+    ca, sa = math.cos(rad), math.sin(rad)
+    return (CENTER_E + wx * ca - wz * sa, CENTER_N - wx * sa - wz * ca)
+
+
+def douglas_peucker(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
+    if len(pts) < 4:
+        return pts
+
+    def dp(arr: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        if len(arr) <= 2:
+            return arr
+        x1, y1 = arr[0]
+        x2, y2 = arr[-1]
+        dx, dy = x2 - x1, y2 - y1
+        denom = math.hypot(dx, dy) or 1e-9
+        best_i, best_d = 0, -1.0
+        for i in range(1, len(arr) - 1):
+            px, py = arr[i]
+            d = abs(dy * px - dx * py + x2 * y1 - y2 * x1) / denom
+            if d > best_d:
+                best_d, best_i = d, i
+        if best_d > eps:
+            left = dp(arr[: best_i + 1])
+            right = dp(arr[best_i:])
+            return left[:-1] + right
+        return [arr[0], arr[-1]]
+
+    # Split at farthest pair so closed loop simplifies cleanly
+    best_j, best_r = 1, -1.0
+    p0 = pts[0]
+    for j in range(1, len(pts)):
+        d = math.hypot(pts[j][0] - p0[0], pts[j][1] - p0[1])
+        if d > best_r:
+            best_r, best_j = d, j
+    a = dp(pts[: best_j + 1])
+    b = dp(pts[best_j:] + [pts[0]])
+    out = a[:-1] + b[:-1]
+    return out if len(out) >= 3 else pts
+
+
+def trace_mask_contour(mask: np.ndarray, eps_px: float = 2.0, min_pts: int = 8) -> list[dict[str, float]]:
+    """Trace largest outer contour of a binary mask using radial-safe boundary walk (Moore tracing)."""
+    ys, xs = np.where(mask)
+    if len(xs) < 6:
+        return []
+    y0, y1 = max(0, int(ys.min()) - 2), min(mask.shape[0], int(ys.max()) + 3)
+    x0, x1 = max(0, int(xs.min()) - 2), min(mask.shape[1], int(xs.max()) + 3)
+    sub = np.pad(mask[y0:y1, x0:x1].astype(np.uint8), 1, mode="constant")
+    sh, sw = sub.shape
+
+    # Find top-most left-most foreground pixel
+    sy, sx = np.where(sub == 1)
+    start = (int(sy[0]), int(sx[0]))
+    # 8-neighbor CW offsets starting from West (dy, dx)
+    dirs = [(0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1)]
+    cur = start
+    back_idx = 0
+    chain: list[tuple[float, float]] = [(cur[1] - 1 + x0, cur[0] - 1 + y0)]
+    for _ in range(sh * sw * 2):
+        found = False
+        for k in range(1, 9):
+            ni = (back_idx + k) % 8
+            dy, dx = dirs[ni]
+            ny, nx = cur[0] + dy, cur[1] + dx
+            if 0 <= ny < sh and 0 <= nx < sw and sub[ny, nx] == 1:
+                cur = (ny, nx)
+                back_idx = (ni + 4) % 8
+                chain.append((cur[1] - 1 + x0, cur[0] - 1 + y0))
+                found = True
+                break
+        if not found or cur == start:
+            break
+    if len(chain) < 4:
+        return []
+    # Deduplicate consecutive identical points
+    clean = [chain[0]]
+    for p in chain[1:]:
+        if p != clean[-1]:
+            clean.append(p)
+    if len(clean) > 3 and clean[-1] == clean[0]:
+        clean.pop()
+    simp = douglas_peucker(clean, eps_px)
+    if len(simp) > 48:
+        simp = douglas_peucker(clean, eps_px * 1.9)
+    if len(simp) < min_pts and len(clean) >= min_pts:
+        step = max(1, len(clean) // min_pts)
+        simp = clean[::step]
+    return [px_pt(x, y) for x, y in simp]
+
+
+def sample_dem_y(mosaic: np.ndarray, wx: float, wz: float) -> float:
+    e0, n1 = 464000.0, 6080900.0
+    ue, un = world_to_utm(wx, wz)
+    z = float(map_coordinates(mosaic, [[n1 - un], [ue - e0]], order=1, mode="nearest")[0])
+    return round((z - REF_NHN) * VERTICAL_BOOST, 2)
+
+
+def poly_stats(pts: list[dict[str, float]]) -> tuple[float, float, float, float]:
+    xs = [p["x"] for p in pts]
+    zs = [p["z"] for p in pts]
+    cx = (min(xs) + max(xs)) * 0.5
+    cz = (min(zs) + max(zs)) * 0.5
+    rx = max(1.8, (max(xs) - min(xs)) * 0.5)
+    rz = max(1.8, (max(zs) - min(zs)) * 0.5)
+    return round(cx, 2), round(cz, 2), round(rx, 2), round(rz, 2)
+
+
+def pt_dist(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def poly_center_px(poly: list[dict[str, float]]) -> tuple[float, float]:
+    cx = sum(p["x"] for p in poly) / len(poly)
+    cz = sum(p["z"] for p in poly) / len(poly)
+    return world_to_px(cx, cz)
+
+
+def near(img: np.ndarray, rgb: tuple[int, int, int], tol: float = 10.0) -> np.ndarray:
+    return np.linalg.norm(img.astype(np.float32) - np.array(rgb, dtype=np.float32), axis=-1) <= tol
+
+
+def build_fairway_spine(
+    tee_px: tuple[float, float],
+    green_px: tuple[float, float],
+    fw_edt: np.ndarray,
+    n_pts: int = 5,
+    dogleg_px: tuple[float, float] | None = None,
+) -> list[dict[str, float]]:
+    """Build smooth fairwayPath spine following actual fairway centerline."""
+    pts: list[tuple[float, float]] = []
+    if dogleg_px is not None:
+        raw = [tee_px, dogleg_px, green_px]
+        # Interpolate along two legs
+        for i in range(n_pts):
+            t = i / (n_pts - 1)
+            if t <= 0.5:
+                u = t * 2.0
+                px = raw[0][0] + (raw[1][0] - raw[0][0]) * u
+                py = raw[0][1] + (raw[1][1] - raw[0][1]) * u
+            else:
+                u = (t - 0.5) * 2.0
+                px = raw[1][0] + (raw[2][0] - raw[1][0]) * u
+                py = raw[1][1] + (raw[2][1] - raw[1][1]) * u
+            pts.append((px, py))
+    else:
+        for i in range(n_pts):
+            t = i / (n_pts - 1)
+            px = tee_px[0] + (green_px[0] - tee_px[0]) * t
+            py = tee_px[1] + (green_px[1] - tee_px[1]) * t
+            pts.append((px, py))
+
+    out: list[dict[str, float]] = []
+    h, w = fw_edt.shape
+    for px, py in pts:
+        ix = int(np.clip(round(px), 0, w - 1))
+        iy = int(np.clip(round(py), 0, h - 1))
+        hw_px = float(fw_edt[iy, ix])
+        # Gently bias intermediate points slightly toward medial axis if inside/near fairway
+        hw_m = max(9.5, min(26.0, hw_px * SCALE if hw_px > 4 else 14.0))
+        d = px_pt(px, py)
+        d["halfWidth"] = round(hw_m, 1)
+        out.append(d)
+    return out
+
+
+# Exact Golfclub Morsum auf Sylt scorecard (golf-morsum-scorekarte.png)
+# Mapping verified against karte-golfplatz-morsum-sylt.jpg (Städler Golf Courses)
+HOLE_SPECS: list[dict[str, Any]] = [
+    {"number": 1,  "name": "Am Reetdach",     "par": 4, "si": 7,  "y": 349, "r": 297, "tee_px": (735, 1185),  "tee_w_px": (810, 1212),  "green_px": (1095, 1364), "dogleg_px": (925, 1265)},
+    {"number": 2,  "name": "Zum Deich",       "par": 3, "si": 11, "y": 154, "r": 142, "tee_px": (1248, 1465), "tee_w_px": (1238, 1502), "green_px": (1207, 1688), "dogleg_px": None},
+    {"number": 3,  "name": "Südwiese",        "par": 4, "si": 1,  "y": 368, "r": 319, "tee_px": (1085, 1690), "tee_w_px": (1012, 1680), "green_px": (599, 1569),  "dogleg_px": (810, 1665)},
+    {"number": 4,  "name": "Marschblick",     "par": 4, "si": 5,  "y": 368, "r": 309, "tee_px": (685, 1518),  "tee_w_px": (750, 1532),  "green_px": (1160, 1481), "dogleg_px": (940, 1528)},
+    {"number": 5,  "name": "Kleiner Knick",   "par": 3, "si": 15, "y": 172, "r": 145, "tee_px": (1112, 1292), "tee_w_px": (1110, 1255), "green_px": (1111, 1078), "dogleg_px": None},
+    {"number": 6,  "name": "Wattenmeer",      "par": 5, "si": 3,  "y": 519, "r": 438, "tee_px": (1425, 1012), "tee_w_px": (1475, 972),  "green_px": (1973, 678),  "dogleg_px": (1710, 880)},
+    {"number": 7,  "name": "Inselteich",      "par": 4, "si": 17, "y": 275, "r": 232, "tee_px": (1905, 602),  "tee_w_px": (1848, 628),  "green_px": (1559, 767),  "dogleg_px": (1720, 685)},
+    {"number": 8,  "name": "Steinbrücke",     "par": 4, "si": 9,  "y": 277, "r": 236, "tee_px": (1480, 672),  "tee_w_px": (1458, 728),  "green_px": (1297, 1012), "dogleg_px": (1412, 855)},
+    {"number": 9,  "name": "Gegenwind",       "par": 5, "si": 13, "y": 434, "r": 370, "tee_px": (1065, 1002), "tee_w_px": (988, 985),   "green_px": (500, 857),   "dogleg_px": (765, 955)},
+    {"number": 10, "name": "Uasterhörn",      "par": 4, "si": 4,  "y": 408, "r": 349, "tee_px": (555, 795),   "tee_w_px": (612, 815),   "green_px": (1096, 894),  "dogleg_px": (845, 835)},
+    {"number": 11, "name": "Heidekamm",       "par": 5, "si": 8,  "y": 449, "r": 383, "tee_px": (1035, 780),  "tee_w_px": (972, 742),   "green_px": (606, 407),   "dogleg_px": (760, 625)},
+    {"number": 12, "name": "Hindenburgdamm",  "par": 4, "si": 6,  "y": 398, "r": 340, "tee_px": (718, 265),   "tee_w_px": (768, 232),   "green_px": (1211, 208),  "dogleg_px": (940, 195)},
+    {"number": 13, "name": "Am Wäldchen",     "par": 3, "si": 14, "y": 180, "r": 159, "tee_px": (1338, 208),  "tee_w_px": (1368, 222),  "green_px": (1545, 306),  "dogleg_px": None},
+    {"number": 14, "name": "Dünenzug",        "par": 5, "si": 10, "y": 469, "r": 395, "tee_px": (1425, 392),  "tee_w_px": (1358, 372),  "green_px": (839, 322),   "dogleg_px": (1115, 340)},
+    {"number": 15, "name": "Strandhafer",     "par": 4, "si": 12, "y": 374, "r": 319, "tee_px": (835, 480),   "tee_w_px": (888, 502),   "green_px": (1313, 578),  "dogleg_px": (1095, 540)},
+    {"number": 16, "name": "Teichinsel",      "par": 4, "si": 16, "y": 291, "r": 252, "tee_px": (1388, 635),  "tee_w_px": (1362, 665),  "green_px": (1253, 915),  "dogleg_px": (1222, 742)},
+    {"number": 17, "name": "Glockenblume",    "par": 3, "si": 18, "y": 152, "r": 137, "tee_px": (1254, 1138), "tee_w_px": (1242, 1168), "green_px": (1209, 1343), "dogleg_px": None},
+    {"number": 18, "name": "Heimwärts",       "par": 4, "si": 2,  "y": 372, "r": 316, "tee_px": (1085, 1412), "tee_w_px": (1018, 1412), "green_px": (561, 1325),  "dogleg_px": (800, 1390)},
+]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--inspect", action="store_true")
+    args = ap.parse_args()
+
+    app = np.asarray(Image.open(APP_PNG).convert("RGB"))
+    sat = np.asarray(Image.open(SAT_JPG).convert("RGB"))
+    mosaic = np.load(MOSAIC_NPY)
+    h, w, _ = app.shape
+
+    # 1) Extract Apple Maps vector layers
+    fw_raw = near(app, (176, 212, 136), 8)
+    gr_raw = near(app, (194, 230, 160), 9)
+    bk_raw = near(app, (244, 240, 216), 8)
+    wt_raw = near(app, (158, 216, 242), 10)
+    rc_raw = near(app, (190, 220, 150), 7)
+
+    # Fairways: >= 3500 px (gives exact 18 fairways!)
+    fw_lbl, nfw = label(fw_raw)
+    fairways: list[tuple[np.ndarray, tuple[float, float]]] = []
+    for i, sl in enumerate(find_objects(fw_lbl), start=1):
+        if sl is None: continue
+        sm = fw_lbl[sl] == i
+        if sm.sum() >= 3500:
+            m = np.zeros_like(fw_raw)
+            m[sl] = sm
+            ys, xs = np.where(sm)
+            fairways.append((m, (float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start))))
+    print(f"Extracted {len(fairways)} fairway components", flush=True)
+
+    # Play greens: match closest green comp (800..2200 px) to each HOLE_SPEC green_px
+    gr_lbl, ngr = label(gr_raw)
+    gr_slices = find_objects(gr_lbl)
+    gr_cands: list[tuple[int, np.ndarray, tuple[float, float]]] = []
+    for i, sl in enumerate(gr_slices, start=1):
+        if sl is None: continue
+        sm = gr_lbl[sl] == i
+        cnt = int(sm.sum())
+        if 800 <= cnt <= 2400:
+            m = np.zeros_like(gr_raw)
+            m[sl] = sm
+            ys, xs = np.where(sm)
+            gr_cands.append((i, m, (float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start))))
+
+    # Bunkers: 60..2200 px
+    bk_lbl, nbk = label(bk_raw)
+    bunkers_px: list[tuple[tuple[float, float], list[dict[str, float]]]] = []
+    for i, sl in enumerate(find_objects(bk_lbl), start=1):
+        if sl is None: continue
+        sm = bk_lbl[sl] == i
+        cnt = int(sm.sum())
+        if 60 <= cnt <= 2200:
+            ys, xs = np.where(sm)
+            cx, cy = float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start)
+            if cx < 420 or cy < 110 or cy > 1790 or cx > 2060:
+                continue
+            m = np.zeros_like(bk_raw)
+            m[sl] = sm
+            contour = trace_mask_contour(binary_fill_holes(m), eps_px=1.6, min_pts=6)
+            if len(contour) >= 5:
+                bunkers_px.append(((cx, cy), contour))
+    print(f"Extracted {len(bunkers_px)} bunkers", flush=True)
+
+    # Inland ponds (1500..50000 px) + island in W4
+    wt_lbl, nwt = label(wt_raw)
+    wt_slices = find_objects(wt_lbl)
+    shared_zones: list[dict[str, Any]] = []
+    pond_masks: list[np.ndarray] = []
+    w_idx = 0
+    for i, sl in enumerate(wt_slices, start=1):
+        if sl is None: continue
+        sm = wt_lbl[sl] == i
+        cnt = int(sm.sum())
+        if 1500 < cnt < 50000:
+            m = np.zeros_like(wt_raw)
+            m[sl] = sm
+            w_idx += 1
+            pond_masks.append(m)
+            filled = binary_fill_holes(m)
+            contour = trace_mask_contour(filled, eps_px=2.2, min_pts=8)
+            ys, xs = np.where(sm)
+            c_world = px_pt(float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start))
+            w_y = sample_dem_y(mosaic, c_world["x"], c_world["z"])
+            shared_zones.append({
+                "id": f"morsum-pond-{w_idx}",
+                "surface": "water",
+                "contour": contour,
+                "depth": 1.3,
+                "elevation": w_y,
+            })
+            # Extract island inside pond if present (Hole 6 island pond!)
+            islands = filled & (~m)
+            if islands.sum() > 200:
+                il, ni = label(islands)
+                for j, isl in enumerate(find_objects(il), start=1):
+                    if isl is None: continue
+                    ism = il[isl] == j
+                    if ism.sum() > 200:
+                        im = np.zeros_like(wt_raw)
+                        im[isl] = ism
+                        ic = trace_mask_contour(im, eps_px=1.6, min_pts=6)
+                        shared_zones.append({
+                            "id": f"morsum-pond-{w_idx}-island",
+                            "surface": "deep_rough",
+                            "contour": ic,
+                        })
+    print(f"Extracted {w_idx} inland ponds", flush=True)
+
+    # Practice / putting greens near clubhouse (G5630 around 721, 1283 & G4702 around 622, 1065)
+    for i, sl in enumerate(gr_slices, start=1):
+        if sl is None: continue
+        sm = gr_lbl[sl] == i
+        cnt = int(sm.sum())
+        if cnt < 300 or cnt > 1250:
+            continue
+        ys, xs = np.where(sm)
+        cx, cy = float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start)
+        if 560 < cx < 660 and 1000 < cy < 1130:
+            m = np.zeros_like(gr_raw)
+            m[sl] = sm
+            shared_zones.append({
+                "id": "morsum-putting-green",
+                "surface": "green",
+                "contour": trace_mask_contour(binary_fill_holes(m), eps_px=1.8, min_pts=8),
+            })
+        elif 670 < cx < 770 and 1240 < cy < 1330:
+            m = np.zeros_like(gr_raw)
+            m[sl] = sm
+            shared_zones.append({
+                "id": "morsum-chipping-green",
+                "surface": "green",
+                "contour": trace_mask_contour(binary_fill_holes(m), eps_px=1.8, min_pts=8),
+            })
+
+    # Driving range polygon (east of clubhouse: x=620..1040, y=1025..1170)
+    shared_zones.append({
+        "id": "morsum-driving-range",
+        "surface": "driving_range",
+        "contour": [
+            px_pt(635, 1045),
+            px_pt(1035, 1082),
+            px_pt(1025, 1175),
+            px_pt(632, 1142),
+        ],
+    })
+
+    # 2) Build 18 holes matched to exact fairways, greens, and closest bunkers
+    holes: list[dict[str, Any]] = []
+    used_fw: set[int] = set()
+    used_gr: set[int] = set()
+
+    # Pre-match each hole to its best fairway (closest to midpoint between tee and green)
+    hole_fw_idx: dict[int, int] = {}
+    hole_gr_idx: dict[int, int] = {}
+    fw_edt = distance_transform_edt(fw_raw)
+    for spec in HOLE_SPECS:
+        hn = spec["number"]
+        # Green match
+        best_gi, best_gd = -1, 1e9
+        for gi, (_, _, gc) in enumerate(gr_cands):
+            if gi in used_gr:
+                continue
+            d = pt_dist(gc, spec["green_px"])
+            if d < best_gd:
+                best_gd, best_gi = d, gi
+        used_gr.add(best_gi)
+        hole_gr_idx[hn] = best_gi
+
+        # Fairway match (closest to tee/dogleg/green average)
+        mid_px = (
+            spec["dogleg_px"]
+            if spec["dogleg_px"] is not None
+            else ((spec["tee_px"][0] + spec["green_px"][0]) * 0.5, (spec["tee_px"][1] + spec["green_px"][1]) * 0.5)
+        )
+        best_fi, best_fd = -1, 1e9
+        for fi, (fm, fc) in enumerate(fairways):
+            if fi in used_fw:
+                continue
+            # Also prefer fairways that actually contain mid_px
+            ix = int(np.clip(round(mid_px[0]), 0, w - 1))
+            iy = int(np.clip(round(mid_px[1]), 0, h - 1))
+            bonus = -120.0 if fm[iy, ix] else 0.0
+            d = pt_dist(fc, mid_px) + bonus
+            if d < best_fd:
+                best_fd, best_fi = d, fi
+        used_fw.add(best_fi)
+        hole_fw_idx[hn] = best_fi
+
+    # Assign each bunker to nearest hole green/fairway center
+    hole_bunkers: dict[int, list[dict[str, Any]]] = {s["number"]: [] for s in HOLE_SPECS}
+    for (bx, by), bcontour in bunkers_px:
+        best_hn, best_bd = 1, 1e9
+        for spec in HOLE_SPECS:
+            hn = spec["number"]
+            d_g = pt_dist((bx, by), spec["green_px"])
+            mid = spec["dogleg_px"] or ((spec["tee_px"][0] + spec["green_px"][0]) * 0.5, (spec["tee_px"][1] + spec["green_px"][1]) * 0.5)
+            d_m = pt_dist((bx, by), mid)
+            d = min(d_g, d_m)
+            if d < best_bd:
+                best_bd, best_hn = d, hn
+        cx, cz, rx, rz = poly_stats(bcontour)
+        hole_bunkers[best_hn].append({
+            "x": cx, "z": cz, "rx": rx, "rz": rz,
+            "depth": 0.85,
+            "contour": bcontour,
+        })
+
+    fw_edt = distance_transform_edt(fw_raw)
+    for spec in HOLE_SPECS:
+        hn = spec["number"]
+        fm, _ = fairways[hole_fw_idx[hn]]
+        _, gm, g_cent = gr_cands[hole_gr_idx[hn]]
+
+        fw_contour = trace_mask_contour(binary_fill_holes(fm), eps_px=2.2, min_pts=10)
+        gr_contour = trace_mask_contour(binary_fill_holes(gm), eps_px=1.6, min_pts=10)
+        gcx, gcz, grx, grz = poly_stats(gr_contour)
+        g_elev = sample_dem_y(mosaic, gcx, gcz)
+
+        # Compute slight real green slope from DGM1
+        gx_p = sample_dem_y(mosaic, gcx + 6.0, gcz)
+        gx_m = sample_dem_y(mosaic, gcx - 6.0, gcz)
+        gz_p = sample_dem_y(mosaic, gcx, gcz + 6.0)
+        gz_m = sample_dem_y(mosaic, gcx, gcz - 6.0)
+        slope_x = round(max(-0.025, min(0.025, (gx_p - gx_m) / 12.0)), 4)
+        slope_z = round(max(-0.025, min(0.025, (gz_p - gz_m) / 12.0)), 4)
+
+        tee_men = px_pt(*spec["tee_px"])
+        tee_women = px_pt(*spec["tee_w_px"])
+        tee_men["rx"] = 5.5
+        tee_men["rz"] = 4.0
+        tee_women["rx"] = 5.0
+        tee_women["rz"] = 3.5
+
+        fw_path = build_fairway_spine(spec["tee_px"], g_cent, fw_edt, n_pts=5, dogleg_px=spec["dogleg_px"])
+        calc_dist = sum(
+            math.hypot(fw_path[i + 1]["x"] - fw_path[i]["x"], fw_path[i + 1]["z"] - fw_path[i]["z"])
+            for i in range(len(fw_path) - 1)
+        )
+        print(f"  H{hn:2d} Par {spec['par']} SI {spec['si']:2d}: card={spec['y']}m calc={calc_dist:.0f}m green=({gcx:.1f},{gcz:.1f}) z={g_elev:.2f}m bnk={len(hole_bunkers[hn])}")
+
+        holes.append({
+            "number": hn,
+            "name": spec["name"],
+            "par": spec["par"],
+            "strokeIndex": spec["si"],
+            "distanceMen": spec["y"],
+            "distanceWomen": spec["r"],
+            "teeMen": tee_men,
+            "teeWomen": tee_women,
+            "fairwayPath": fw_path,
+            "fairwayContours": [fw_contour],
+            "green": {
+                "x": gcx,
+                "z": gcz,
+                "rx": grx,
+                "rz": grz,
+                "elevation": g_elev,
+                "slopeX": slope_x,
+                "slopeZ": slope_z,
+                "pinOffset": {"x": 0.0, "z": 0.0},
+                "contour": gr_contour,
+            },
+            "bunkers": hole_bunkers[hn],
+            "water": [],
+            "trees": [],
+            "elevationNodes": [],
+        })
+
+    # 3) Satellite-verified woodland copses (NE forest Wäldchen + hedgerow Knicks + tree clumps)
+    sat_rgb = sat.astype(np.float32)
+    r, g, b = sat_rgb[..., 0], sat_rgb[..., 1], sat_rgb[..., 2]
+    if sat_rgb.shape[:2] != (h, w):
+        sat_res = np.asarray(Image.fromarray(sat).resize((w, h))).astype(np.float32)
+        sat_r, sat_g, sat_b = sat_res[..., 0], sat_res[..., 1], sat_res[..., 2]
+    else:
+        sat_r, sat_g, sat_b = r, g, b
+    lum = 0.299 * sat_r + 0.587 * sat_g + 0.114 * sat_b
+
+    # Clear generous play & sightline corridors around all fairways, greens, tees, ponds & clubhouse
+    # so zero forest/shrub walls ever block a tee camera or green approach!
+    yy, xx = np.mgrid[0:h, 0:w]
+    play_clear = (
+        binary_dilation(fw_raw, iterations=12)
+        | binary_dilation(gr_raw, iterations=16)
+        | binary_dilation(wt_raw, iterations=6)
+        | binary_dilation(bk_raw, iterations=6)
+    )
+    for spec in HOLE_SPECS:
+        # Clear 38 px (~24 m) around men & women tees + forward 75 px launch corridor
+        for tx, ty in (spec["tee_px"], spec["tee_w_px"]):
+            play_clear |= ((xx - tx) ** 2 + (yy - ty) ** 2) <= 44 ** 2
+        gx_t, gy_t = spec["dogleg_px"] or spec["green_px"]
+        vx, vy = gx_t - spec["tee_px"][0], gy_t - spec["tee_px"][1]
+        vl = math.hypot(vx, vy) or 1.0
+        for step_d in range(18, 95, 16):
+            cx_c = spec["tee_px"][0] + (vx / vl) * step_d
+            cy_c = spec["tee_px"][1] + (vy / vl) * step_d
+            play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 32 ** 2
+    # Clear around historic clubhouse, putting green & lighthouse bluff
+    play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 68 ** 2
+    play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 55 ** 2
+    not_play = ~play_clear
+
+    # Canopy luminance (< 56) preserves genuine dark pine copses & NE forest while play_clear keeps every tee/sightline wide open
+    canopy = (lum < 56) & (sat_g >= sat_r - 2) & (sat_g >= sat_b - 2) & not_play
+    canopy = binary_erosion(binary_dilation(canopy, iterations=3), iterations=3)
+    canopy &= (xx > 400) & (xx < 2140) & (yy > 95) & (yy < 1760) & ((xx + yy) < 3040)
+    cl_lbl, ncl = label(canopy)
+    cl_slices = find_objects(cl_lbl)
+    forest_idx = 0
+    for i, sl in enumerate(cl_slices, start=1):
+        if sl is None: continue
+        sm = cl_lbl[sl] == i
+        area = int(sm.sum())
+        if area >= 1800:
+            m = np.zeros_like(canopy)
+            m[sl] = sm
+            forest_idx += 1
+            fc = trace_mask_contour(binary_fill_holes(m), eps_px=3.5, min_pts=8)
+            if len(fc) >= 5:
+                shared_zones.append({
+                    "id": f"morsum-forest-{forest_idx}",
+                    "surface": "forest",
+                    "woodland": True,
+                    "contour": fc,
+                })
+    print(f"Added {forest_idx} satellite-verified forest/woodland zones", flush=True)
+
+    # Scatter authentic wind-sculpted pine & broadleaf specimen trees (tightly cleared from tees/sightlines)
+    course_trees: list[dict[str, Any]] = []
+    rng = np.random.default_rng(20261228)
+    for i, sl in enumerate(cl_slices, start=1):
+        if sl is None: continue
+        sm = cl_lbl[sl] == i
+        area = int(sm.sum())
+        if 260 <= area < 1800:
+            ys, xs = np.where(sm)
+            count = max(1, min(4, area // 520))
+            idxs = rng.choice(len(xs), size=count, replace=False)
+            for k, idx in enumerate(idxs):
+                tx, ty = float(xs[idx] + sl[1].start), float(ys[idx] + sl[0].start)
+                if play_clear[int(ty), int(tx)]:
+                    continue
+                pt = px_pt(tx, ty)
+                kind = "pine" if (i + k) % 2 == 0 else "deciduous"
+                course_trees.append({
+                    "x": pt["x"],
+                    "z": pt["z"],
+                    "kind": kind,
+                    "scale": round(float(0.68 + rng.random() * 0.34), 2),
+                })
+    print(f"Added {len(course_trees)} specimen trees from satellite canopy")
+
+    # 4) Organic golden fescue dune & wildflower deep_rough patches nestled strictly between fairways
+    # (zero overlap with fairways, greens, or ponds!)
+    dune_zones_px = [
+        ("morsum-dune-north-1", [(1218, 250), (1285, 240), (1352, 260), (1415, 288), (1425, 315), (1362, 326), (1265, 312), (1215, 285)]),
+        ("morsum-dune-north-2", [(995, 408), (1085, 420), (1182, 434), (1222, 460), (1165, 480), (1048, 468), (972, 444), (968, 422)]),
+        ("morsum-dune-west-11", [(618, 562), (682, 598), (748, 636), (805, 682), (792, 725), (722, 706), (642, 655), (602, 600)]),
+        ("morsum-meadow-h1",    [(818, 1172), (890, 1178), (962, 1202), (965, 1236), (900, 1244), (822, 1222), (790, 1196)]),
+        ("morsum-meadow-h18",   [(730, 1442), (815, 1438), (912, 1442), (955, 1458), (935, 1482), (835, 1488), (735, 1478), (708, 1460)]),
+        ("morsum-meadow-h6",    [(1680, 775), (1735, 745), (1780, 745), (1786, 778), (1742, 808), (1688, 806)]),
+        ("morsum-meadow-h15",   [(928, 622), (1035, 638), (1138, 658), (1185, 682), (1135, 706), (1022, 688), (918, 662), (904, 638)]),
+        ("morsum-meadow-h3",    [(692, 1662), (788, 1682), (885, 1698), (958, 1716), (945, 1748), (838, 1740), (720, 1718), (674, 1686)]),
+        ("morsum-dune-h17",     [(1145, 1225), (1168, 1218), (1182, 1255), (1182, 1320), (1164, 1348), (1146, 1315), (1140, 1265)]),
+        ("morsum-dune-h12-n",   [(840, 126), (940, 120), (1048, 126), (1112, 142), (1080, 162), (960, 160), (855, 152)]),
+        ("morsum-dune-h4-s",    [(680, 1435), (735, 1412), (775, 1422), (762, 1445), (702, 1455)]),
+    ]
+    for dz_id, pts_px in dune_zones_px:
+        shared_zones.append({
+            "id": dz_id,
+            "surface": "deep_rough",
+            "contour": [px_pt(x, y) for x, y in pts_px],
+        })
+
+    # 5) Wadden Sea coastline (SE water edge directly from Apple Maps water blob!)
+    coast_mask = np.zeros_like(wt_raw)
+    for i in range(1, nwt + 1):
+        m = wt_lbl == i
+        if m.sum() >= 50000:
+            coast_mask |= m
+    # Land = everything NOT in Wadden Sea, expanded cleanly to outer bounds
+    land_mask = ~coast_mask
+    # Trace boundary between land and Wadden Sea cleanly as a single world land polygon
+    land_poly_px = [
+        (-120, -120),
+        (APP_W + 140, -120),
+        (APP_W + 140, 1220),
+        (2192, 1255),
+        (2020, 1410),
+        (1840, 1575),
+        (1655, 1720),
+        (1475, 1815),
+        (1290, 1882),
+        (1290, APP_H + 140),
+        (-120, APP_H + 140),
+    ]
+    # Note: let's refine the exact waterline from coast_mask where each column transitions from land -> water
+    coast_pts: list[dict[str, float]] = []
+    # Top, east edge down to water
+    coast_pts.append(px_pt(-140, -140))
+    coast_pts.append(px_pt(APP_W + 140, -140))
+    for rx in range(w - 1, -1, -48):
+        col = coast_mask[:, rx]
+        if col.any():
+            first_y = int(np.argmax(col))
+            if first_y > 0 and first_y < h - 10:
+                if rx == w - 1:
+                    coast_pts.append(px_pt(APP_W + 140, first_y - 30))
+                coast_pts.append(px_pt(rx, first_y))
+    coast_pts.append(px_pt(1260, APP_H + 140))
+    coast_pts.append(px_pt(-140, APP_H + 140))
+    # Sort the curved shoreline vertices cleanly? Actually they're already ordered NE->SW because rx counts down!
+
+    # 6) Roads & paths traced from satellite/Apple Maps
+    paths = [
+        # West boundary road (Uasterhörn)
+        {"width": 5.5, "points": [px_pt(605, 100), px_pt(490, 505), px_pt(418, 695), px_pt(465, 1020), px_pt(505, 1415), px_pt(545, 1820)]},
+        # Northern cross road (Zum Wäldchen / separating H12-14 & H11-15)
+        {"width": 3.2, "points": [px_pt(490, 318), px_pt(850, 415), px_pt(1195, 495), px_pt(1515, 560)]},
+        # Central N-S drainage path (between H1/5/17 & H6/8/16 — brick bridge crossing!)
+        {"width": 2.6, "points": [px_pt(1170, 825), px_pt(1235, 985), px_pt(1300, 1135), px_pt(1475, 1075), px_pt(1755, 975), px_pt(2180, 775)]},
+        # Clubhouse -> Driving Range -> H1/H9 path
+        {"width": 2.8, "points": [px_pt(435, 675), px_pt(710, 745), px_pt(1090, 820), px_pt(1170, 825)]},
+        # Northern railway track (Hindenburgdamm embankment)
+        {"width": 6.5, "points": [px_pt(0, 20), px_pt(600, 62), px_pt(1250, 112), px_pt(1900, 158), px_pt(2192, 182)]},
+    ]
+
+    # 7) Authentic Golfclub Morsum landmarks & structures
+    club_pt = px_pt(600, 1015)  # Historic white Reetdachhaus facing Putting Green & H1/H18!
+    bridge_pt = px_pt(1265, 1082)  # Small brick arch bridge over drainage ditch (impression-05.jpg!)
+    lh_pt = px_pt(2030, 620)  # Open coastal bluff overlooking Hole 6 green & Wadden Sea
+
+    structures: list[dict[str, Any]] = [
+        {
+            "id": "morsum-clubhouse",
+            "kind": "morsum_clubhouse",
+            "x": club_pt["x"],
+            "z": club_pt["z"],
+            "yaw": round(math.radians(-78), 3),
+        },
+        {
+            "id": "morsum-brick-bridge-1",
+            "kind": "brick_bridge",
+            "x": bridge_pt["x"],
+            "z": bridge_pt["z"],
+            "yaw": round(math.radians(68), 3),
+            "width": 3.8,
+            "depth": 8.4,
+        },
+        # Second small brick footbridge near Hole 6/7 pond channel
+        {
+            "id": "morsum-brick-bridge-2",
+            "kind": "brick_bridge",
+            "x": px_pt(1465, 815)["x"],
+            "z": px_pt(1465, 815)["z"],
+            "yaw": round(math.radians(-22), 3),
+            "width": 3.2,
+            "depth": 7.2,
+        },
+        # Iconic Sylt Lighthouse on the elevated northeast Wadden Sea ridge (requested landmark)
+        {
+            "id": "morsum-lighthouse",
+            "kind": "lighthouse",
+            "x": lh_pt["x"],
+            "z": lh_pt["z"],
+            "height": 44,
+            "radius": 4.2,
+        },
+        # Signature vibrant Hortensien flower beds (impression-03.jpg, impression-06.jpg, impression-google.png)
+        {"id": "morsum-hortensien-club-1", "kind": "flower_bed", "x": px_pt(648, 1042)["x"], "z": px_pt(648, 1042)["z"], "width": 7.5, "depth": 3.2},
+        {"id": "morsum-hortensien-club-2", "kind": "flower_bed", "x": px_pt(615, 1118)["x"], "z": px_pt(615, 1118)["z"], "width": 8.0, "depth": 3.6},
+        {"id": "morsum-hortensien-h1",     "kind": "flower_bed", "x": px_pt(710, 1218)["x"], "z": px_pt(710, 1218)["z"], "width": 7.0, "depth": 4.5},
+        {"id": "morsum-hortensien-h1-tee", "kind": "flower_bed", "x": px_pt(770, 1170)["x"], "z": px_pt(770, 1170)["z"], "width": 5.5, "depth": 3.4},
+        {"id": "morsum-hortensien-h18",    "kind": "flower_bed", "x": px_pt(612, 1295)["x"], "z": px_pt(612, 1295)["z"], "width": 9.0, "depth": 5.0},
+        {"id": "morsum-hortensien-h6-tee", "kind": "flower_bed", "x": px_pt(1445, 1042)["x"],"z": px_pt(1445, 1042)["z"],"width": 6.5, "depth": 3.8},
+        {"id": "morsum-hortensien-h10",    "kind": "flower_bed", "x": px_pt(535, 735)["x"],  "z": px_pt(535, 735)["z"],  "width": 7.0, "depth": 4.0},
+        {"id": "morsum-hortensien-h5",     "kind": "flower_bed", "x": px_pt(1152, 1295)["x"],"z": px_pt(1152, 1295)["z"],"width": 6.0, "depth": 3.5},
+        {"id": "morsum-hortensien-h12",    "kind": "flower_bed", "x": px_pt(675, 325)["x"],  "z": px_pt(675, 325)["z"],  "width": 6.5, "depth": 4.0},
+        # Wooden Sylt golf shelters (Schutzhütten)
+        {"id": "morsum-shelter-h6",  "kind": "sylt_shelter", "x": px_pt(1425, 930)["x"],  "z": px_pt(1425, 930)["z"],  "yaw": 0.4},
+        {"id": "morsum-shelter-h12", "kind": "sylt_shelter", "x": px_pt(640, 265)["x"],   "z": px_pt(640, 265)["z"],   "yaw": 1.6},
+        {"id": "morsum-shelter-h3",  "kind": "sylt_shelter", "x": px_pt(1140, 1625)["x"], "z": px_pt(1140, 1625)["z"], "yaw": -0.8},
+        # Practice flags on driving range & putting green
+        {"id": "morsum-flag-dr-1", "kind": "practice_flag", "x": px_pt(760, 1098)["x"], "z": px_pt(760, 1098)["z"]},
+        {"id": "morsum-flag-dr-2", "kind": "practice_flag", "x": px_pt(855, 1106)["x"], "z": px_pt(855, 1106)["z"]},
+        {"id": "morsum-flag-dr-3", "kind": "practice_flag", "x": px_pt(955, 1118)["x"], "z": px_pt(955, 1118)["z"]},
+        {"id": "morsum-flag-pg-1", "kind": "practice_flag", "x": px_pt(622, 1052)["x"], "z": px_pt(622, 1052)["z"]},
+        {"id": "morsum-flag-pg-2", "kind": "practice_flag", "x": px_pt(624, 1078)["x"], "z": px_pt(624, 1078)["z"]},
+    ]
+
+    # Reference overlays aligned in course-editor.html
+    reference_overlays = [
+        {
+            "id": "satellite",
+            "label": "Satellitenbild (Apple Maps)",
+            "src": "./morsum/course_satellite.jpg",
+            "originX": 0,
+            "originZ": 0,
+            "scaleX": round(SCALE * (2192.0 / 2196.0), 5),
+            "scaleZ": round(SCALE * (1882.0 / 1884.0), 5),
+            "rotationRad": 0,
+            "imgCenterX": 1098,
+            "imgCenterY": 942,
+        },
+        {
+            "id": "vector",
+            "label": "Apple-Vektorkarte (Bunker/Grüns)",
+            "src": "./morsum/course_apple_maps.jpg",
+            "originX": 0,
+            "originZ": 0,
+            "scaleX": SCALE,
+            "scaleZ": SCALE,
+            "rotationRad": 0,
+            "imgCenterX": 1096,
+            "imgCenterY": 941,
+        },
+        {
+            "id": "sketch",
+            "label": "Übersichtsplan (Städler 1–18)",
+            "src": "./morsum/course_overview_sketch.jpg",
+            "originX": -22.0,
+            "originZ": -6.0,
+            "scaleX": 1.21,
+            "scaleZ": 1.19,
+            "rotationRad": 0,
+            "imgCenterX": 600,
+            "imgCenterY": 731,
+        },
+    ]
+
+    course_json: dict[str, Any] = {
+        "id": "morsum",
+        "name": "Golfclub Morsum auf Sylt",
+        "location": "Morsum, Sylt (Ostspitze)",
+        "par": 72,
+        "environment": {
+            "backdrop": "parkland-hills",
+            "bounds": BOUNDS,
+            "baseElevation": 0,
+            "undulationAmp": 1,
+            "coastline": {
+                "landPolygons": [coast_pts],
+                "seaLevelY": SEA_LEVEL_Y,
+                "cliffHeightM": 0,
+                "cliffTransitionM": 18,
+                "oceanColor": "#3e7fa3",
+                "shallowColor": "#63a1bd",
+            },
+            "paths": paths,
+            "referenceOverlays": reference_overlays,
+        },
+        "elevationNodes": [],
+        "sharedZones": shared_zones,
+        "structures": structures,
+        "trees": course_trees,
+        "holes": holes,
+    }
+
+    OUT_COURSE.write_text(json.dumps(course_json, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Wrote {OUT_COURSE.name}: {OUT_COURSE.stat().st_size / 1024:.1f} KB, 18 holes, Par 72")
+
+    if args.inspect:
+        OUT_INSPECT_DIR.mkdir(parents=True, exist_ok=True)
+        base = Image.open(SAT_JPG).convert("RGBA")
+        if base.size != (w, h):
+            base = base.resize((w, h))
+        ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(ov)
+
+        def to_px_list(poly: list[dict[str, float]]) -> list[tuple[float, float]]:
+            return [world_to_px(p["x"], p["z"]) for p in poly]
+
+        for sz in shared_zones:
+            pts = to_px_list(sz["contour"])
+            if len(pts) < 3:
+                continue
+            col = {
+                "water": (40, 155, 255, 130),
+                "forest": (20, 90, 35, 95),
+                "deep_rough": (210, 170, 50, 75),
+                "green": (30, 235, 140, 130),
+                "driving_range": (130, 200, 90, 80),
+            }.get(sz["surface"], (200, 200, 200, 60))
+            dr.polygon(pts, fill=col)
+
+        for ho in holes:
+            for fc in ho["fairwayContours"]:
+                dr.polygon(to_px_list(fc), fill=(60, 210, 95, 110), outline=(170, 255, 190, 200))
+            dr.polygon(to_px_list(ho["green"]["contour"]), fill=(0, 255, 170, 185), outline=(255, 255, 255, 240))
+            for bk in ho["bunkers"]:
+                dr.polygon(to_px_list(bk["contour"]), fill=(255, 220, 65, 215))
+            # Spine + tee markers + hole number
+            sp = to_px_list(ho["fairwayPath"])
+            dr.line(sp, fill=(255, 255, 255, 210), width=2)
+            tx, ty = world_to_px(ho["teeMen"]["x"], ho["teeMen"]["z"])
+            wx_, wy_ = world_to_px(ho["teeWomen"]["x"], ho["teeWomen"]["z"])
+            gx_, gy_ = world_to_px(ho["green"]["x"], ho["green"]["z"])
+            dr.ellipse((tx - 7, ty - 7, tx + 7, ty + 7), fill=(255, 220, 0, 255), outline=(0, 0, 0, 255))
+            dr.ellipse((wx_ - 5, wy_ - 5, wx_ + 5, wy_ + 5), fill=(235, 50, 50, 255), outline=(0, 0, 0, 255))
+            dr.text((gx_ + 8, gy_ - 8), f"{ho['number']}", fill=(255, 255, 255, 255))
+
+        for st in structures:
+            sx, sy = world_to_px(st["x"], st["z"])
+            col = {
+                "morsum_clubhouse": (255, 80, 220, 255),
+                "brick_bridge": (255, 140, 0, 255),
+                "flower_bed": (255, 90, 170, 255),
+                "lighthouse": (255, 40, 40, 255),
+                "sylt_shelter": (180, 120, 60, 255),
+                "practice_flag": (255, 255, 255, 255),
+            }.get(st["kind"], (255, 255, 255, 255))
+            r_dot = 12 if st["kind"] in ("morsum_clubhouse", "lighthouse") else 6
+            dr.ellipse((sx - r_dot, sy - r_dot, sx + r_dot, sy + r_dot), fill=col, outline=(0, 0, 0, 255))
+
+        comp = Image.alpha_composite(base, ov).convert("RGB")
+        out_png = OUT_INSPECT_DIR / "morsum_inspect.png"
+        comp.resize((1200, 1030)).save(out_png)
+        print(f"Wrote inspect overlay {out_png}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
