@@ -262,8 +262,22 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           setState(() => _installedVersion = v);
         }),
       );
+      unawaited(_checkForUpdateSilently());
     }
     if (widget.cast.gameActive) _onCastChanged();
+  }
+
+  Future<void> _checkForUpdateSilently() async {
+    try {
+      final result = await widget.updater.checkForUpdate();
+      if (!mounted) return;
+      setState(() {
+        _installedVersion = result.installed;
+        _updateResult = result;
+      });
+    } catch (_) {
+      // Ignore offline/network failures during silent startup check.
+    }
   }
 
   void _loadReferences() {
@@ -1261,18 +1275,32 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   Widget _lobby() {
     final cast = widget.cast;
     final waiting = cast.busy || cast.syncing || cast.pendingDevice != null;
+    final hasAppUpdate =
+        widget.updater.isAndroid && (_updateResult?.hasUpdate ?? false);
     return Scaffold(
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         height: 66,
         onDestinationSelected: _selectTab,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.golf_course), label: 'Runde'),
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.golf_course),
+            label: 'Runde',
+          ),
+          const NavigationDestination(
             icon: Icon(Icons.group_outlined),
             label: 'Spieler',
           ),
-          NavigationDestination(icon: Icon(Icons.tune), label: 'Mehr'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: hasAppUpdate,
+              backgroundColor: lime,
+              textColor: ink,
+              label: const Text('1'),
+              child: const Icon(Icons.tune),
+            ),
+            label: 'Mehr',
+          ),
         ],
       ),
       body: SafeArea(

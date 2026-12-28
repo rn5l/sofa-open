@@ -14,6 +14,8 @@ val allowUnsignedRelease = (findProperty("allowUnsignedRelease") as? String)?.to
 
 val tvUrl = (findProperty("sofaOpenTvUrl") as? String)?.takeIf { it.isNotBlank() }
     ?: "https://sofaopen.ludewig.us/?tvapp=1"
+val tvUpdateUrl = (findProperty("sofaOpenTvUpdateUrl") as? String)?.takeIf { it.isNotBlank() }
+    ?: "https://github.com/rn5l/sofa-open/releases/download/tv-latest/tv-latest.json"
 val tvVersionCode = (findProperty("tvVersionCode") as? String)?.toIntOrNull() ?: 1
 val tvVersionName = (findProperty("tvVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "0.1.0"
 
@@ -28,6 +30,7 @@ android {
         versionCode = tvVersionCode
         versionName = tvVersionName
         resValue("string", "sofa_open_tv_url", tvUrl)
+        resValue("string", "sofa_open_tv_update_url", tvUpdateUrl)
     }
 
     buildFeatures {

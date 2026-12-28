@@ -4,6 +4,13 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-28 — Automatischer Update-Check (Handy `1`-Badge & TV One-Click-Install) ([2026-12-28-in-app-auto-updates](plans/review/2026-12-28-in-app-auto-updates.md))
+
+- `[mobile]` `apps/mobile/lib/play_controller_page.dart`, `test/play_controller_test.dart`: Prüft beim Start auf Android still im Hintergrund gegen `android-latest.json`, zeigt bei neuem Build automatisch ein **`1`-Badge** am **`Mehr`**-Tab der `NavigationBar` und blendet das verfügbare Update dort direkt ohne erneutes Tippen ein.
+- `[tv]` `apps/tv/` (`MainActivity.kt`, `UpdateApkProvider.kt`, `AndroidManifest.xml`, `build.gradle.kts`, `strings.xml`): Prüft beim Start still gegen das rollende Release `tv-latest/tv-latest.json`. Bei neuem Build erscheint oben rechts ein dezentes D-Pad-taugliches Banner (**„Installieren“** / **„Später“**), lädt die APK mit Prozentanzeige per HTTPS in den Cache (inkl. ZIP/APK-Header-Check), führt ggf. einmalig in die Android-Installationsfreigabe und startet den Paketinstaller direkt über einen minimalen read-only `ContentProvider` ohne zusätzliche Dependencies.
+- `[tools]` `.github/workflows/tv.yml`: Pflegt zusätzlich zum versionierten `tv-b<N>` ein rollendes Tag `tv-latest` (`--latest=false`, `--clobber`) mit `sofa-open-tv.apk` und `tv-latest.json`, ohne `/releases/latest` der Handy-App zu berühren.
+- **Checks:** `flutter analyze && flutter test` (0 Issues, 53/53) ✓ · `apps/tv` `./gradlew :app:assembleDebug` (1,0 MB) ✓ · YAML-Syntax ✓ *(offen: Gerätetest Update-Banner/Install auf Google TV & Android)*
+
 ## 2026-12-27 — Android-TV-App (`apps/tv`) & HTTP-Caching (`ETag` / `304`) ([2026-12-27-android-tv-app](plans/review/2026-12-27-android-tv-app.md))
 
 - `[tools]` `[web]` `deploy/server.mjs`, `apps/web/test/relay.test.mjs`, `apps/web/index.html`: `.m4a`-MIME (`audio/mp4`) sowie `ETag` / `Last-Modified` / `If-None-Match` / `If-Modified-Since` → `304 Not Modified` für alle nicht-`no-store` Antworten ergänzt (deutlich flotterer Neustart auf TV/Chromecast bei unveränderten `.glb`-, Bild- und Audio-Assets). Bei `?tvapp=1` werden die Desktop-Links ausgeblendet und der QR-Hinweis ohne Cast-Verweis angezeigt.

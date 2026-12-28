@@ -240,3 +240,20 @@ jobs:
               --notes "Eigenständige Android-TV-App (ohne Casting) mit QR-/WebSocket-Controller. Automatischer Download: https://github.com/${REPO}/releases/download/${tag}/sofa-open-tv.apk" \
               --latest=false
           fi
+
+          # Maintain a rolling tv-latest release so the TV app can check for updates
+          # without colliding with the phone app's /releases/latest pointer.
+          if gh release view "tv-latest" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "tv-latest" "$stable_apk" "$meta_json" --repo "$REPO" --clobber
+            gh release edit "tv-latest" \
+              --repo "$REPO" \
+              --title "Sofa Open TV (Aktuell: ${BUILD_NAME} · Build ${BUILD_NUMBER})" \
+              --notes "Aktuellste Android-TV-APK (${tag}). Download: https://github.com/${REPO}/releases/download/tv-latest/sofa-open-tv.apk" \
+              --latest=false
+          else
+            gh release create "tv-latest" "$stable_apk" "$meta_json" \
+              --repo "$REPO" \
+              --title "Sofa Open TV (Aktuell: ${BUILD_NAME} · Build ${BUILD_NUMBER})" \
+              --notes "Aktuellste Android-TV-APK (${tag}). Download: https://github.com/${REPO}/releases/download/tv-latest/sofa-open-tv.apk" \
+              --latest=false
+          fi

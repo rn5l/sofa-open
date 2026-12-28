@@ -1476,6 +1476,64 @@ void main() {
   });
 
   testWidgets(
+    'Mehr tab shows 1 badge automatically when Android update is available',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Uri? launched;
+      final updater = AppUpdater(
+        isAndroidOverride: true,
+        readInstalledVersion: () async =>
+            const InstalledAppVersion(versionName: '0.1.0', buildNumber: 1),
+        fetchText: (_) async =>
+            '{"buildName":"0.3.0","buildNumber":20,"tag":"android-b20","apkUrl":"https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk"}',
+        launchUrl: (uri) async {
+          launched = uri;
+          return true;
+        },
+      );
+      final cast = _MockCastBridge();
+      addTearDown(cast.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(home: PlayControllerPage(cast: cast, updater: updater)),
+      );
+      await tester.pumpAndSettle();
+
+      // Badge "1" appears automatically on the Mehr tab without manual check.
+      expect(find.byType(Badge), findsOneWidget);
+      expect(find.text('1'), findsWidgets);
+      expect(
+        tester.widget<Badge>(find.byType(Badge)).isLabelVisible,
+        isTrue,
+      );
+
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('App-Update (Android)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Neue Version verfügbar: v0.3.0 (Build 20)'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('APK herunterladen'));
+      await tester.tap(find.text('APK herunterladen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        launched.toString(),
+        'https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Mehr tab checks for Android update and launches APK download URL',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 850));

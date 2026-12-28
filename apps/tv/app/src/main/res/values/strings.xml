@@ -6,4 +6,13 @@
     <string name="exit_title">Sofa Open TV beenden?</string>
     <string name="exit_cancel">Abbrechen</string>
     <string name="exit_confirm">Beenden</string>
+    <string name="update_available_title">TV-App-Update verfügbar</string>
+    <string name="update_install">Installieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_retry">Erneut</string>
+    <string name="update_downloading">Lade Update …</string>
+    <string name="update_failed">Update fehlgeschlagen. Bitte später erneut versuchen.</string>
+    <string name="update_permission_title">Installation einmalig erlauben</string>
+    <string name="update_permission_message">Bitte erlaube für „Sofa Open TV“ einmalig die Installation von Updates aus dieser Quelle. Danach startet das Update automatisch.</string>
+    <string name="update_permission_open">Einstellungen öffnen</string>
 </resources>
