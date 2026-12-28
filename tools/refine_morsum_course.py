@@ -242,7 +242,7 @@ def build_fairway_spine(
 # Order & tee pads verified hole-by-hole against karte-golfplatz-morsum-sylt.jpg (Städler Golf Courses)
 HOLE_SPECS: list[dict[str, Any]] = [
     {"number": 1,  "name": "Am Reetdach",     "par": 4, "si": 7,  "y": 349, "r": 297, "tee_px": (642, 1172),  "tee_w_px": (718, 1188),  "green_px": (1095, 1364), "dogleg_px": (918, 1260)},
-    {"number": 2,  "name": "Zum Deich",       "par": 3, "si": 11, "y": 154, "r": 142, "tee_px": (1248, 1455), "tee_w_px": (1238, 1495), "green_px": (1207, 1688), "dogleg_px": None},
+    {"number": 2,  "name": "Zum Deich",       "par": 3, "si": 11, "y": 154, "r": 142, "tee_px": (1222, 1468), "tee_w_px": (1222, 1502), "green_px": (1207, 1688), "dogleg_px": None},
     {"number": 3,  "name": "Südwiese",        "par": 4, "si": 1,  "y": 368, "r": 319, "tee_px": (1112, 1688), "tee_w_px": (1035, 1682), "green_px": (599, 1569),  "dogleg_px": (812, 1664)},
     {"number": 4,  "name": "Marschblick",     "par": 4, "si": 5,  "y": 368, "r": 309, "tee_px": (615, 1478),  "tee_w_px": (685, 1510),  "green_px": (1160, 1481), "dogleg_px": (940, 1528)},
     {"number": 5,  "name": "Kleiner Knick",   "par": 3, "si": 15, "y": 172, "r": 145, "tee_px": (1120, 1318), "tee_w_px": (1114, 1278), "green_px": (1111, 1078), "dogleg_px": None},
@@ -323,8 +323,8 @@ def main() -> int:
         {"width": 3.4, "points": [px_pt(10, 150), px_pt(586, 336), px_pt(900, 416), px_pt(1210, 492), px_pt(1498, 560), px_pt(1685, 608)]},
         # P2: Central clubhouse lane -> central N-S drainage road -> brick bridge -> SE coastal dike road along H6
         {"width": 2.8, "points": [px_pt(432, 678), px_pt(720, 742), px_pt(1055, 818), px_pt(1168, 845), px_pt(1238, 995), px_pt(1306, 1140), px_pt(1585, 1022), px_pt(1895, 888), px_pt(2190, 755)]},
-        # P3: South inner cart path (from brick bridge road past H17/H2 curving cleanly OUTSIDE H2 green!)
-        {"width": 2.4, "points": [px_pt(1306, 1140), px_pt(1258, 1300), px_pt(1242, 1485), px_pt(1264, 1618), px_pt(1254, 1708), px_pt(1208, 1756), px_pt(1130, 1750), px_pt(1055, 1732)]},
+        # P3: South inner cart path (stays strictly EAST/outside H17 & H2 tees and curves cleanly outside H2 green!)
+        {"width": 2.4, "points": [px_pt(1306, 1140), px_pt(1272, 1300), px_pt(1268, 1465), px_pt(1270, 1618), px_pt(1256, 1712), px_pt(1208, 1756), px_pt(1130, 1750), px_pt(1055, 1732)]},
         # P4: Small north farm extension along Uasterhörn
         {"width": 2.8, "points": [px_pt(586, 336), px_pt(650, 92)]},
         # P5: SW Gungwai road joining Uasterhörn
@@ -650,13 +650,15 @@ def main() -> int:
                     "contour": fc,
                 })
 
-    # Guarantee NE Wäldchen + signature tall pine copses + H18/Uasterhörn hedgerow Knicks
+    # Guarantee NE Wäldchen (clear of H13 green & H14 tee!) + exact H9/H10 pine copse + H2/H4 + H18/H17/H2 hedgerows
     explicit_woods: list[tuple[str, list[tuple[float, float]]]] = [
-        ("morsum-wald-ne",       [(1648, 205), (2175, 240), (2152, 488), (1925, 578), (1548, 512), (1522, 360)]),
-        ("morsum-copse-h9-h10",  [(692, 868), (855, 892), (855, 945), (684, 922)]),
+        ("morsum-wald-ne",       [(1658, 200), (2175, 240), (2152, 488), (1925, 578), (1600, 505), (1592, 345), (1610, 295)]),
+        ("morsum-copse-h9-h10",  [(718, 848), (795, 862), (878, 874), (892, 902), (866, 916), (790, 908), (724, 892), (708, 870)]),
         ("morsum-copse-h2-h4",   [(1025, 1552), (1122, 1562), (1126, 1632), (1022, 1624)]),
         ("morsum-hedge-h18-n",   [(585, 1280), (805, 1326), (802, 1344), (582, 1296)]),
         ("morsum-hedge-uast-h18",[(524, 1335), (546, 1340), (566, 1560), (544, 1555)]),
+        ("morsum-hedge-h2-w",    [(1168, 1482), (1192, 1490), (1190, 1608), (1166, 1600)]),
+        ("morsum-hedge-h17-w",   [(1174, 1188), (1196, 1196), (1198, 1288), (1176, 1282)]),
     ]
     for wid, wpts in explicit_woods:
         shared_zones.append({
@@ -757,7 +759,7 @@ def main() -> int:
     # 7) Authentic Golfclub Morsum landmarks & structures
     club_pt = px_pt(600, 1015)  # Historic white Reetdachhaus facing Putting Green & H1/H18!
     bridge_pt = px_pt(1265, 1082)  # Small brick arch bridge over drainage ditch (impression-05.jpg!)
-    lh_pt = px_pt(2030, 620)  # Open coastal bluff overlooking Hole 6 green & Wadden Sea
+    lh_pt = {"x": 790.0, "z": -315.0}  # Distant coastal horizon landmark (~270 m past Hole 6 green, overlooking Wadden Sea)
 
     structures: list[dict[str, Any]] = [
         {
@@ -776,24 +778,14 @@ def main() -> int:
             "width": 3.8,
             "depth": 8.4,
         },
-        # Second small brick footbridge near Hole 6/7 pond channel
-        {
-            "id": "morsum-brick-bridge-2",
-            "kind": "brick_bridge",
-            "x": px_pt(1465, 815)["x"],
-            "z": px_pt(1465, 815)["z"],
-            "yaw": round(math.radians(-22), 3),
-            "width": 3.2,
-            "depth": 7.2,
-        },
-        # Iconic Sylt Lighthouse on the elevated northeast Wadden Sea ridge (requested landmark)
+        # Distant iconic Sylt Lighthouse on the far coastal horizon (requested atmospheric landmark)
         {
             "id": "morsum-lighthouse",
             "kind": "lighthouse",
             "x": lh_pt["x"],
             "z": lh_pt["z"],
-            "height": 44,
-            "radius": 4.2,
+            "height": 54,
+            "radius": 5.0,
         },
         # Signature vibrant Hortensien flower beds (impression-03.jpg, impression-06.jpg, impression-google.png)
         {"id": "morsum-hortensien-club-1", "kind": "flower_bed", "x": px_pt(648, 1042)["x"], "z": px_pt(648, 1042)["z"], "width": 7.5, "depth": 3.2},

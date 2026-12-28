@@ -3132,6 +3132,7 @@ export class CourseBuilder {
             const z = (j + .2 + random() * .6) * spacing;
             const distanceSq = this.distanceToHoleCorridorSq(x, z, route);
             if (distanceSq > reach * reach || !pointInPolygon(x, z, smooth)) continue;
+            if (isOnPlaySurface(x, z, 14.0) || isOnPath(x, z, 3.0)) continue;
             woodland.add(i, j, { x, z, y: this.sampleRenderedHeight(x, z), seed: random() },
               distanceSq <= (isFast ? 40 : 100) ** 2);
           }
