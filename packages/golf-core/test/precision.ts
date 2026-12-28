@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { Vector2 } from 'three';
 import {
-  canPlayClub, swingLimit, CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
+  ASSET_REGISTRY, canPlayClub, getAssetDef, listAssetsByCategory, resolveZoneAssetId, swingLimit, CLUB_BAG, DEFAULT_PLAYER_PROFILE, computeFastShotEstimate, createInitialBallState,
   getHazardReason, hitsPath, getActiveCourse, getActiveHoles, getAvailableCourses, getClubDistanceScale, getEffectiveClubMaxMeters, getPinPosition, getScaledClubSpec,
   launchBall, sampleHoleTerrain, sampleMacroTerrainHeight, sampleTerrainNormal, selectRecommendedClubIndex, setActiveCourse, solvePinPowerMarkers, stepBallPhysics
 } from '../src/index';
@@ -433,6 +433,25 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   }
   // SE Wadden Sea corner must classify as water
   assert.equal(sampleHoleTerrain(morsum.holes[5], 580, 520).surface, 'water', 'Morsum Wadden Sea SE must be water');
+  // Unified asset registry checks: explicit Morsum tags & zero hardcoded loss
+  const fieldZones = (morsum.sharedZones ?? []).filter((z) => z.asset?.startsWith('field_'));
+  assert.equal(fieldZones.length, 5, 'Morsum must carry all 5 migrated agricultural fields');
+  assert.ok(listAssetsByCategory('area').length >= 10 && listAssetsByCategory('point').length >= 15 && listAssetsByCategory('linear').length >= 4);
+  assert.equal(new Set(ASSET_REGISTRY.map((a) => a.id)).size, ASSET_REGISTRY.length, 'Asset IDs must be unique');
+  for (const z of morsum.sharedZones ?? []) {
+    assert.ok(z.asset && getAssetDef(z.asset), `Morsum zone ${z.id} must resolve to a valid asset`);
+  }
+  // Legacy fallback checks across non-migrated courses
+  for (const cid of ['dortmund', 'castrop', 'pebble-beach', 'sylt'] as const) {
+    const c = setActiveCourse(cid);
+    for (const z of c.sharedZones ?? []) {
+      const resolved = resolveZoneAssetId(z, c);
+      assert.ok(getAssetDef(resolved), `${cid} zone ${z.id} fallback ${resolved} must exist in ASSET_REGISTRY`);
+    }
+  }
+  assert.equal(resolveZoneAssetId({ id: 'old-f', surface: 'forest', contour: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }] }, { id: 'dortmund' }), 'woodland_summer');
+  assert.equal(resolveZoneAssetId({ id: 'old-s', surface: 'forest', contour: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }] }, { id: 'sylt' }), 'shrub_hedge_coastal');
+  assert.equal(resolveZoneAssetId({ id: 'old-d', surface: 'deep_rough', contour: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }] }, { id: 'sylt' }), 'dune_fescue');
   setActiveCourse('dortmund');
-  console.log(`Morsum LVermGeo SH DGM1, ${ponds.length} ponds, ${totalBunkers} bunkers & 18 holes passed.`);
+  console.log(`Morsum LVermGeo SH DGM1, ${ponds.length} ponds, ${totalBunkers} bunkers & 18 holes + assetRegistry passed.`);
 }

@@ -1,22 +1,10 @@
 import * as THREE from 'three';
-import { WoodlandGrid } from './SummerWood';
 import { neighbourhood } from './Neighbourhood';
-import {
-  buildCoastalVillaBatch,
-  buildTennisCourtsBatch,
-  coastalPier,
-  coastalSeaRock,
-  dortmundGrandstand,
-  morsumBrickBridge,
-  morsumClubhouse,
-  morsumFlowerBed,
-  PaintedParts,
-  syltClubhouse,
-  syltHangar,
-  syltLighthouse,
-  syltShelter
-} from './CourseArchitecture';
-import { buildCoursePaths } from './PathNetwork';
+import { PaintedParts } from './CourseArchitecture';
+import { buildAreaVegetation, buildCourseFieldsMesh, type CullMode } from './builders/AreaAssetBuilder';
+import { buildCourseStructures } from './builders/PointAssetBuilder';
+import { buildLinearCoursePaths } from './builders/LinearAssetBuilder';
+import { CourseCullGuards, distanceToRouteSq } from './builders/CourseCullGuards';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   getActiveCourse,
@@ -24,16 +12,17 @@ import {
   getOvalPoint,
   getPinPosition,
   getTeePosition,
+  isWoodlandAssetId,
   ovalNormalizedRadius,
   pointInPolygon,
   pondWaterLevel,
   RACE_TRACK,
+  resolveZoneAssetId,
   sampleMacroTerrainHeight,
   sampleOrganicContour,
   type CourseBounds,
   type GameQuality,
   type HoleDefinition,
-  type StructureEntity,
   type TeeBox,
   type TeeBoxCategory,
   type TreeCollider,
@@ -46,7 +35,6 @@ import {
   buildDistantTreelineSilhouettes,
   buildSkyCloudsGroup,
   buildThemedTreesGroup,
-  createDeepRoughTuftGeo,
   preloadPackTreeAssets,
   type TreeInstanceInput
 } from './SceneryAssets';
@@ -412,6 +400,7 @@ export class CourseBuilder {
   private activeHole: HoleDefinition | null = null;
   private teeCategory: TeeBoxCategory = 'men';
   private quality: GameQuality = 'high';
+  private cullMode: CullMode = 'active-hole';
   private theme: StylePackDefinition;
   private sunDirection = new THREE.Vector3(240, 110, -110).normalize();
   private lastBackdropTrees: TreeInstanceInput[] = [];
@@ -620,7 +609,16 @@ export class CourseBuilder {
     }
   }
 
-  public rebuild(quality: GameQuality = this.quality): void {
+  public setCullMode(mode: CullMode): void {
+    this.cullMode = mode;
+  }
+
+  public getCullMode(): CullMode {
+    return this.cullMode;
+  }
+
+  public rebuild(quality: GameQuality = this.quality, cullMode: CullMode = this.cullMode): void {
+    this.cullMode = cullMode;
     this.buildUnifiedCourseWorld(quality);
   }
 
@@ -982,8 +980,6 @@ export class CourseBuilder {
     const env = course.environment;
     const isCoastal = env?.backdrop === 'coastal-links';
 
-    const castLandmarkShadow = true;
-    const receiveLandmarkShadow = this.quality === 'high';
     const wallMat = this.makeCourseMat({
       color: isCoastal ? '#efe4ce' : p.clubhouseWall,
       roughness: isNordic ? 0.92 : 0.78
@@ -1000,344 +996,35 @@ export class CourseBuilder {
       metalness: 0.15
     });
     const tv = this.quality !== 'high';
-    const frame = '#36494a';
-    const pane = this.theme.id === 'golden-hour' ? '#ab9672' : '#66858d';
-    const practiceSpots: Array<[number, number]> = [];
-    const villaBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }> = [];
-    const courtBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number }> = [];
-
-    const buildStructure = (st: StructureEntity) => {
-      if (st.kind === 'practice_flag') {
-        practiceSpots.push([st.x, st.z]);
-        return;
-      }
-      if (st.kind === 'grandstand') {
-        const stand = dortmundGrandstand(this.quality !== 'high', this.theme.id === 'golden-hour');
-        stand.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
-        stand.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(stand);
-      } else if (st.kind === 'abschlaghaus_arc') {
-        const arcR = st.radius ?? 64;
-        const bayCount = 7;
-        for (let i = 0; i < bayCount; i++) {
-          const a = -0.72 + (i / (bayCount - 1)) * 1.44;
-          const bx = st.x + Math.cos(a) * arcR;
-          const bz = st.z + Math.sin(a) * arcR;
-          const bay = new THREE.Group();
-          bay.position.set(bx, sampleMacroTerrainHeight(bx, bz), bz);
-          bay.rotation.y = -a;
-          const shelter = new PaintedParts();
-          shelter.box(p.clubhouseWall, -2.9, 1.8, 0, 0.36, 4.2, 12.8);
-          shelter.add(new THREE.BoxGeometry(8.8, 0.48, 13.4).rotateZ(-0.1), p.clubhouseRoof, 0.4, 4.1, 0);
-          for (const z of [-6, -2, 2, 6]) shelter.box(frame, 3.9, 1.74, z, 0.18, 4, 0.18);
-          for (const z of [-4, 0, 4]) {
-            shelter.box(pane, -2.68, 2.2, z, 0.16, 1.95, 3.65);
-            shelter.box('#436953', 1.8, 0.06, z, 3.3, 0.14, 2.5);
-          }
-          bay.add(shelter.mesh(tv));
-          this.backdropGroup.add(bay);
-        }
-      } else if (st.kind === 'clubhouse' || st.kind === 'lodge') {
-        const g = new THREE.Group();
-        g.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
-        g.rotation.y = st.yaw ?? 0;
-        const w = st.width ?? (st.kind === 'lodge' ? 46 : 16);
-        const d = st.depth ?? (st.kind === 'lodge' ? 22 : 38);
-        const h = st.height ?? 9.0;
-        const main = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-        main.position.set(0, h * 0.5, 0);
-        main.castShadow = castLandmarkShadow;
-        main.receiveShadow = receiveLandmarkShadow;
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2.5, 2.2, d + 2.5), roofMat);
-        roof.position.set(0, h + 1.0, 0);
-        roof.castShadow = castLandmarkShadow;
-        const pitch = new THREE.Mesh(new THREE.ConeGeometry(Math.min(w, d) * 0.72, 4.4, 4), roofMat);
-        pitch.rotation.y = Math.PI / 4;
-        pitch.scale.set(w >= d ? Math.max(1, w / Math.max(1, d)) * 0.9 : 0.95, 1.0, d > w ? (d / Math.max(1, w)) * 0.85 : 0.95);
-        pitch.position.set(0, h + 3.8, 0);
-        const glass = new THREE.Mesh(
-          new THREE.BoxGeometry(st.kind === 'lodge' ? w * 0.72 : 0.9, 3.4, st.kind === 'lodge' ? 0.9 : d * 0.72),
-          glassMat
-        );
-        glass.position.set(st.kind === 'lodge' ? 0 : w * 0.5 + 0.1, h * 0.52, st.kind === 'lodge' ? d * 0.5 + 0.1 : 0);
-        const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(st.kind === 'lodge' ? w * 0.78 : 7.5, 0.8, st.kind === 'lodge' ? 8 : d * 0.74),
-          wallMat
-        );
-        deck.position.set(st.kind === 'lodge' ? 0 : w * 0.5 + 2.8, 0.4, st.kind === 'lodge' ? d * 0.5 + 3.2 : 0);
-        deck.receiveShadow = receiveLandmarkShadow;
-        const trim = new PaintedParts();
-        const lodge = st.kind === 'lodge';
-        const span = (lodge ? w : d) * 0.72;
-        for (let i = 0; i <= 8; i++) {
-          const offset = (i / 8 - 0.5) * span;
-          trim.box(frame, lodge ? offset : w / 2 + 0.56, h * 0.52, lodge ? d / 2 + 0.56 : offset, 0.22, 3.65, 0.22);
-        }
-        trim.box(p.clubhouseRoof, lodge ? 0 : w / 2 + 1, h * 0.52 + 1.9, lodge ? d / 2 + 1 : 0,
-          lodge ? span + 1 : 2.2, 0.3, lodge ? 2.2 : span + 1);
-        g.add(main, roof, pitch, glass, deck, trim.mesh(tv));
-        this.backdropGroup.add(g);
-      } else if (st.kind === 'pavilion') {
-        const g = new THREE.Group();
-        g.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
-        g.rotation.y = st.yaw ?? 0;
-        const pavilion = new PaintedParts();
-        pavilion.box(p.clubhouseWall, 0, 3.1, 0, 34, 7.8, 10.5);
-        pavilion.box(p.clubhouseRoof, 0, 7.35, 0, 36.5, 0.85, 13.2);
-        for (const side of [-1, 1]) {
-          for (let i = -3; i <= 3; i++) {
-            pavilion.box(pane, i * 4.65, 3.9, side * 5.3, 4.25, 4.3, 0.2);
-            pavilion.box(frame, i * 4.65, 3.9, side * 5.44, 0.13, 4.3, 0.16);
-          }
-        }
-        g.add(pavilion.mesh(tv));
-        this.backdropGroup.add(g);
-      } else if (st.kind === 'greenkeeper') {
-        const shed = new PaintedParts();
-        shed.box(p.clubhouseWall, 0, 1.9, 0, 10, 5, 22);
-        shed.box(p.clubhouseRoof, 0, 4.72, 0, 11.4, 0.72, 23.6);
-        for (const z of [-7, 0, 7]) {
-          shed.box('#475d55', 5.04, 1.72, z, 0.22, 3.55, 5.9);
-          shed.box(pane, 5.19, 2.82, z, 0.14, 0.62, 5.3);
-        }
-        const building = shed.mesh(tv);
-        building.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
-        building.rotation.y = st.yaw ?? 0.28;
-        this.backdropGroup.add(building);
-      } else if (st.kind === 'tunnel') {
-        const tunnel = new PaintedParts();
-        tunnel.box('#222a2b', 0, 0.82, 0, 4.6, 2.2, 0.6);
-        for (const x of [-2.46, 2.46]) tunnel.box('#918f85', x, 0.8, 0, 0.58, 2.4, 1.45);
-        tunnel.box('#b2afa1', 0, 2, 0, 5.9, 0.44, 1.6);
-        const portal = tunnel.mesh(tv);
-        portal.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z), st.z);
-        portal.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(portal);
-      } else if (st.kind === 'seawall' && st.points && st.points.length >= 2) {
-        const wallStone = this.makeCourseMat({ color: '#7a776d', roughness: 0.9 });
-        const seaY = env?.coastline?.seaLevelY ?? 0;
-        for (let i = 0; i < st.points.length - 1; i++) {
-          const a = st.points[i];
-          const b = st.points[i + 1];
-          const len = Math.hypot(b.x - a.x, b.z - a.z);
-          if (len < 0.5) continue;
-          const mx = (a.x + b.x) * 0.5;
-          const mz = (a.z + b.z) * 0.5;
-          const topY = Math.max(seaY + 2.2, sampleMacroTerrainHeight(mx, mz) + 0.55);
-          const wallH = Math.max(2.6, topY - seaY + 1.0);
-          const seg = new THREE.Mesh(new THREE.BoxGeometry(1.3, wallH, len + 0.4), wallStone);
-          seg.position.set(mx, seaY + wallH * 0.5 - 0.6, mz);
-          seg.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-          seg.castShadow = castLandmarkShadow;
-          seg.receiveShadow = receiveLandmarkShadow;
-          this.backdropGroup.add(seg);
-        }
-      } else if (st.kind === 'pier' && st.points && st.points.length >= 2) {
-        const seaY = env?.coastline?.seaLevelY ?? 0;
-        this.backdropGroup.add(coastalPier(st.points, seaY, tv));
-      } else if (st.kind === 'sea_rock') {
-        const seaY = env?.coastline?.seaLevelY ?? 0;
-        const rock = coastalSeaRock(st.radius ?? 14, st.height ?? 5, st.x * 0.13 + st.z * 0.07, seaY, tv);
-        rock.position.set(st.x, 0, st.z);
-        this.backdropGroup.add(rock);
-      } else if (st.kind === 'villa') {
-        villaBatch.push({
-          x: st.x,
-          y: sampleMacroTerrainHeight(st.x, st.z),
-          z: st.z,
-          yaw: st.yaw ?? 0,
-          w: st.width ?? 16,
-          d: st.depth ?? 12,
-          h: st.height ?? 6.2
-        });
-      } else if (st.kind === 'tennis_court') {
-        courtBatch.push({
-          x: st.x,
-          y: sampleMacroTerrainHeight(st.x, st.z),
-          z: st.z,
-          yaw: st.yaw ?? 0,
-          w: st.width ?? 18,
-          d: st.depth ?? 34
-        });
-      } else if (st.kind === 'sylt_clubhouse') {
-        const club = syltClubhouse(st.radius ?? 15.5, st.height ?? 5.2, tv);
-        club.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.25, st.z);
-        club.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(club);
-      } else if (st.kind === 'sylt_shelter') {
-        const hut = syltShelter(tv);
-        hut.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.15, st.z);
-        hut.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(hut);
-      } else if (st.kind === 'sylt_hangar') {
-        const hangar = syltHangar(st.width ?? 44, st.depth ?? 22, st.height ?? 9.5, tv);
-        hangar.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.3, st.z);
-        hangar.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(hangar);
-      } else if (st.kind === 'lighthouse') {
-        const tower = syltLighthouse(st.height ?? 38, st.radius ?? 4.2, tv);
-        tower.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.4, st.z);
-        this.backdropGroup.add(tower);
-      } else if (st.kind === 'morsum_clubhouse') {
-        const club = morsumClubhouse(tv);
-        club.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.15, st.z);
-        club.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(club);
-      } else if (st.kind === 'brick_bridge') {
-        const bridge = morsumBrickBridge(st.width ?? 3.6, st.depth ?? 7.8, tv);
-        bridge.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.12, st.z);
-        bridge.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(bridge);
-      } else if (st.kind === 'flower_bed') {
-        const bed = morsumFlowerBed(st.width ?? 6.5, st.depth ?? 4.2, st.x * 0.17 + st.z * 0.31, tv);
-        bed.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) - 0.08, st.z);
-        bed.rotation.y = st.yaw ?? 0;
-        this.backdropGroup.add(bed);
-      }
-    };
-
-    for (const st of course.structures ?? []) {
-      buildStructure(st);
-    }
-    if (villaBatch.length > 0) {
-      this.backdropGroup.add(buildCoastalVillaBatch(villaBatch, tv));
-    }
-    if (courtBatch.length > 0) {
-      this.backdropGroup.add(buildTennisCourtsBatch(courtBatch, tv));
-    }
-
-    if (practiceSpots.length > 0) {
-      const pPoleGeo = new THREE.CylinderGeometry(0.018, 0.02, 2.2, 6);
-      const pPoleMat = this.makeCourseMat({ color: '#eceee9', roughness: 0.5 });
-      const pPoles = new THREE.InstancedMesh(pPoleGeo, pPoleMat, practiceSpots.length);
-      const pFlagGeo = new THREE.PlaneGeometry(0.68, 0.4);
-      pFlagGeo.translate(0.34, 0, 0);
-      const pFlagMat = this.makeCourseMat({
-        color: p.flag,
-        side: THREE.DoubleSide,
-        roughness: 0.72
-      });
-      const pFlags = new THREE.InstancedMesh(pFlagGeo, pFlagMat, practiceSpots.length);
-      const pDummy = new THREE.Object3D();
-      practiceSpots.forEach(([fx, fz], idx) => {
-        const fy = sampleMacroTerrainHeight(fx, fz);
-        pDummy.position.set(fx, fy + 1.1, fz);
-        pDummy.rotation.set(0, 0, 0);
-        pDummy.updateMatrix();
-        pPoles.setMatrixAt(idx, pDummy.matrix);
-
-        pDummy.position.set(fx, fy + 1.98, fz);
-        pDummy.rotation.set(0, idx * 0.5, 0);
-        pDummy.updateMatrix();
-        pFlags.setMatrixAt(idx, pDummy.matrix);
-      });
-      pPoles.instanceMatrix.needsUpdate = true;
-      pFlags.instanceMatrix.needsUpdate = true;
-      this.backdropGroup.add(pPoles, pFlags);
-    }
+    const wallStoneMat = this.makeCourseMat({ color: '#7a776d', roughness: 0.9 });
+    const poleMat = this.makeCourseMat({ color: '#eceee9', roughness: 0.5 });
+    const flagMat = this.makeCourseMat({
+      color: p.flag,
+      side: THREE.DoubleSide,
+      roughness: 0.72
+    });
+    buildCourseStructures({
+      course,
+      theme: this.theme,
+      quality: this.quality,
+      wallMat,
+      roofMat,
+      glassMat,
+      wallStoneMat,
+      poleMat,
+      flagMat,
+      target: this.backdropGroup
+    });
 
     if (!isCoastal) {
+      // Terrain-conformed agricultural fields driven purely by course `sharedZones` with `asset: 'field_*'`.
+      const fieldsMesh = buildCourseFieldsMesh(course, isNordic, tv, (x, z) => sampleMacroTerrainHeight(x, z));
+      if (fieldsMesh) this.backdropGroup.add(fieldsMesh);
+
       // Soft rolling distant countryside hills skirt outside the course terrain bounds for parkland courses
       // On Sylt, keep coastal horizon LOW and bushy so BOTH the eastern Wadden Sea (Munkmarsch)
       // and the distant western North Sea shimmer across the low dune/shrub shoreline!
       const isSylt = course.id === 'sylt';
-      const isMorsum = course.id === 'morsum';
-      if (isMorsum) {
-        // Real open agricultural fields (Sylter Felder) strictly outside village houses, railway, golf holes & Wadden Sea.
-        // Subdivided terrain-conformed grid (18m step) with polygonOffset so hills/dikes NEVER clip or z-fight!
-        const fieldDefs: Array<{ pts: Array<[number, number]>; col: string; stripe: string }> = [
-          // SW golden harvested grain field (exact satellite footprint bottom-left of Uasterhörn & south of Gungwai)
-          { pts: [[-518, 430], [-365, 422], [-348, 595], [-495, 595]], col: '#b49e60', stripe: '#a38d52' },
-          // West meadow field south of Terpstich, west of Uasterhörn
-          { pts: [[-585, 222], [-405, 185], [-380, 398], [-555, 412]], col: '#58693f', stripe: '#4e5e37' },
-          // West pasture between Uasterhörn and village (stays strictly south of Zum Wäldchen & north of Terpstich)
-          { pts: [[-515, -345], [-348, -365], [-398, -210], [-538, -250]], col: '#5c6e43', stripe: '#52623b' },
-          // East harvested hay field east of NE Wäldchen (above Hole 6 green, exact satellite match!)
-          { pts: [[568, -280], [692, -328], [698, -198], [585, -155]], col: '#8f814e', stripe: '#7f7244' },
-          // SE salt-marsh pastures (Salzwiesen facing Wattenmeer)
-          { pts: [[165, 155], [462, 18], [538, 208], [225, 360]], col: '#4a5c39', stripe: '#415132' },
-        ];
-        const step = 18;
-        const posArr: number[] = [];
-        const colArr: number[] = [];
-        const cTmp = new THREE.Color();
-        for (const fd of fieldDefs) {
-          const poly = fd.pts.map(([x, z]) => ({ x, z }));
-          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-          for (const p of poly) {
-            if (p.x < minX) minX = p.x;
-            if (p.x > maxX) maxX = p.x;
-            if (p.z < minZ) minZ = p.z;
-            if (p.z > maxZ) maxZ = p.z;
-          }
-          const cA = new THREE.Color(isNordic ? '#7c8277' : fd.col);
-          const cB = new THREE.Color(isNordic ? '#6f756b' : fd.stripe);
-          const addVert = (vx: number, vz: number) => {
-            posArr.push(vx, sampleMacroTerrainHeight(vx, vz) + 0.14, vz);
-            const t = 0.5 + 0.5 * Math.sin(vx * 0.22 + vz * 0.08);
-            cTmp.copy(cA).lerp(cB, t);
-            colArr.push(cTmp.r, cTmp.g, cTmp.b);
-          };
-          const clipPolyRect = (src: Array<{ x: number; z: number }>, x0: number, z0: number, x1: number, z1: number) => {
-            const clipEdge = (pts: Array<{ x: number; z: number }>, inside: (p: { x: number; z: number }) => boolean, intersect: (a: { x: number; z: number }, b: { x: number; z: number }) => { x: number; z: number }) => {
-              const out: Array<{ x: number; z: number }> = [];
-              for (let i = 0; i < pts.length; i++) {
-                const cur = pts[i];
-                const prev = pts[(i + pts.length - 1) % pts.length];
-                const ci = inside(cur), pi = inside(prev);
-                if (ci) {
-                  if (!pi) out.push(intersect(prev, cur));
-                  out.push(cur);
-                } else if (pi) {
-                  out.push(intersect(prev, cur));
-                }
-              }
-              return out;
-            };
-            let res = src;
-            res = clipEdge(res, (p) => p.x >= x0, (a, b) => ({ x: x0, z: a.z + (b.z - a.z) * ((x0 - a.x) / (b.x - a.x || 1)) }));
-            res = clipEdge(res, (p) => p.x <= x1, (a, b) => ({ x: x1, z: a.z + (b.z - a.z) * ((x1 - a.x) / (b.x - a.x || 1)) }));
-            res = clipEdge(res, (p) => p.z >= z0, (a, b) => ({ x: a.x + (b.x - a.x) * ((z0 - a.z) / (b.z - a.z || 1)), z: z0 }));
-            res = clipEdge(res, (p) => p.z <= z1, (a, b) => ({ x: a.x + (b.x - a.x) * ((z1 - a.z) / (b.z - a.z || 1)), z: z1 }));
-            return res;
-          };
-          for (let gx = minX; gx < maxX; gx += step) {
-            for (let gz = minZ; gz < maxZ; gz += step) {
-              const clipped = clipPolyRect(poly, gx, gz, Math.min(maxX, gx + step), Math.min(maxZ, gz + step));
-              if (clipped.length < 3) continue;
-              for (let k = 1; k < clipped.length - 1; k++) {
-                addVert(clipped[0].x, clipped[0].z);
-                addVert(clipped[k + 1].x, clipped[k + 1].z);
-                addVert(clipped[k].x, clipped[k].z);
-              }
-            }
-          }
-        }
-        if (posArr.length > 0) {
-          const fGeo = new THREE.BufferGeometry();
-          fGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-          fGeo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
-          fGeo.computeVertexNormals();
-          const mat = tv
-            ? new THREE.MeshLambertMaterial({
-                vertexColors: true,
-                polygonOffset: true,
-                polygonOffsetFactor: -2,
-                polygonOffsetUnits: -2
-              })
-            : new THREE.MeshStandardMaterial({
-                vertexColors: true,
-                roughness: 0.96,
-                metalness: 0.0,
-                polygonOffset: true,
-                polygonOffsetFactor: -2,
-                polygonOffsetUnits: -2
-              });
-          const mesh = new THREE.Mesh(fGeo, mat);
-          mesh.receiveShadow = !tv;
-          this.backdropGroup.add(mesh);
-        }
-      }
       if (isSylt) {
         const seaMat = new THREE.MeshBasicMaterial({ color: isNordic ? '#7c9cb3' : '#4a85a8', fog: true });
         // Wadden Sea / Munkmarsch bay (EAST — ~550 m past east road!)
@@ -2980,17 +2667,14 @@ export class CourseBuilder {
     this.activeHoleGroup.add(terrainMesh);
 
     // Crisp 3D textured & cross-slope-leveled roads and cart paths (max 4 draw calls)
-    const coursePaths = course.environment?.paths ?? [];
-    if (coursePaths.length > 0) {
-      const roadGroup = buildCoursePaths({
-        paths: coursePaths,
-        sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
-        tv: this.quality !== 'high',
-        vergeColorTop: this.theme.palette.roughAccent,
-        vergeColorBottom: this.theme.palette.rough,
-      });
-      this.activeHoleGroup.add(roadGroup);
-    }
+    const roadGroup = buildLinearCoursePaths({
+      course,
+      quality: this.quality,
+      sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
+      vergeColorTop: this.theme.palette.roughAccent,
+      vergeColorBottom: this.theme.palette.rough
+    });
+    if (roadGroup) this.activeHoleGroup.add(roadGroup);
 
     // Water ponds across all holes (active hole uses planar Reflector / sparkling turquoise; neighboring holes use fast tinted mirrors)
     this.buildAllWaterPonds(hole);
@@ -3011,305 +2695,26 @@ export class CourseBuilder {
   }
 
   private distanceToHoleCorridorSq(x: number, z: number, route: Vec2[]): number {
-    let minSq = Infinity;
-    for (let i = 1; i < route.length; i++) {
-      const a = route[i - 1];
-      const b = route[i];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const px = x - a.x;
-      const pz = z - a.z;
-      const t = THREE.MathUtils.clamp((px * dx + pz * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      const ex = px - t * dx;
-      const ez = pz - t * dz;
-      const dSq = ex * ex + ez * ez;
-      if (dSq < minSq) minSq = dSq;
-    }
-    return minSq;
+    return distanceToRouteSq(x, z, route);
   }
 
   private buildZoneVegetation(hole: HoleDefinition): void {
-    const zones = (getActiveCourse().sharedZones ?? []).filter(
-      (sz) => (sz.surface === 'forest' || sz.surface === 'deep_rough' || sz.surface === 'ob') && sz.contour.length >= 3
-    );
-    if (zones.length === 0) return;
-
-    const isFast = this.quality !== 'high';
+    const course = getActiveCourse();
     const pin = getPinPosition(hole);
     const route: Vec2[] = [hole.teeMen, hole.teeWomen, ...hole.fairwayPath, pin];
-    const maxZoneDistSq = 150 * 150;
-
-    const tufts: Array<{ x: number; y: number; z: number; scale: number; yaw: number; tint: number }> = [];
-    const syltShrubs: Array<{ x: number; y: number; z: number; rx: number; h: number; rz: number; yaw: number; colIdx: number }> = [];
-    const isSyltCourse = getActiveCourse().id === 'sylt';
-    const isMorsumCourse = getActiveCourse().id === 'morsum';
-    const course = getActiveCourse();
-    const allPaths = course.environment?.paths ?? [];
-    const segDistSq = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => {
-      const vx = bx - ax;
-      const vz = bz - az;
-      const l2 = vx * vx + vz * vz || 1;
-      const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2));
-      const ex = px - (ax + t * vx);
-      const ez = pz - (az + t * vz);
-      return ex * ex + ez * ez;
-    };
-    const isOnPath = (px: number, pz: number, pad: number): boolean => {
-      for (const path of allPaths) {
-        const pts = path.points;
-        const r = (path.width ?? 3) * 0.5 + pad;
-        const r2 = r * r;
-        for (let k = 0; k < pts.length - 1; k++) {
-          if (segDistSq(px, pz, pts[k].x, pts[k].z, pts[k + 1].x, pts[k + 1].z) < r2) return true;
-        }
-      }
-      return false;
-    };
-    const isOnPlaySurface = (px: number, pz: number, teePad = 6.5): boolean => {
-      for (const h of course.holes) {
-        if (Math.hypot(px - h.teeMen.x, pz - h.teeMen.z) < teePad) return true;
-        if (Math.hypot(px - h.teeWomen.x, pz - h.teeWomen.z) < teePad) return true;
-        if (h.green.contour && h.green.contour.length >= 3 && pointInPolygon(px, pz, h.green.contour)) return true;
-        for (const fc of h.fairwayContours ?? []) {
-          if (fc.length >= 3 && pointInPolygon(px, pz, fc)) return true;
-        }
-        for (const b of h.bunkers) {
-          if (b.contour && b.contour.length >= 3 && pointInPolygon(px, pz, b.contour)) return true;
-        }
-      }
-      return false;
-    };
-    const woodland = new WoodlandGrid();
-    const rnd = mulberry32(4242);
-    for (const sz of zones) {
-      const smooth = sampleOrganicContour(sz.contour, 4);
-      const stats = computeContourZoneStats(smooth);
-      if (sz.surface === 'forest' || sz.woodland) {
-        // On Sylt (and Morsum hedgerow Knicks outside NE Wäldchen & main pine copses), render low coastal shrubs!
-        const morsumBigWoods = isMorsumCourse && (
-          sz.id === 'morsum-wald-ne' ||
-          sz.id === 'morsum-copse-h9-h10' ||
-          sz.id === 'morsum-copse-h2-h4' ||
-          (stats.cx > 230 && stats.cz < -140)
-        );
-        if (isSyltCourse || (isMorsumCourse && !morsumBigWoods)) {
-          const reach = isFast ? 260 : 420;
-          if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
-              (reach + Math.hypot(stats.rx, stats.rz)) ** 2) continue;
-          const spacing = isFast ? 7.5 : 5.2;
-          for (let i = Math.floor((stats.cx - stats.rx) / spacing); i * spacing < stats.cx + stats.rx; i++) {
-            for (let j = Math.floor((stats.cz - stats.rz) / spacing); j * spacing < stats.cz + stats.rz; j++) {
-              const random = mulberry32((i * 73856093) ^ (j * 19349663));
-              const x = (i + 0.15 + random() * 0.7) * spacing;
-              const z = (j + 0.15 + random() * 0.7) * spacing;
-              if (!pointInPolygon(x, z, smooth)) continue;
-              if (isOnPlaySurface(x, z, 9.5) || isOnPath(x, z, 3.0)) continue;
-              const isTall = random() > 0.84;
-              syltShrubs.push({
-                x,
-                y: this.sampleRenderedHeight(x, z),
-                z,
-                rx: isTall ? 2.6 + random() * 1.4 : 2.2 + random() * 2.1,
-                h: isTall ? 3.8 + random() * 2.2 : 1.5 + random() * 1.9,
-                rz: isTall ? 2.4 + random() * 1.4 : 2.0 + random() * 1.9,
-                yaw: random() * Math.PI * 2,
-                colIdx: Math.floor(random() * 5)
-              });
-            }
-          }
-          continue;
-        }
-        // Jitter a world-aligned lattice. Cull individual sites so even a
-        // large forest with its centre far from the hole has a visible edge.
-        const reach = isFast ? 200 : 320;
-        if (this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) >
-            (reach + Math.hypot(stats.rx, stats.rz)) ** 2) continue;
-        const spacing = isFast ? 9 : 7;
-        for (let i = Math.floor((stats.cx - stats.rx) / spacing); i * spacing < stats.cx + stats.rx; i++) {
-          for (let j = Math.floor((stats.cz - stats.rz) / spacing); j * spacing < stats.cz + stats.rz; j++) {
-            const random = mulberry32((i * 73856093) ^ (j * 19349663));
-            const x = (i + .2 + random() * .6) * spacing;
-            const z = (j + .2 + random() * .6) * spacing;
-            const distanceSq = this.distanceToHoleCorridorSq(x, z, route);
-            if (distanceSq > reach * reach || !pointInPolygon(x, z, smooth)) continue;
-            if (isOnPlaySurface(x, z, 14.0) || isOnPath(x, z, 3.0)) continue;
-            woodland.add(i, j, { x, z, y: this.sampleRenderedHeight(x, z), seed: random() },
-              distanceSq <= (isFast ? 40 : 100) ** 2);
-          }
-        }
-        continue;
-      }
-      if (isFast && this.distanceToHoleCorridorSq(stats.cx, stats.cz, route) > maxZoneDistSq) {
-        continue;
-      }
-      const minX = stats.cx - stats.rx;
-      const maxX = stats.cx + stats.rx;
-      const minZ = stats.cz - stats.rz;
-      const maxZ = stats.cz + stats.rz;
-      const areaApprox = Math.max(100, (maxX - minX) * (maxZ - minZ) * 0.65);
-      const isSyltZone = (getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum') && sz.surface === 'deep_rough';
-      const targetCount =
-        this.quality === 'tv'
-          ? Math.min(isSyltZone ? 40 : 26, Math.max(8, Math.round(areaApprox / (isSyltZone ? 72 : 115))))
-          : this.quality === 'medium'
-            ? Math.min(isSyltZone ? 90 : 52, Math.max(14, Math.round(areaApprox / (isSyltZone ? 34 : 65))))
-            : Math.min(isSyltZone ? 210 : 130, Math.max(24, Math.round(areaApprox / (isSyltZone ? 14 : 26))));
-
-      let placed = 0;
-      let attempts = 0;
-      while (placed < targetCount && attempts < targetCount * 6) {
-        attempts++;
-        const wx = minX + rnd() * (maxX - minX);
-        const wz = minZ + rnd() * (maxZ - minZ);
-        if (!pointInPolygon(wx, wz, smooth)) continue;
-        if (isOnPlaySurface(wx, wz, 7.0) || isOnPath(wx, wz, 1.8)) continue;
-        tufts.push({
-          x: wx,
-          y: this.sampleRenderedHeight(wx, wz),
-          z: wz,
-          scale: 0.85 + rnd() * 0.65,
-          yaw: rnd() * Math.PI * 2,
-          tint: 0.78 + rnd() * 0.34
-        });
-        placed++;
-      }
-    }
-
-    woodland.build(this.activeHoleGroup, !isFast, getActiveCourse().id === 'dortmund');
-    if (syltShrubs.length > 0) {
-      const sGeo = new THREE.DodecahedronGeometry(1.0, 0);
-      const sMat = isFast
-        ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
-        : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.93, metalness: 0.0 });
-      const sMesh = new THREE.InstancedMesh(sGeo, sMat, syltShrubs.length);
-      sMesh.receiveShadow = !isFast;
-      sMesh.castShadow = !isFast;
-      const sDummy = new THREE.Object3D();
-      const sCol = new THREE.Color();
-      const palette = this.theme.id === 'nordic'
-        ? ['#475b4d', '#586c5c', '#6c7e70', '#3d4f43', '#52634e']
-        : ['#2e4a25', '#44632c', '#62794c', '#3a5528', '#5c6b32'];
-      syltShrubs.forEach((s, idx) => {
-        sDummy.position.set(s.x, s.y + s.h * 0.35, s.z);
-        sDummy.rotation.set(0.15, s.yaw, 0.08);
-        sDummy.scale.set(s.rx, s.h, s.rz);
-        sDummy.updateMatrix();
-        sMesh.setMatrixAt(idx, sDummy.matrix);
-        sCol.set(palette[s.colIdx]);
-        sMesh.setColorAt(idx, sCol);
-      });
-      sMesh.instanceMatrix.needsUpdate = true;
-      if (sMesh.instanceColor) sMesh.instanceColor.needsUpdate = true;
-      sMesh.computeBoundingSphere();
-      this.activeHoleGroup.add(sMesh);
-
-      // Morsum signature: lush Hortensien (hydrangea) blossoms clinging directly onto green coastal bushes!
-      if (isMorsumCourse && this.theme.id !== 'nordic') {
-        const blooms: Array<{ x: number; y: number; z: number; s: number; colIdx: number }> = [];
-        const bRnd = mulberry32(8191);
-        for (const s of syltShrubs) {
-          if (bRnd() > 0.52) continue;
-          const heads = isFast ? 2 : 3;
-          for (let k = 0; k < heads; k++) {
-            const ang = bRnd() * Math.PI * 2;
-            const rOff = s.rx * (0.45 + bRnd() * 0.42);
-            blooms.push({
-              x: s.x + Math.cos(ang) * rOff,
-              y: s.y + s.h * (0.55 + bRnd() * 0.42),
-              z: s.z + Math.sin(ang) * rOff,
-              s: 0.48 + bRnd() * 0.34,
-              colIdx: Math.floor(bRnd() * 6)
-            });
-          }
-        }
-        if (blooms.length > 0) {
-          const bGeo = new THREE.DodecahedronGeometry(1.0, 0);
-          const bMat = isFast
-            ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
-            : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72 });
-          const bMesh = new THREE.InstancedMesh(bGeo, bMat, blooms.length);
-          const bDummy = new THREE.Object3D();
-          const bCol = new THREE.Color();
-          const bPal = ['#d4336f', '#e76898', '#f5ebf0', '#9c62b0', '#bf3b68', '#eda0c2'];
-          blooms.forEach((b, idx) => {
-            bDummy.position.set(b.x, b.y, b.z);
-            bDummy.scale.set(b.s * 1.15, b.s * 0.9, b.s * 1.15);
-            bDummy.rotation.set(0, idx * 0.7, 0);
-            bDummy.updateMatrix();
-            bMesh.setMatrixAt(idx, bDummy.matrix);
-            bCol.set(bPal[b.colIdx]);
-            bMesh.setColorAt(idx, bCol);
-          });
-          bMesh.instanceMatrix.needsUpdate = true;
-          if (bMesh.instanceColor) bMesh.instanceColor.needsUpdate = true;
-          bMesh.computeBoundingSphere();
-          this.activeHoleGroup.add(bMesh);
-        }
-      }
-    }
-    if (tufts.length === 0) return;
-    const isSyltDunes = (getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum') && this.theme.id !== 'nordic';
-    const tuftGeo = createDeepRoughTuftGeo(
-      isSyltDunes ? '#bfa452' : this.theme.palette.roughAccent,
-      isSyltDunes ? '#e6d285' : this.theme.palette.treeTop,
-      isFast
-    );
-    const tuftMat = isFast
-      ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
-      : new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.92,
-          metalness: 0.0
-        });
-
-    const buckets = new Map<string, typeof tufts>();
-    const cellSize = 90;
-    for (const t of tufts) {
-      const key = `${Math.floor(t.x / cellSize)}_${Math.floor(t.z / cellSize)}`;
-      let list = buckets.get(key);
-      if (!list) {
-        list = [];
-        buckets.set(key, list);
-      }
-      list.push(t);
-    }
-
-    const dummy = new THREE.Object3D();
-    const c = new THREE.Color();
-    for (const list of buckets.values()) {
-      const mesh = new THREE.InstancedMesh(tuftGeo, tuftMat, list.length);
-      mesh.receiveShadow = !isFast;
-      mesh.castShadow = false;
-      mesh.frustumCulled = true;
-      let sumX = 0;
-      let sumZ = 0;
-      list.forEach((t, idx) => {
-        sumX += t.x;
-        sumZ += t.z;
-        dummy.position.set(t.x, t.y - 0.05, t.z);
-        dummy.rotation.set(0, t.yaw, 0);
-        dummy.scale.set(
-          t.scale * (isSyltDunes ? 1.42 : 1.15),
-          t.scale * (isSyltDunes ? 1.28 : 1.1),
-          t.scale * (isSyltDunes ? 1.42 : 1.15)
-        );
-        dummy.updateMatrix();
-        mesh.setMatrixAt(idx, dummy.matrix);
-        const dry = Math.sin(t.x * 0.26 + t.z * 0.13);
-        if (isSyltDunes) {
-          c.setRGB(t.tint * (1.16 + dry * 0.10), t.tint * (1.03 + dry * 0.08), t.tint * (0.64 - dry * 0.08));
-        } else {
-          c.setRGB(t.tint * (1.1 + dry * 0.25), t.tint, t.tint * (0.95 - dry * 0.16));
-        }
-        mesh.setColorAt(idx, c);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      this.activeHoleGroup.add(mesh);
-      this.grassTileMeshes.push({ mesh, cx: sumX / list.length, cz: sumZ / list.length });
-    }
-    // Keep Morsum dunes clean golden coastal fescue (blossoms belong on green bushes/Hortensien, not scattered across dunes).
+    buildAreaVegetation({
+      course,
+      route,
+      quality: this.quality,
+      cullMode: this.cullMode,
+      isNordic: this.theme.id === 'nordic',
+      roughAccentHex: this.theme.palette.roughAccent,
+      treeTopHex: this.theme.palette.treeTop,
+      sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
+      guards: new CourseCullGuards(course),
+      group: this.activeHoleGroup,
+      onGrassTile: (tile) => this.grassTileMeshes.push(tile)
+    });
   }
 
   private buildAllWaterPonds(activeHole: HoleDefinition): void {
@@ -3948,7 +3353,7 @@ export class CourseBuilder {
     const woodlandReachSq = (isFast ? 200 : 320) ** 2;
     const hideWoodlandTreesBeyondSq = (isFast ? 35 : 70) ** 2;
     const woodlandZones = (getActiveCourse().sharedZones ?? [])
-      .filter((sz) => (sz.surface === 'forest' || sz.woodland) && sz.contour.length >= 3)
+      .filter((sz) => isWoodlandAssetId(resolveZoneAssetId(sz, getActiveCourse())) && sz.contour.length >= 3)
       .map((sz) => {
         const smooth = sampleOrganicContour(sz.contour, 4);
         const stats = computeContourZoneStats(smooth);
@@ -3968,7 +3373,9 @@ export class CourseBuilder {
       const far: TreeInstanceInput[] = [];
       // The separate collision set stays complete. Skip remote course trees
       // beyond the foreground and treeline on Castrop's 1.9 km-wide map.
-      const farLimit = getActiveCourse().id === 'castrop' ? 600 ** 2 : Infinity;
+      const farLimit = this.cullMode === 'course-wide'
+        ? Infinity
+        : getActiveCourse().id === 'castrop' ? 600 ** 2 : Infinity;
       for (const tree of trees) {
         const distance = this.distanceToHoleCorridorSq(tree.x, tree.z, route);
         if (distance > farLimit) continue;

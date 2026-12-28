@@ -77,11 +77,40 @@ export interface CoastlineSpec {
   shallowColor?: string;
 }
 
+export type SharedZoneSurface =
+  | 'kulisse'
+  | 'forest'
+  | 'fairway'
+  | 'green'
+  | 'bunker'
+  | 'water'
+  | 'driving_range'
+  | 'deep_rough'
+  | 'ob';
+
+export type AssetParamKey =
+  | 'density'
+  | 'heightScale'
+  | 'width'
+  | 'scale'
+  | 'yaw'
+  | 'seed'
+  | 'edgeSoftness'
+  | 'depth'
+  | 'bloomRatio';
+
+export type AssetParamValues = Partial<Record<AssetParamKey, number>>;
+
 export interface SharedSurfaceZone {
   id: string;
-  /** Optional tree cover for a deep-rough hazard. Standalone forest is decorative. */
+  /** Optional tree cover for a deep-rough hazard. Standalone forest/kulisse is decorative. */
   woodland?: boolean;
-  surface: 'forest' | 'fairway' | 'green' | 'bunker' | 'water' | 'driving_range' | 'deep_rough' | 'ob';
+  /** Physics/gameplay role. Visual appearance is controlled by `asset`. */
+  surface: SharedZoneSurface;
+  /** Optional visual asset ID from `ASSET_REGISTRY` (falls back deterministically when omitted). */
+  asset?: string;
+  /** Optional visual tuning parameters for the assigned `asset`. */
+  assetParams?: AssetParamValues;
   contour: Vec2[];
   depth?: number;
   elevation?: number;
@@ -119,6 +148,8 @@ export interface StructureEntity {
   height?: number;
   radius?: number;
   points?: Vec2[];
+  /** Optional unified asset parameter overrides. */
+  params?: AssetParamValues;
 }
 
 export interface CourseBounds {

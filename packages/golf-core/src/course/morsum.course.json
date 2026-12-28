@@ -456,7 +456,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 6.93
+      "elevation": 6.93,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-2",
@@ -516,7 +517,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 2.32
+      "elevation": 2.32,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-3",
@@ -612,7 +614,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 2.3
+      "elevation": 2.3,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-4",
@@ -684,7 +687,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 2.34
+      "elevation": 2.34,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-4-island",
@@ -722,7 +726,8 @@
           "x": 322.4,
           "z": -82.03
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-pond-5",
@@ -838,7 +843,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 0.97
+      "elevation": 0.97,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-6",
@@ -890,7 +896,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 7.26
+      "elevation": 7.26,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-7",
@@ -946,7 +953,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 0.31
+      "elevation": 0.31,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-8",
@@ -1022,7 +1030,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": 2.05
+      "elevation": 2.05,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-pond-9",
@@ -1082,7 +1091,8 @@
         }
       ],
       "depth": 1.3,
-      "elevation": -0.24
+      "elevation": -0.24,
+      "asset": "water_pond"
     },
     {
       "id": "morsum-putting-green",
@@ -1124,7 +1134,8 @@
           "x": -302.68,
           "z": 62.95
         }
-      ]
+      ],
+      "asset": "play_surface"
     },
     {
       "id": "morsum-chipping-green",
@@ -1174,7 +1185,8 @@
           "x": -254.36,
           "z": 213.66
         }
-      ]
+      ],
+      "asset": "play_surface"
     },
     {
       "id": "morsum-driving-range",
@@ -1196,11 +1208,12 @@
           "x": -295.05,
           "z": 127.81
         }
-      ]
+      ],
+      "asset": "play_surface"
     },
     {
       "id": "morsum-forest-1",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1251,11 +1264,12 @@
           "x": 305.23,
           "z": -533.51
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-2",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1294,11 +1308,12 @@
           "x": 335.11,
           "z": -529.06
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-3",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1325,11 +1340,12 @@
           "x": 626.35,
           "z": -491.54
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-4",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1460,11 +1476,15 @@
           "x": -114.46,
           "z": -524.61
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-5",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1499,11 +1519,15 @@
           "x": -48.33,
           "z": -520.79
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-6",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1614,11 +1638,15 @@
           "x": -5.09,
           "z": -519.52
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-7",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1705,11 +1733,15 @@
           "x": 153.89,
           "z": -513.16
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-8",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1884,11 +1916,12 @@
           "x": 192.67,
           "z": -507.44
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-9",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1935,11 +1968,15 @@
           "x": 43.24,
           "z": -507.44
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-10",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -1994,11 +2031,15 @@
           "x": 83.94,
           "z": -506.17
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-11",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2029,11 +2070,15 @@
           "x": -172.96,
           "z": -504.9
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-12",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2080,11 +2125,15 @@
           "x": 122.73,
           "z": -499.17
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-13",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2239,11 +2288,15 @@
           "x": -292.51,
           "z": -472.47
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-14",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2282,11 +2335,15 @@
           "x": -240.37,
           "z": -480.73
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-15",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2325,11 +2382,12 @@
           "x": 624.44,
           "z": -473.74
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-16",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2520,11 +2578,12 @@
           "x": 644.79,
           "z": -466.74
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-17",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2563,11 +2622,15 @@
           "x": 18.44,
           "z": -443.85
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-18",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2606,11 +2669,15 @@
           "x": 63.59,
           "z": -427.95
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-19",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2685,11 +2752,15 @@
           "x": -190.77,
           "z": -418.42
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-20",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2724,11 +2795,15 @@
           "x": 104.29,
           "z": -418.42
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-21",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2771,11 +2846,12 @@
           "x": 349.1,
           "z": -406.33
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-22",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2898,11 +2974,15 @@
           "x": -278.52,
           "z": -394.25
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-23",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -2957,11 +3037,15 @@
           "x": -241,
           "z": -394.89
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-24",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3016,11 +3100,15 @@
           "x": -288.69,
           "z": -371.36
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-25",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3051,11 +3139,15 @@
           "x": -345.29,
           "z": -365.64
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-26",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3110,11 +3202,15 @@
           "x": -155.79,
           "z": -363.09
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-27",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3149,11 +3245,15 @@
           "x": -201.58,
           "z": -361.19
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-28",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3184,11 +3284,15 @@
           "x": -241,
           "z": -350.38
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-29",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3251,11 +3355,15 @@
           "x": -423.5,
           "z": -349.74
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-30",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3362,11 +3470,15 @@
           "x": 30.52,
           "z": -342.74
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-31",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3433,11 +3545,12 @@
           "x": 392.34,
           "z": -338.93
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-32",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3480,11 +3593,15 @@
           "x": -260.71,
           "z": -338.93
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-33",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3515,11 +3632,15 @@
           "x": -104.29,
           "z": -339.57
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-34",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3554,11 +3675,15 @@
           "x": -27.34,
           "z": -337.66
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-35",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3601,11 +3726,15 @@
           "x": 130.99,
           "z": -328.76
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-36",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3644,11 +3773,15 @@
           "x": -115.73,
           "z": -315.4
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-37",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3763,11 +3896,15 @@
           "x": -13.35,
           "z": -319.85
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-38",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3810,11 +3947,15 @@
           "x": -83.94,
           "z": -314.13
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-39",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3845,11 +3986,15 @@
           "x": 154.52,
           "z": -309.04
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-40",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3896,11 +4041,15 @@
           "x": -26.07,
           "z": -298.87
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-41",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -3995,11 +4144,12 @@
           "x": 340.2,
           "z": -294.42
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-42",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4142,11 +4292,15 @@
           "x": 93.48,
           "z": -293.78
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-43",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4173,11 +4327,15 @@
           "x": 1.91,
           "z": -288.69
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-44",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4212,11 +4370,15 @@
           "x": 25.44,
           "z": -291.24
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-45",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4251,11 +4413,15 @@
           "x": 31.16,
           "z": -278.52
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-46",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4294,11 +4460,15 @@
           "x": -206.66,
           "z": -281.06
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-47",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4461,11 +4631,15 @@
           "x": -342.74,
           "z": -268.98
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-48",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4492,11 +4666,15 @@
           "x": 174.87,
           "z": -248
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-49",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4555,11 +4733,15 @@
           "x": -108.74,
           "z": -239.09
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-50",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4618,11 +4800,15 @@
           "x": -127.18,
           "z": -229.56
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-51",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4709,11 +4895,15 @@
           "x": -3.82,
           "z": -213.66
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-52",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4760,11 +4950,15 @@
           "x": 59.77,
           "z": -205.39
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-53",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4831,11 +5025,15 @@
           "x": -68.68,
           "z": -204.12
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-54",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4874,11 +5072,15 @@
           "x": 76.31,
           "z": -188.22
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-55",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -4961,11 +5163,15 @@
           "x": 40.7,
           "z": -181.86
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-56",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5084,11 +5290,15 @@
           "x": -398.07,
           "z": -173.6
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-57",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5115,11 +5325,15 @@
           "x": 23.53,
           "z": -168.51
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-58",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5146,11 +5360,12 @@
           "x": 450.21,
           "z": -155.79
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-forest-59",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5197,11 +5412,15 @@
           "x": -360.55,
           "z": -136.08
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-60",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5272,11 +5491,15 @@
           "x": 413.96,
           "z": -137.35
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-61",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5311,11 +5534,15 @@
           "x": 6.99,
           "z": -112.55
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-62",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5386,11 +5613,15 @@
           "x": -139.26,
           "z": -108.74
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-63",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5441,11 +5672,15 @@
           "x": 260.71,
           "z": -85.85
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-64",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5476,11 +5711,15 @@
           "x": -406.97,
           "z": -92.2
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-65",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5527,11 +5766,15 @@
           "x": 44.51,
           "z": -70.58
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-66",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5566,11 +5809,15 @@
           "x": -209.21,
           "z": -56.59
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-67",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5609,11 +5856,15 @@
           "x": -241.64,
           "z": -54.05
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-68",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5640,11 +5891,15 @@
           "x": 59.77,
           "z": -39.43
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-69",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5767,11 +6022,15 @@
           "x": 237.82,
           "z": -26.07
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-70",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5826,11 +6085,15 @@
           "x": -382.17,
           "z": -16.53
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-71",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -5885,11 +6148,15 @@
           "x": -346.56,
           "z": 4.45
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-72",
-      "surface": "forest",
+      "surface": "kulisse",
       "contour": [
         {
           "x": 19.71,
@@ -5959,11 +6226,15 @@
           "x": 2.36,
           "z": -5.07
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-73",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6002,11 +6273,15 @@
           "x": -342.74,
           "z": 21.62
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-74",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6093,11 +6368,15 @@
           "x": -385.35,
           "z": 31.16
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-75",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6140,11 +6419,15 @@
           "x": -248.63,
           "z": 26.71
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-76",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6175,11 +6458,15 @@
           "x": -410.15,
           "z": 25.44
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-77",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6218,11 +6505,15 @@
           "x": 363.73,
           "z": 35.61
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-78",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6377,11 +6668,15 @@
           "x": -438.76,
           "z": 38.15
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-79",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6416,11 +6711,15 @@
           "x": -195.85,
           "z": 48.96
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-80",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6487,11 +6786,15 @@
           "x": -141.17,
           "z": 48.96
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-81",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6526,11 +6829,15 @@
           "x": -366.27,
           "z": 87.12
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-82",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6565,11 +6872,15 @@
           "x": -382.17,
           "z": 93.48
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-83",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6680,11 +6991,15 @@
           "x": -333.21,
           "z": 101.11
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-84",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6715,11 +7030,15 @@
           "x": 71.86,
           "z": 105.56
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-85",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6770,11 +7089,15 @@
           "x": -415.87,
           "z": 115.73
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-86",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6845,11 +7168,15 @@
           "x": 37.52,
           "z": 117
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-87",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -6972,11 +7299,15 @@
           "x": -211.75,
           "z": 122.73
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-88",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7035,11 +7366,15 @@
           "x": 41.33,
           "z": 174.23
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-89",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7138,11 +7473,15 @@
           "x": -365,
           "z": 174.23
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-90",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7197,11 +7536,15 @@
           "x": -354.83,
           "z": 194.58
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-91",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7268,11 +7611,15 @@
           "x": -180.59,
           "z": 207.94
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-92",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7311,11 +7658,15 @@
           "x": -370.09,
           "z": 214.93
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-93",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7414,11 +7765,15 @@
           "x": -402.52,
           "z": 222.56
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-94",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7453,11 +7808,15 @@
           "x": -363.09,
           "z": 275.34
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-95",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7528,11 +7887,15 @@
           "x": 48.96,
           "z": 287.42
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-96",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7575,11 +7938,15 @@
           "x": -277.25,
           "z": 296.96
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-97",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7618,11 +7985,15 @@
           "x": 59.14,
           "z": 324.94
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-98",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7697,11 +8068,15 @@
           "x": -129.72,
           "z": 330.03
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-99",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7756,11 +8131,15 @@
           "x": -176.78,
           "z": 335.75
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-100",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7871,11 +8250,15 @@
           "x": -153.25,
           "z": 336.39
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-101",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7938,11 +8321,15 @@
           "x": -350.38,
           "z": 354.83
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-102",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -7997,11 +8384,15 @@
           "x": -422.87,
           "z": 368.18
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-103",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8048,11 +8439,15 @@
           "x": -277.25,
           "z": 388.53
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-104",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8119,11 +8514,15 @@
           "x": -241,
           "z": 408.88
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-forest-105",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8166,11 +8565,15 @@
           "x": -420.32,
           "z": 410.78
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-wald-ne",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8201,11 +8604,12 @@
           "x": 326.85,
           "z": -410.78
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-copse-h9-h10",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8240,11 +8644,12 @@
           "x": -246.73,
           "z": -45.15
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-copse-h2-h4",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8263,11 +8668,12 @@
           "x": -47.06,
           "z": 434.31
         }
-      ]
+      ],
+      "asset": "woodland_pine"
     },
     {
       "id": "morsum-hedge-h18-n",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8286,11 +8692,15 @@
           "x": -326.85,
           "z": 225.74
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-hedge-uast-h18",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8309,11 +8719,15 @@
           "x": -351.01,
           "z": 390.44
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-hedge-h2-w",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8332,11 +8746,15 @@
           "x": 46.6,
           "z": 407.5
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-hedge-h17-w",
-      "surface": "forest",
+      "surface": "kulisse",
       "woodland": true,
       "contour": [
         {
@@ -8355,7 +8773,11 @@
           "x": 50.87,
           "z": 216.84
         }
-      ]
+      ],
+      "asset": "shrub_hedge_hydrangea",
+      "assetParams": {
+        "bloomRatio": 0.52
+      }
     },
     {
       "id": "morsum-dune-north-1",
@@ -8393,7 +8815,8 @@
           "x": 80.12,
           "z": -416.51
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-dune-north-2",
@@ -8431,7 +8854,8 @@
           "x": -78.85,
           "z": -328.76
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-dune-west-11",
@@ -8469,7 +8893,8 @@
           "x": -317.94,
           "z": -210.48
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-meadow-h1",
@@ -8499,7 +8924,8 @@
           "x": -123.36,
           "z": 143.08
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-meadow-h18",
@@ -8533,7 +8959,8 @@
           "x": -223.2,
           "z": 342.74
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-meadow-h6",
@@ -8563,7 +8990,8 @@
           "x": 376.6,
           "z": -86.8
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-meadow-h15",
@@ -8601,7 +9029,8 @@
           "x": -117,
           "z": -191.4
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-meadow-h3",
@@ -8631,7 +9060,8 @@
           "x": -231.46,
           "z": 518.25
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-dune-h17",
@@ -8665,7 +9095,8 @@
           "x": 30.52,
           "z": 206.03
         }
-      ]
+      ],
+      "asset": "dune_fescue"
     },
     {
       "id": "morsum-dune-h12-n",
@@ -8698,6 +9129,122 @@
         {
           "x": -151.34,
           "z": -502.99
+        }
+      ],
+      "asset": "dune_fescue"
+    },
+    {
+      "id": "morsum-field-sw-grain",
+      "surface": "kulisse",
+      "asset": "field_grain",
+      "contour": [
+        {
+          "x": -518,
+          "z": 430
+        },
+        {
+          "x": -365,
+          "z": 422
+        },
+        {
+          "x": -348,
+          "z": 595
+        },
+        {
+          "x": -495,
+          "z": 595
+        }
+      ]
+    },
+    {
+      "id": "morsum-field-w-meadow",
+      "surface": "kulisse",
+      "asset": "field_meadow",
+      "contour": [
+        {
+          "x": -585,
+          "z": 222
+        },
+        {
+          "x": -405,
+          "z": 185
+        },
+        {
+          "x": -380,
+          "z": 398
+        },
+        {
+          "x": -555,
+          "z": 412
+        }
+      ]
+    },
+    {
+      "id": "morsum-field-nw-pasture",
+      "surface": "kulisse",
+      "asset": "field_meadow",
+      "contour": [
+        {
+          "x": -515,
+          "z": -345
+        },
+        {
+          "x": -348,
+          "z": -365
+        },
+        {
+          "x": -398,
+          "z": -210
+        },
+        {
+          "x": -538,
+          "z": -250
+        }
+      ]
+    },
+    {
+      "id": "morsum-field-e-hay",
+      "surface": "kulisse",
+      "asset": "field_hay",
+      "contour": [
+        {
+          "x": 568,
+          "z": -280
+        },
+        {
+          "x": 692,
+          "z": -328
+        },
+        {
+          "x": 698,
+          "z": -198
+        },
+        {
+          "x": 585,
+          "z": -155
+        }
+      ]
+    },
+    {
+      "id": "morsum-field-se-marsh",
+      "surface": "kulisse",
+      "asset": "field_marsh",
+      "contour": [
+        {
+          "x": 165,
+          "z": 155
+        },
+        {
+          "x": 462,
+          "z": 18
+        },
+        {
+          "x": 538,
+          "z": 208
+        },
+        {
+          "x": 225,
+          "z": 360
         }
       ]
     }
