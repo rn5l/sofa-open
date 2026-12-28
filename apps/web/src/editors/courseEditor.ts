@@ -364,6 +364,7 @@ class CourseEditorApp {
         `${def?.labelDe ?? mode.assetId} · Klick: Punkt setzen (mind. ${minPts})${metrics ? ` · ${metrics}` : ''}`;
       (document.getElementById('path-finish') as HTMLButtonElement).disabled = (this.draftPoints?.length ?? 0) < minPts;
     }
+    this.mapCanvas.classList.toggle('is-drafting', Boolean(mode));
     this.scheduleMapRedraw();
   }
 
@@ -437,8 +438,7 @@ class CourseEditorApp {
         if (issue.at) {
           this.camX = issue.at.x;
           this.camZ = issue.at.z;
-          this.zoom = Math.max(this.zoom, 2.2);
-          this.preview.setFocus(issue.at, 85);
+          this.preview.setFocus(issue.at);
         }
         this.validationDrawer.hidden = true;
         this.refreshFeatureList();
@@ -503,7 +503,6 @@ class CourseEditorApp {
         this.selection = entry.selection;
         this.camX = entry.center.x;
         this.camZ = entry.center.z;
-        this.zoom = Math.max(this.zoom, 1.8);
         this.preview.setFocus(entry.center);
         this.refreshFeatureList();
         this.renderInspector();
@@ -1070,8 +1069,6 @@ class CourseEditorApp {
       const zones = this.course.sharedZones ?? [];
       for (let i = zones.length - 1; i >= 0; i--) {
         const z = zones[i];
-        const c = getPolyCenter(z.contour);
-        if (near(c.x, c.z, 18)) return { kind: 'sharedZone', index: i };
         let inside = false;
         const pts = z.contour;
         for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
@@ -1097,9 +1094,11 @@ class CourseEditorApp {
     let dragging = false;
     let moved = false;
     let panning = false;
+    let clearSelectionOnClick = false;
     let lastSx = 0;
     let lastSy = 0;
     let dragScope: 'hole' | 'course' = 'hole';
+    const setPanCursor = (active: boolean) => this.mapCanvas.classList.toggle('is-panning', active);
 
     this.mapCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.mapCanvas.addEventListener('dblclick', (e) => {
@@ -1123,9 +1122,11 @@ class CourseEditorApp {
       lastSx = sx;
       lastSy = sy;
       moved = false;
+      clearSelectionOnClick = false;
 
       if (e.button === 1 || e.button === 2 || e.altKey) {
         panning = true;
+        setPanCursor(true);
         return;
       }
       if (this.draftMode) {
@@ -1134,10 +1135,17 @@ class CourseEditorApp {
         return;
       }
       const hit = this.hitTest(sx, sy);
+      if (!hit) {
+        // Left-drag on empty canvas pans the map; plain click without drag deselects.
+        panning = true;
+        clearSelectionOnClick = this.selection !== null;
+        setPanCursor(true);
+        return;
+      }
       this.selection = hit;
-      dragging = Boolean(hit);
+      dragging = true;
       dragScope =
-        hit?.kind === 'sharedZone' || hit?.kind === 'structure' || hit?.kind === 'path' || hit?.kind === 'courseTree' || hit?.kind === 'coastline' || (hit?.kind === 'elevationNode' && hit.scope === 'course')
+        hit.kind === 'sharedZone' || hit.kind === 'structure' || hit.kind === 'path' || hit.kind === 'courseTree' || hit.kind === 'coastline' || (hit.kind === 'elevationNode' && hit.scope === 'course')
           ? 'course'
           : 'hole';
       this.refreshFeatureList();
@@ -1154,6 +1162,7 @@ class CourseEditorApp {
       const dy = sy - lastSy;
       lastSx = sx;
       lastSy = sy;
+      if (Math.abs(dx) + Math.abs(dy) > 0.5) moved = true;
 
       if (panning) {
         this.camX -= dx / this.zoom;
@@ -1162,16 +1171,23 @@ class CourseEditorApp {
         return;
       }
       if (!dragging || !this.selection) return;
-      if (Math.abs(dx) + Math.abs(dy) > 0.2) moved = true;
-      const wp = roundPt(
-        screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH).x,
-        screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH).z
-      );
+      const dWx = dx / this.zoom;
+      const dWz = dy / this.zoom;
+      const wpWorld = screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH);
+      const wp = roundPt(wpWorld.x, wpWorld.z);
       const sel = this.selection;
       const active = this.getActiveContourPts();
       if (active && 'pointIndex' in sel && sel.pointIndex !== undefined && active.pts[sel.pointIndex]) {
         active.pts[sel.pointIndex] = wp;
         active.onChange();
+      } else if (sel.kind === 'sharedZone' || sel.kind === 'path' || sel.kind === 'fairwayContour') {
+        if (active) {
+          for (const p of active.pts) {
+            p.x = Number((p.x + dWx).toFixed(2));
+            p.z = Number((p.z + dWz).toFixed(2));
+          }
+          active.onChange();
+        }
       } else if (sel.kind === 'teeMen') Object.assign(this.hole.teeMen, wp);
       else if (sel.kind === 'teeWomen') Object.assign(this.hole.teeWomen, wp);
       else if (sel.kind === 'pin') {
@@ -1180,35 +1196,27 @@ class CourseEditorApp {
       else if (sel.kind === 'courseTree' && this.course.trees?.[sel.index]) Object.assign(this.course.trees[sel.index], wp);
       else if (sel.kind === 'structure' && this.course.structures?.[sel.index]) {
         const st = this.course.structures[sel.index];
-        const mx = wp.x - st.x;
-        const mz = wp.z - st.z;
-        st.x = wp.x;
-        st.z = wp.z;
-        st.points?.forEach((p) => { p.x = Number((p.x + mx).toFixed(1)); p.z = Number((p.z + mz).toFixed(1)); });
+        st.x = Number((st.x + dWx).toFixed(2));
+        st.z = Number((st.z + dWz).toFixed(2));
+        st.points?.forEach((p) => { p.x = Number((p.x + dWx).toFixed(2)); p.z = Number((p.z + dWz).toFixed(2)); });
       } else if (sel.kind === 'fairway') Object.assign(this.hole.fairwayPath[sel.index], wp);
       else if (sel.kind === 'elevationNode') Object.assign(this.getElevationList(sel.scope)[sel.index], wp);
       else if (sel.kind === 'bunker') {
         const b = this.hole.bunkers[sel.index];
-        const mx = wp.x - b.x;
-        const mz = wp.z - b.z;
-        b.x = wp.x;
-        b.z = wp.z;
-        b.contour?.forEach((p) => { p.x = Number((p.x + mx).toFixed(1)); p.z = Number((p.z + mz).toFixed(1)); });
+        b.x = Number((b.x + dWx).toFixed(2));
+        b.z = Number((b.z + dWz).toFixed(2));
+        b.contour?.forEach((p) => { p.x = Number((p.x + dWx).toFixed(2)); p.z = Number((p.z + dWz).toFixed(2)); });
         if (b.contour) invalidateContourCache(b.contour);
       } else if (sel.kind === 'water') {
         const w = this.hole.water[sel.index];
-        const mx = wp.x - w.x;
-        const mz = wp.z - w.z;
-        w.x = wp.x;
-        w.z = wp.z;
-        w.contour?.forEach((p) => { p.x = Number((p.x + mx).toFixed(1)); p.z = Number((p.z + mz).toFixed(1)); });
+        w.x = Number((w.x + dWx).toFixed(2));
+        w.z = Number((w.z + dWz).toFixed(2));
+        w.contour?.forEach((p) => { p.x = Number((p.x + dWx).toFixed(2)); p.z = Number((p.z + dWz).toFixed(2)); });
         if (w.contour) invalidateContourCache(w.contour);
       } else if (sel.kind === 'green') {
-        const mx = wp.x - this.hole.green.x;
-        const mz = wp.z - this.hole.green.z;
-        this.hole.green.x = wp.x;
-        this.hole.green.z = wp.z;
-        this.hole.green.contour?.forEach((p) => { p.x = Number((p.x + mx).toFixed(1)); p.z = Number((p.z + mz).toFixed(1)); });
+        this.hole.green.x = Number((this.hole.green.x + dWx).toFixed(2));
+        this.hole.green.z = Number((this.hole.green.z + dWz).toFixed(2));
+        this.hole.green.contour?.forEach((p) => { p.x = Number((p.x + dWx).toFixed(2)); p.z = Number((p.z + dWz).toFixed(2)); });
         if (this.hole.green.contour) invalidateContourCache(this.hole.green.contour);
       }
       // Fast rAF-throttled 2D update only during drag; 3D rebuild happens on pointerup!
@@ -1218,9 +1226,16 @@ class CourseEditorApp {
     window.addEventListener('pointerup', () => {
       if (dragging && moved) {
         this.commitChange('Position aktualisiert', dragScope);
+      } else if (clearSelectionOnClick && !moved) {
+        this.selection = null;
+        this.refreshFeatureList();
+        this.renderInspector();
+        this.scheduleMapRedraw();
       }
       dragging = false;
       panning = false;
+      clearSelectionOnClick = false;
+      setPanCursor(false);
     });
 
     this.mapCanvas.addEventListener(

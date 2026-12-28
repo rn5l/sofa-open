@@ -27,7 +27,7 @@
         margin: 0;
         height: 100vh;
         display: grid;
-        grid-template-rows: 50px auto 1fr;
+        grid-template-rows: 50px 1fr;
         background: var(--bg);
         color: var(--text);
         font: 12.5px/1.35 system-ui, -apple-system, sans-serif;
@@ -111,6 +111,7 @@
         display: grid;
         grid-template-columns: 224px minmax(260px, 1fr) 372px;
         min-height: 0;
+        height: 100%;
         position: relative;
       }
       body.preview-large main {
@@ -194,7 +195,9 @@
         overflow: hidden;
         min-width: 0;
       }
-      #map-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+      #map-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+      #map-canvas.is-panning { cursor: grabbing; }
+      #map-canvas.is-drafting { cursor: crosshair; }
       .map-draft-bar {
         position: absolute;
         top: 12px;
