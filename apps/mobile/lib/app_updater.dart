@@ -79,12 +79,15 @@ class UpdateCheckResult {
   bool get hasUpdate => latest.buildNumber > installed.buildNumber;
 }
 
+enum UpdateInstallStatus { started, needsPermission, failed }
+
 class AppUpdater {
   const AppUpdater({
     this.isAndroidOverride,
     this.readInstalledVersion,
     this.fetchText,
     this.launchUrl,
+    this.installApk,
     this.metadataUrl = defaultAndroidUpdateUrl,
   });
 
@@ -92,6 +95,10 @@ class AppUpdater {
   final Future<InstalledAppVersion> Function()? readInstalledVersion;
   final Future<String> Function(Uri uri)? fetchText;
   final Future<bool> Function(Uri uri)? launchUrl;
+  final Future<UpdateInstallStatus> Function(
+    Uri uri, {
+    void Function(int percent)? onProgress,
+  })? installApk;
   final String metadataUrl;
 
   bool get isAndroid => isAndroidOverride ?? platformIsAndroid;
@@ -135,6 +142,50 @@ class AppUpdater {
     final latest = AppReleaseInfo.fromJson(decoded);
     final installed = await getInstalledVersion();
     return UpdateCheckResult(installed: installed, latest: latest);
+  }
+
+  void listenInstallProgress(void Function(int percent)? onProgress) {
+    if (!isAndroid || installApk != null) return;
+    if (onProgress == null) {
+      _updaterChannel.setMethodCallHandler(null);
+      return;
+    }
+    _updaterChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onUpdateProgress') {
+        final args = call.arguments;
+        if (args is Map && args['percent'] is int) {
+          onProgress((args['percent'] as int).clamp(0, 100));
+        }
+      }
+    });
+  }
+
+  Future<UpdateInstallStatus> installUpdate(
+    AppReleaseInfo release, {
+    void Function(int percent)? onProgress,
+  }) async {
+    if (!release.apkUrl.startsWith('https://')) {
+      return UpdateInstallStatus.failed;
+    }
+    final uri = Uri.parse(release.apkUrl);
+    final override = installApk;
+    if (override != null) {
+      return override(uri, onProgress: onProgress);
+    }
+    listenInstallProgress(onProgress);
+    try {
+      final raw = await _updaterChannel.invokeMethod<String>(
+        'downloadAndInstallApk',
+        {'url': release.apkUrl},
+      );
+      if (raw == 'needs_permission') return UpdateInstallStatus.needsPermission;
+      if (raw == 'started') return UpdateInstallStatus.started;
+      return UpdateInstallStatus.failed;
+    } on MissingPluginException {
+      return UpdateInstallStatus.failed;
+    } on PlatformException {
+      return UpdateInstallStatus.failed;
+    }
   }
 
   Future<bool> openDownload(AppReleaseInfo release) async {

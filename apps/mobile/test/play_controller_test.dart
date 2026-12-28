@@ -1480,16 +1480,17 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      Uri? launched;
+      Uri? installed;
       final updater = AppUpdater(
         isAndroidOverride: true,
         readInstalledVersion: () async =>
             const InstalledAppVersion(versionName: '0.1.0', buildNumber: 1),
         fetchText: (_) async =>
             '{"buildName":"0.3.0","buildNumber":20,"tag":"android-b20","apkUrl":"https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk"}',
-        launchUrl: (uri) async {
-          launched = uri;
-          return true;
+        installApk: (uri, {onProgress}) async {
+          installed = uri;
+          onProgress?.call(55);
+          return UpdateInstallStatus.started;
         },
       );
       final cast = _MockCastBridge();
@@ -1521,20 +1522,24 @@ void main() {
         find.text('Neue Version verfügbar: v0.3.0 (Build 20)'),
         findsOneWidget,
       );
-      await tester.ensureVisible(find.text('APK herunterladen'));
-      await tester.tap(find.text('APK herunterladen'));
+      await tester.ensureVisible(find.text('Update installieren'));
+      await tester.tap(find.text('Update installieren'));
       await tester.pumpAndSettle();
 
       expect(
-        launched.toString(),
+        installed.toString(),
         'https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk',
+      );
+      expect(
+        find.text('Download fertig – bitte Installation bestätigen.'),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'Mehr tab checks for Android update and launches APK download URL',
+    'Mehr tab checks for Android update and launches one-click install or browser fallback',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1545,6 +1550,8 @@ void main() {
             const InstalledAppVersion(versionName: '0.1.0', buildNumber: 1),
         fetchText: (_) async =>
             '{"buildName":"0.2.0","buildNumber":12,"tag":"android-b12","apkUrl":"https://github.com/rn5l/sofa-open/releases/latest/download/sofa-open.apk"}',
+        installApk: (uri, {onProgress}) async =>
+            UpdateInstallStatus.needsPermission,
         launchUrl: (uri) async {
           launched = uri;
           return true;
@@ -1578,8 +1585,17 @@ void main() {
         find.text('Neue Version verfügbar: v0.2.0 (Build 12)'),
         findsOneWidget,
       );
-      await tester.ensureVisible(find.text('APK herunterladen'));
-      await tester.tap(find.text('APK herunterladen'));
+      await tester.ensureVisible(find.text('Update installieren'));
+      await tester.tap(find.text('Update installieren'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Aus dieser Quelle zulassen'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Im Browser öffnen'));
+      await tester.tap(find.text('Im Browser öffnen'));
       await tester.pumpAndSettle();
 
       expect(

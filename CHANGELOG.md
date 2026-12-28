@@ -4,6 +4,12 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-28 — Handy-App One-Click-Update & Release-Build ([2026-12-28-mobile-one-click-install](plans/review/2026-12-28-mobile-one-click-install.md))
+
+- `[mobile]` `apps/mobile/android/` (`UpdateApkProvider.kt`, `MainActivity.kt`, `AndroidManifest.xml`): Überträgt den One-Click-APK-Installer aus der TV-App (`REQUEST_INSTALL_PACKAGES`, HTTPS-Download mit Redirects und ZIP/APK-Header-Check, Live-Fortschritt über `onUpdateProgress`, einmalige Weiterleitung in „Aus dieser Quelle zulassen“ mit Auto-Fortsetzung in `onResume()`, read-only `ContentProvider` ohne Zusatz-Dependencies).
+- `[mobile]` `apps/mobile/lib/app_updater.dart`, `play_controller_page.dart`, `test/play_controller_test.dart`: **„Update installieren“** mit Fortschrittsbalken und Prozentanzeige, klaren deutschen Hinweisen und **„Im Browser öffnen“** als Fallback.
+- **Checks:** `flutter analyze && flutter test` (0 Issues, 53/53) ✓ · `flutter build web --release --base-href /controller/` ✓ · `./gradlew :app:compileDebugKotlin` ✓ *(offen: Gerätetest One-Click-Install)*
+
 ## 2026-12-28 — Automatischer Update-Check (Handy `1`-Badge & TV One-Click-Install) ([2026-12-28-in-app-auto-updates](plans/review/2026-12-28-in-app-auto-updates.md))
 
 - `[mobile]` `apps/mobile/lib/play_controller_page.dart`, `test/play_controller_test.dart`: Prüft beim Start auf Android still im Hintergrund gegen `android-latest.json`, zeigt bei neuem Build automatisch ein **`1`-Badge** am **`Mehr`**-Tab der `NavigationBar` und blendet das verfügbare Update dort direkt ohne erneutes Tippen ein.

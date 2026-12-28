@@ -152,6 +152,9 @@ class _PlayControllerPageState extends State<PlayControllerPage>
   final _references = <String, double>{};
   InstalledAppVersion? _installedVersion;
   bool _checkingUpdate = false;
+  bool _installingUpdate = false;
+  int? _installProgress;
+  String? _updateNotice;
   UpdateCheckResult? _updateResult;
   String? _updateError;
 
@@ -262,6 +265,14 @@ class _PlayControllerPageState extends State<PlayControllerPage>
           setState(() => _installedVersion = v);
         }),
       );
+      widget.updater.listenInstallProgress((pct) {
+        if (!mounted) return;
+        setState(() {
+          _installingUpdate = pct < 100;
+          _installProgress = pct < 100 ? pct : null;
+          if (pct < 100) _updateNotice = null;
+        });
+      });
       unawaited(_checkForUpdateSilently());
     }
     if (widget.cast.gameActive) _onCastChanged();
@@ -436,6 +447,7 @@ class _PlayControllerPageState extends State<PlayControllerPage>
 
   @override
   void dispose() {
+    widget.updater.listenInstallProgress(null);
     WidgetsBinding.instance.removeObserver(this);
 
     widget.cast.removeListener(_onCastChanged);
@@ -1881,22 +1893,92 @@ class _PlayControllerPageState extends State<PlayControllerPage>
                               ),
                               const SizedBox(height: 8),
                               FilledButton.icon(
-                                onPressed: () async {
-                                  final ok = await widget.updater.openDownload(
-                                    _updateResult!.latest,
-                                  );
-                                  if (!ok && mounted) {
-                                    setState(() {
-                                      _updateError =
-                                          'Download-Link konnte nicht geöffnet werden.';
-                                    });
-                                  }
-                                },
+                                onPressed: _installingUpdate
+                                    ? null
+                                    : () async {
+                                        setState(() {
+                                          _installingUpdate = true;
+                                          _installProgress = 0;
+                                          _updateError = null;
+                                          _updateNotice = null;
+                                        });
+                                        final status = await widget.updater
+                                            .installUpdate(
+                                              _updateResult!.latest,
+                                              onProgress: (pct) {
+                                                if (!mounted) return;
+                                                setState(() {
+                                                  _installProgress = pct;
+                                                });
+                                              },
+                                            );
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _installingUpdate = false;
+                                          _installProgress = null;
+                                          switch (status) {
+                                            case UpdateInstallStatus.started:
+                                              _updateNotice =
+                                                  'Download fertig – bitte Installation bestätigen.';
+                                            case UpdateInstallStatus
+                                                .needsPermission:
+                                              _updateNotice =
+                                                  'Bitte einmalig „Aus dieser Quelle zulassen“ aktivieren. Danach startet der Download automatisch.';
+                                            case UpdateInstallStatus.failed:
+                                              _updateError =
+                                                  'Direkte Installation fehlgeschlagen.';
+                                          }
+                                        });
+                                      },
                                 icon: const Icon(
-                                  Icons.download_rounded,
+                                  Icons.system_update_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('APK herunterladen'),
+                                label: Text(
+                                  _installingUpdate
+                                      ? 'Lade Update …${_installProgress != null ? ' ${_installProgress!} %' : ''}'
+                                      : 'Update installieren',
+                                ),
+                              ),
+                              if (_installingUpdate) ...[
+                                const SizedBox(height: 8),
+                                LinearProgressIndicator(
+                                  value: _installProgress == null
+                                      ? null
+                                      : _installProgress! / 100.0,
+                                  color: lime,
+                                ),
+                              ],
+                              if (_updateNotice != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  _updateNotice!,
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                              TextButton.icon(
+                                onPressed: _installingUpdate
+                                    ? null
+                                    : () async {
+                                        final ok = await widget.updater
+                                            .openDownload(
+                                              _updateResult!.latest,
+                                            );
+                                        if (!ok && mounted) {
+                                          setState(() {
+                                            _updateError =
+                                                'Download-Link konnte nicht geöffnet werden.';
+                                          });
+                                        }
+                                      },
+                                icon: const Icon(
+                                  Icons.open_in_browser_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Im Browser öffnen'),
                               ),
                             ] else
                               Text(
