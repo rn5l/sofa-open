@@ -36,6 +36,7 @@ export interface MapRenderState {
   overlayImages: Map<string, HTMLImageElement>;
   draftPoints?: Vec2[];
   draftMode: DraftMode;
+  hoverInsert?: { insertIndex: number; point: Vec2 } | null;
   showTvRangeRing: boolean;
   issues: ValidationIssue[];
   onHeightStepLabel?: (text: string) => void;
@@ -390,13 +391,22 @@ export function renderEditorMap(ctx: CanvasRenderingContext2D, state: MapRenderS
     }
   }
 
-  // Paths / roads
+  // Paths / roads (colored by explicit surface type + subtle fence dashes)
   if (layers.paths) {
     (course.environment?.paths ?? []).forEach((path, idx) => {
       if (path.points.length < 2) return;
       const isSelected = selection?.kind === 'path' && selection.index === idx;
+      const effSurf = path.surface ?? (path.width >= 5.2 ? 'dark_gravel' : 'gravel');
+      const color =
+        effSurf === 'asphalt'
+          ? 'rgba(110, 118, 128, 0.9)'
+          : effSurf === 'sand'
+            ? 'rgba(222, 198, 146, 0.9)'
+            : effSurf === 'dark_gravel'
+              ? 'rgba(148, 154, 160, 0.88)'
+              : 'rgba(222, 208, 178, 0.88)';
       drawPoly(path.points, false);
-      ctx.strokeStyle = isSelected ? '#38bdf8' : path.width >= 6 ? 'rgba(180, 186, 194, 0.85)' : 'rgba(222, 208, 178, 0.88)';
+      ctx.strokeStyle = isSelected ? '#38bdf8' : color;
       ctx.lineWidth = Math.max(2, path.width * zoom);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -405,6 +415,39 @@ export function renderEditorMap(ctx: CanvasRenderingContext2D, state: MapRenderS
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.4;
         ctx.stroke();
+      }
+      // Subtle brown dashed lines showing configured Koppelzaun edges
+      if (path.fence && path.fence !== 'none') {
+        const sides = path.fence === 'both' ? [-1, 1] : path.fence === 'left' ? [-1] : [1];
+        const off = (path.width ?? 3) * 0.5 + 1.35;
+        ctx.save();
+        ctx.strokeStyle = '#d6a46c';
+        ctx.lineWidth = Math.max(1.5, zoom * 0.35);
+        ctx.setLineDash([4, 4]);
+        for (const side of sides) {
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < path.points.length; i++) {
+            const pPrev = path.points[Math.max(0, i - 1)];
+            const pCurr = path.points[i];
+            const pNext = path.points[Math.min(path.points.length - 1, i + 1)];
+            const tx = pNext.x - pPrev.x;
+            const tz = pNext.z - pPrev.z;
+            const tl = Math.hypot(tx, tz) || 1;
+            const fx = pCurr.x + (-tz / tl) * side * off;
+            const fz = pCurr.z + (tx / tl) * side * off;
+            if (path.fenceMinX != null && fx < path.fenceMinX) continue;
+            const sp = w2s(fx, fz);
+            if (!started) {
+              ctx.moveTo(sp.sx, sp.sy);
+              started = true;
+            } else {
+              ctx.lineTo(sp.sx, sp.sy);
+            }
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     });
   }
@@ -530,6 +573,25 @@ export function renderEditorMap(ctx: CanvasRenderingContext2D, state: MapRenderS
   } else if (selection?.kind === 'coastline' && coast) {
     const poly = (selection.beach ? coast.beachContours : coast.landPolygons)?.[selection.polyIndex];
     if (poly) drawHandles(poly, selection.pointIndex);
+  }
+
+  // Hover `+` preview dot for inserting a vertex on the closest edge of the selected contour
+  if (state.hoverInsert && !draftPoints) {
+    const sh = w2s(state.hoverInsert.point.x, state.hoverInsert.point.z);
+    ctx.save();
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(sh.sx, sh.sy, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0b141a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', sh.sx, sh.sy + 0.5);
+    ctx.restore();
   }
 
   // Live draft polygon / path

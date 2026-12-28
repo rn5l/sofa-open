@@ -480,18 +480,34 @@ export const ASSET_REGISTRY: AssetDefinition[] = [
   // ---- LINEAR ASSETS ----
   {
     id: 'path_gravel',
-    labelDe: 'Kiesweg (< 6 m)',
+    labelDe: 'Kiesweg (hell)',
     category: 'linear',
     groupDe: 'Wege & Kanten',
     params: [{ ...PARAM_WIDTH_PATH, defaultValue: 3 }],
     tvBudget: { maxDistM: 1500 }
   },
   {
-    id: 'path_asphalt',
-    labelDe: 'Asphaltstraße (≥ 6 m)',
+    id: 'path_dark_gravel',
+    labelDe: 'Schotterweg (dunkel)',
     category: 'linear',
     groupDe: 'Wege & Kanten',
-    params: [{ ...PARAM_WIDTH_PATH, min: 6, defaultValue: 6.5 }],
+    params: [{ ...PARAM_WIDTH_PATH, defaultValue: 4.5 }],
+    tvBudget: { maxDistM: 1500 }
+  },
+  {
+    id: 'path_asphalt',
+    labelDe: 'Asphaltstraße',
+    category: 'linear',
+    groupDe: 'Wege & Kanten',
+    params: [{ ...PARAM_WIDTH_PATH, defaultValue: 6.5 }],
+    tvBudget: { maxDistM: 1500 }
+  },
+  {
+    id: 'path_sand',
+    labelDe: 'Sandweg',
+    category: 'linear',
+    groupDe: 'Wege & Kanten',
+    params: [{ ...PARAM_WIDTH_PATH, defaultValue: 2.6 }],
     tvBudget: { maxDistM: 1500 }
   },
   {

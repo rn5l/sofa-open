@@ -207,6 +207,20 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
       b.addEventListener('click', onClick);
       return b;
     };
+    const insertMidpoint = (afterIdx: number) => {
+      const a = pts[afterIdx];
+      const b = pts[(afterIdx + 1) % pts.length];
+      if (!a || !b) return;
+      const mid = {
+        x: Number(((a.x + b.x) * 0.5).toFixed(1)),
+        z: Number(((a.z + b.z) * 0.5).toFixed(1))
+      };
+      const insIdx = afterIdx + 1;
+      pts.splice(insIdx, 0, mid);
+      changed();
+      cb.onSelect({ ...(sel as NonNullable<Selection>), pointIndex: insIdx } as Selection);
+      cb.onMutate('Konturpunkt eingefügt', scope);
+    };
     row.append(
       mkBtn('−10 %', () => scalePoly(0.9)),
       mkBtn('+10 %', () => scalePoly(1.1))
@@ -227,8 +241,16 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
     }
     const selPt = (sel as { pointIndex?: number }).pointIndex;
     if (selPt !== undefined && pts[selPt]) {
-      addInfo(`Punkt #${selPt + 1} von ${pts.length}`);
+      addInfo(`Punkt #${selPt + 1} von ${pts.length} · Klick auf „+“ an Kante fügt Punkt ein`);
       addPosition(pts[selPt], 'Punkt ', scope, () => changed());
+      if (closed || selPt > 0) {
+        row.append(
+          mkBtn('+ Punkt davor', () => insertMidpoint((selPt - 1 + pts.length) % pts.length))
+        );
+      }
+      if (closed || selPt < pts.length - 1) {
+        row.append(mkBtn('+ Punkt danach', () => insertMidpoint(selPt)));
+      }
       if (pts.length > (closed ? 3 : 2)) {
         row.append(
           mkBtn('Punkt löschen', () => {
@@ -240,6 +262,9 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
           })
         );
       }
+    } else if (pts.length >= 2) {
+      addInfo('Tipp: Auf das „+“ an einer Kante klicken oder doppelklicken, um einen Punkt einzufügen.');
+      row.append(mkBtn('+ Punkt einfügen', () => insertMidpoint(0)));
     }
     container.appendChild(row);
   };
@@ -392,7 +417,45 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
     addActionRow({ canDuplicate: true, canDelete: true, deleteLabel: 'Objekt löschen (Entf)' });
   } else if (sel.kind === 'path' && course.environment?.paths?.[sel.index]) {
     const path = course.environment.paths[sel.index];
-    title.textContent = `Weg #${sel.index + 1} · ${path.width >= 6 ? 'Asphaltstraße' : 'Kiesweg'}`;
+    const effSurface = path.surface ?? (path.width >= 5.2 ? 'dark_gravel' : 'gravel');
+    const surfaceLabel: Record<string, string> = {
+      gravel: 'Kiesweg (hell)',
+      dark_gravel: 'Schotter (dunkel)',
+      asphalt: 'Asphaltstraße',
+      sand: 'Sandweg'
+    };
+    title.textContent = `Weg #${sel.index + 1} · ${surfaceLabel[effSurface] ?? effSurface}`;
+    addSelect(
+      'Belag',
+      effSurface,
+      [
+        { value: 'gravel', label: 'Kiesweg (hell)' },
+        { value: 'dark_gravel', label: 'Schotterweg (dunkel)' },
+        { value: 'asphalt', label: 'Asphaltstraße' },
+        { value: 'sand', label: 'Sandweg' }
+      ],
+      (v) => {
+        path.surface = v as typeof path.surface;
+      }
+    );
+    addSelect(
+      'Koppelzaun',
+      path.fence ?? 'none',
+      [
+        { value: 'none', label: 'Kein Zaun' },
+        { value: 'left', label: 'Links (in Zeichenrichtung)' },
+        { value: 'right', label: 'Rechts (in Zeichenrichtung)' },
+        { value: 'both', label: 'Beidseitig' }
+      ],
+      (v) => {
+        if (v === 'none') {
+          delete path.fence;
+          delete path.fenceMinX;
+        } else {
+          path.fence = v as typeof path.fence;
+        }
+      }
+    );
     addSlider('Breite', path.width, 1, 20, 0.25, ' m', (v) => {
       path.width = v;
     });

@@ -125,6 +125,8 @@ class CourseEditorApp {
 
   private draftMode: DraftMode = null;
   private draftPoints?: Vec2[];
+  private placeAssetId: string | null = null;
+  private hoverInsert: { insertIndex: number; point: Vec2 } | null = null;
   private searchQuery = '';
   private activeCategory: FeatureCategory = 'all';
   private issues: ValidationIssue[] = [];
@@ -351,10 +353,37 @@ class CourseEditorApp {
     return null;
   }
 
+  private setPlaceAsset(assetId: string | null): void {
+    this.placeAssetId = assetId;
+    if (assetId) this.setDraft(null);
+    const bar = document.getElementById('path-tools')!;
+    const createBtn = document.getElementById('btn-create-point')!;
+    createBtn.classList.toggle('is-active', Boolean(assetId));
+    if (assetId) {
+      const def = getAssetDef(assetId);
+      bar.hidden = false;
+      document.getElementById('path-back')!.hidden = true;
+      (document.getElementById('path-finish') as HTMLButtonElement).disabled = false;
+      document.getElementById('path-finish')!.textContent = 'Fertig';
+      document.getElementById('draft-help')!.textContent =
+        `Platzieren: ${def?.labelDe ?? assetId} · Klick auf Karte setzt Objekt (Esc zum Beenden)`;
+    } else if (!this.draftMode) {
+      bar.hidden = true;
+      document.getElementById('path-back')!.hidden = false;
+    }
+    this.mapCanvas.classList.toggle('is-drafting', Boolean(assetId || this.draftMode));
+    this.scheduleMapRedraw();
+  }
+
   private setDraft(mode: DraftMode, points?: Vec2[]): void {
+    if (mode && this.placeAssetId) {
+      this.placeAssetId = null;
+      document.getElementById('btn-create-point')!.classList.remove('is-active');
+    }
     this.draftMode = mode;
     this.draftPoints = mode ? points ?? [] : undefined;
     const bar = document.getElementById('path-tools')!;
+    document.getElementById('path-back')!.hidden = false;
     bar.hidden = !mode;
     if (mode) {
       const def = getAssetDef(mode.assetId);
@@ -364,7 +393,7 @@ class CourseEditorApp {
         `${def?.labelDe ?? mode.assetId} · Klick: Punkt setzen (mind. ${minPts})${metrics ? ` · ${metrics}` : ''}`;
       (document.getElementById('path-finish') as HTMLButtonElement).disabled = (this.draftPoints?.length ?? 0) < minPts;
     }
-    this.mapCanvas.classList.toggle('is-drafting', Boolean(mode));
+    this.mapCanvas.classList.toggle('is-drafting', Boolean(mode || this.placeAssetId));
     this.scheduleMapRedraw();
   }
 
@@ -703,27 +732,25 @@ class CourseEditorApp {
       this.setDraft({ kind: 'linear', assetId: this.createLinearSel.value }, []);
     };
     document.getElementById('btn-create-point')!.onclick = () => {
-      const asset = getAssetDef(this.createPointSel.value);
-      if (!asset) return;
-      const pt = roundPt(this.camX, this.camZ);
-      if (asset.treeKind) {
-        this.hole.trees.push({ x: pt.x, z: pt.z, scale: 1, kind: asset.treeKind });
-        this.selection = { kind: 'tree', index: this.hole.trees.length - 1 };
-        this.commitChange(`${asset.labelDe} angelegt`, 'hole');
-      } else if (asset.structureKind) {
-        const list = (this.course.structures ??= []);
-        const st: StructureEntity = { id: `${asset.structureKind}-${Date.now().toString(36)}`, kind: asset.structureKind, x: pt.x, z: pt.z, scale: 1, yaw: 0 };
-        list.push(st);
-        this.selection = { kind: 'structure', index: list.length - 1 };
-        this.commitChange(`${asset.labelDe} angelegt`, 'course');
-      }
+      const id = this.createPointSel.value;
+      this.setPlaceAsset(this.placeAssetId === id ? null : id);
     };
+    this.createPointSel.addEventListener('change', () => {
+      if (this.placeAssetId) this.setPlaceAsset(this.createPointSel.value);
+    });
 
-    document.getElementById('path-cancel')!.onclick = () => this.setDraft(null);
+    document.getElementById('path-cancel')!.onclick = () => {
+      this.setPlaceAsset(null);
+      this.setDraft(null);
+    };
     document.getElementById('path-back')!.onclick = () => {
       if (this.draftMode) this.setDraft(this.draftMode, this.draftPoints?.slice(0, -1));
     };
     document.getElementById('path-finish')!.onclick = () => {
+      if (this.placeAssetId) {
+        this.setPlaceAsset(null);
+        return;
+      }
       const mode = this.draftMode;
       const pts = this.draftPoints;
       if (!mode || !pts) return;
@@ -751,8 +778,17 @@ class CourseEditorApp {
           this.selection = { kind: 'structure', index: list.length - 1 };
         } else {
           const paths = (this.course.environment!.paths ??= []);
-          const width = mode.assetId === 'path_asphalt' ? 6.5 : 3;
-          paths.push({ width, points: pts });
+          const surface =
+            mode.assetId === 'path_asphalt'
+              ? 'asphalt'
+              : mode.assetId === 'path_sand'
+                ? 'sand'
+                : mode.assetId === 'path_dark_gravel'
+                  ? 'dark_gravel'
+                  : 'gravel';
+          const width =
+            surface === 'asphalt' ? 6.5 : surface === 'dark_gravel' ? 4.5 : surface === 'sand' ? 2.6 : 3.0;
+          paths.push({ width, surface, points: pts });
           this.selection = { kind: 'path', index: paths.length - 1 };
         }
         this.setDraft(null);
@@ -933,7 +969,8 @@ class CourseEditorApp {
     window.addEventListener('keydown', (e) => {
       const target = e.target as HTMLElement | null;
       const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
-      if (e.key === 'Escape' && this.draftMode) {
+      if (e.key === 'Escape' && (this.draftMode || this.placeAssetId)) {
+        this.setPlaceAsset(null);
         this.setDraft(null);
         return;
       }
@@ -1129,10 +1166,54 @@ class CourseEditorApp {
         setPanCursor(true);
         return;
       }
+      if (this.placeAssetId) {
+        const asset = getAssetDef(this.placeAssetId);
+        const pt = roundPt(
+          screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH).x,
+          screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH).z
+        );
+        if (asset?.treeKind) {
+          this.hole.trees.push({ x: pt.x, z: pt.z, scale: 1, kind: asset.treeKind });
+          this.selection = { kind: 'tree', index: this.hole.trees.length - 1 };
+          this.commitChange(`${asset.labelDe} platziert`, 'hole');
+        } else if (asset?.structureKind) {
+          const list = (this.course.structures ??= []);
+          const st: StructureEntity = {
+            id: `${asset.structureKind}-${Date.now().toString(36)}`,
+            kind: asset.structureKind,
+            x: pt.x,
+            z: pt.z,
+            scale: 1,
+            yaw: 0
+          };
+          list.push(st);
+          this.selection = { kind: 'structure', index: list.length - 1 };
+          this.commitChange(`${asset.labelDe} platziert`, 'course');
+        }
+        return;
+      }
       if (this.draftMode) {
         const wp = screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH);
         this.setDraft(this.draftMode, [...(this.draftPoints ?? []), roundPt(wp.x, wp.z)]);
         return;
+      }
+      // Single-click directly on the hovering green `+` dot inserts a vertex on the edge
+      if (this.hoverInsert) {
+        const active = this.getActiveContourPts();
+        if (active && this.selection) {
+          const sp = worldToScreen(this.hoverInsert.point.x, this.hoverInsert.point.z, this.camX, this.camZ, this.zoom, this.mapW, this.mapH);
+          if (Math.hypot(sp.sx - sx, sp.sy - sy) <= 10) {
+            const insIdx = this.hoverInsert.insertIndex;
+            active.pts.splice(insIdx, 0, this.hoverInsert.point);
+            active.onChange();
+            this.selection = { ...this.selection, pointIndex: insIdx } as Selection;
+            this.hoverInsert = null;
+            dragging = true;
+            dragScope = active.scope;
+            this.commitChange('Punkt auf Kante eingefügt', active.scope);
+            return;
+          }
+        }
       }
       const hit = this.hitTest(sx, sy);
       if (!hit) {
@@ -1154,10 +1235,40 @@ class CourseEditorApp {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!panning && !dragging) return;
       const rect = this.mapCanvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
+      if (!panning && !dragging) {
+        // Show green `+` preview dot when hovering near an edge of the selected contour
+        if (!this.draftMode && !this.placeAssetId && e.target === this.mapCanvas) {
+          const active = this.getActiveContourPts();
+          if (active) {
+            const wpH = screenToWorld(sx, sy, this.camX, this.camZ, this.zoom, this.mapW, this.mapH);
+            const nearVertex = active.pts.some((p) => {
+              const s = worldToScreen(p.x, p.z, this.camX, this.camZ, this.zoom, this.mapW, this.mapH);
+              return Math.hypot(s.sx - sx, s.sy - sy) <= 11;
+            });
+            const hit = nearVertex
+              ? null
+              : findClosestSegmentInsertIndex(active.pts, wpH.x, wpH.z, active.closed, 14 / this.zoom);
+            const nextHover = hit ? { insertIndex: hit.insertIndex, point: hit.point } : null;
+            const changed =
+              Boolean(nextHover) !== Boolean(this.hoverInsert) ||
+              (nextHover && this.hoverInsert && (nextHover.insertIndex !== this.hoverInsert.insertIndex || Math.hypot(nextHover.point.x - this.hoverInsert.point.x, nextHover.point.z - this.hoverInsert.point.z) > 0.5));
+            if (changed) {
+              this.hoverInsert = nextHover;
+              this.scheduleMapRedraw();
+            }
+          } else if (this.hoverInsert) {
+            this.hoverInsert = null;
+            this.scheduleMapRedraw();
+          }
+        } else if (this.hoverInsert) {
+          this.hoverInsert = null;
+          this.scheduleMapRedraw();
+        }
+        return;
+      }
       const dx = sx - lastSx;
       const dy = sy - lastSy;
       lastSx = sx;
@@ -1281,6 +1392,7 @@ class CourseEditorApp {
       overlayImages: this.overlayImages,
       draftPoints: this.draftPoints,
       draftMode: this.draftMode,
+      hoverInsert: this.hoverInsert,
       showTvRangeRing: this.previewMode === 'tv',
       issues: this.issues,
       onHeightStepLabel: (t) => {

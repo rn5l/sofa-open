@@ -4,6 +4,25 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-29 — Editor-Bedienung (Punkte einfügen, Klick-Platzierung), explizite Weg-Typen & Zäune, Sylt-Bach an Loch 18
+
+- `[golf-core]` `packages/golf-core/src/types/golf.ts`, `src/assets/assetRegistry.ts`: Neue explizite Felder `surface?: PathSurfaceType` (`gravel` | `dark_gravel` | `asphalt` | `sand`), `fence?: PathFenceSide` (`none` | `left` | `right` | `both`) und `fenceMinX?: number` an `CoursePathSpec`. Registry um `path_dark_gravel` und `path_sand` ergänzt (`path_asphalt` ohne `min: 6`-Breitenheuristik).
+- `[golf-core]` `packages/golf-core/src/course/dortmundCourse.ts`, `sylt.course.json`:
+  - Bestehende Sylt-Wege und -Koppelzäune explizit als Daten hinterlegt (`path[0]`/`[1]`/`[5]` `asphalt`, `path[2]`/`[3]`/`[4]`/`[6]`/`[7]` `gravel`; `fence: 'right'` auf `path[0]` Grünweg, `path[2]` Oststraße und `path[3]` Teichweg ab `fenceMinX: -20`).
+  - `carvePond()` für breite/geneigte Bachläufe (`Math.max(rx, rz) > 45`): folgt lokalem `pondWaterLevel(x, z)`, verbreiterte Böschung (`4,4 m`) und tieferes Bachbett (`level - 0,42`).
+  - `sylt-creek-pool-1` entlang seiner Mittellinie sauber neu gesampelt (`59 → 92` Punkte, `0` Selbstüberschneidungen, Mindestbreite `6,77 m` statt lokal `0,8–1,8 m` Versatz) mit sauberem Anschluss an `sylt-links-pond`.
+- `[web]` `apps/web/src/scene/PathNetwork.ts`, `CourseBuilder.ts`:
+  - `PathNetwork.ts` liest explizites `path.surface` (Legacy-Fallback `width >= 5,2`), ergänzt prozedurale `asphalt`- und `sand`-Texturen und bettet Wege weicher ins Gelände ein (`stepM` `3,5`/`2,0`, geringerer `lift`/`crown`, breitere Übergangsränder, `polygonOffset`).
+  - Hartcodierte Sylt-`fenceSpecs` in `CourseBuilder.ts` entfernt — Zäune werden jetzt datengetrieben für jeden Platz aus `path.fence` erzeugt.
+  - Geneigte Bachläufe in `CourseBuilder.ts` als feines, dem lokalen `pondWaterLevel(x, z) - 0,015` folgendes Wassernetz (`step = 2,8` / TV `4,5`) gerendert statt als flache `ShapeGeometry`.
+- `[web]` `apps/web/src/editors/courseEditor.ts`, `editor/EditorInspector.ts`, `editor/MapRenderer.ts`:
+  - **Punkte zu Flächen/Konturen hinzufügen:** Buttons `+ Punkt davor`, `+ Punkt danach`, `+ Punkt einfügen` im Inspector sowie Live-Grünpunkt (`+`) beim Hovern über Kanten auf der 2D-Karte mit Einfügen per Klick.
+  - **Klick-Platzierung (`+ Objekt`):** Aktiviert Platziermodus (`placeAssetId`) mit Fadenkreuz-Cursor und Hinweisbanner; Klick setzt das Objekt direkt an die Cursorposition (`Esc` / `Fertig` beendet).
+  - **Wege & Zäune:** Explizite `Belag`- und `Koppelzaun`-Dropdowns im Inspector; Wege auf der 2D-Karte nach Belag eingefärbt, Zäune als braun gestrichelte Linien eingezeichnet.
+- **Checks:** `npm run test:golf` (`180` Carry-Fälle 30/60 FPS `0 m`, alle 5 Plätze + `assetRegistry`, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA auf `play.html?course=sylt&hole=18` (`final_step_50.png`, durchgehender Bach ohne Gelände-Dreiecke, `0` Konsolenfehler, `0` fehlgeschlagene Requests) & `course-editor.html?course=sylt` (alle 4 Editor-Punkte, `0` Fehler) ✓
+
+---
+
 ## 2026-12-28 — Einheitliches Asset- & Flächensystem (`CourseBuilder`) + Platz-Editor Modernisierung ([2026-12-28-unified-asset-system](plans/review/2026-12-28-unified-asset-system.md), [2026-12-28-course-editor-overhaul](plans/review/2026-12-28-course-editor-overhaul.md))
 
 - `[golf-core]` `packages/golf-core/src/assets/assetRegistry.ts`, `types/golf.ts`, `index.ts`, `test/precision.ts`: Neue zentrale **`ASSET_REGISTRY`** (`area` | `point` | `linear`, inkl. optionalem `glbUrl`-Slot für spätere Blender-Hero-Assets) und saubere Trennung zwischen **Physik (`surface`, neu `'kulisse'`)** und **Darstellung (`asset`, `assetParams`)**. `resolveZoneAssetId()` hält alle Bestandsplätze (`dortmund`, `castrop`, `pebble-beach`, `sylt`) ohne Pflicht-Migration zu 100 % abwärtskompatibel.

@@ -172,9 +172,23 @@ export interface CourseOverlayCalibration {
   imgCenterY: number;
 }
 
+export type PathSurfaceType = 'gravel' | 'dark_gravel' | 'asphalt' | 'sand';
+export type PathFenceSide = 'none' | 'left' | 'right' | 'both';
+
+export interface CoursePathSpec {
+  width: number;
+  points: Vec2[];
+  /** Optional explicit surface material; falls back to `width >= 5.2 ? 'dark_gravel' : 'gravel'`. */
+  surface?: PathSurfaceType;
+  /** Optional wooden post-and-rail fence (Koppelzaun) along path edges. */
+  fence?: PathFenceSide;
+  /** Optional world-X start cutoff for legacy coastal fences. */
+  fenceMinX?: number;
+}
+
 export interface CourseEnvironmentSpec {
-  /** Centre lines in metres. Widths from 6 m use asphalt, narrower paths use gravel. */
-  paths?: { width: number; points: Vec2[] }[];
+  /** Centre lines in metres with optional explicit surface & fence settings. */
+  paths?: CoursePathSpec[];
   backdrop: 'racecourse-park' | 'coastal-links' | 'parkland-hills';
   bounds: CourseBounds;
   baseElevation: number;

@@ -1041,23 +1041,24 @@ export class CourseBuilder {
         westSea.position.set(midX - 2100, (env?.baseElevation ?? 0) - 0.6, midZ - 120);
         westSea.rotation.y = Math.PI * 0.5;
         this.backdropGroup.add(westSea);
+      }
 
-        // Authentic weathered-wood Sylt Koppelzaun (continuous mitered post-and-rail fence)
+      // Data-driven weathered-wood Koppelzaun (reads explicit `path.fence` on any course path)
         // Only 2 InstancedMesh draw calls (zero clone() allocations, rails match exact 3D slope!)
         const coursePaths = env?.paths ?? [];
-        const fenceSpecs: Array<{ idx: number; side: number; minX?: number }> = [
-          { idx: 0, side: 1 },           // Grünweg (course-facing south edge)
-          { idx: 2, side: 1 },           // East road (course-facing west edge)
-          { idx: 3, side: 1, minX: -20 } // Pond path -> SE road (south/field side, clear of Clubhouse!)
-        ];
+        const fenceSpecs: Array<{ fp: NonNullable<typeof coursePaths>[number]; side: number; minX?: number }> = [];
+        for (const fp of coursePaths) {
+          if (!fp || !fp.points || fp.points.length < 2) continue;
+          if (fp.fence === 'right' || fp.fence === 'both') fenceSpecs.push({ fp, side: 1, minX: fp.fenceMinX });
+          if (fp.fence === 'left' || fp.fence === 'both') fenceSpecs.push({ fp, side: -1, minX: fp.fenceMinX });
+        }
         const postTransforms: Array<{ x: number; y: number; z: number; yaw: number; tiltX: number; tiltZ: number; shade: number }> = [];
         const railSegments: Array<{ ax: number; ay: number; az: number; bx: number; by: number; bz: number; shade: number }> = [];
         const frnd = mulberry32(55123);
         const stepM = tv ? 4.4 : 3.0;
 
         for (const spec of fenceSpecs) {
-          const fp = coursePaths[spec.idx];
-          if (!fp || !fp.points || fp.points.length < 2) continue;
+          const fp = spec.fp;
           const raw = fp.points;
           const offsetDist = (fp.width ?? 3) * 0.5 + 1.35;
 
@@ -1212,6 +1213,7 @@ export class CourseBuilder {
         }
 
         // Bushy coastal heath/shrub belt outside Sylt's outer roads (replaces plain flat green background!)
+        if (isSylt) {
         const shrubGeo = new THREE.DodecahedronGeometry(1.0, 0);
         const shrubMat = tv
           ? new THREE.MeshLambertMaterial({ color: '#ffffff' })
@@ -2755,8 +2757,21 @@ export class CourseBuilder {
         Math.hypot(w.x - activeHole.green.x, w.z - activeHole.green.z) < 120 ||
         Math.hypot(w.x - activeTee.x, w.z - activeTee.z) < 120;
       const shape = new THREE.Shape();
+      let sampledContour: Vec2[] | null = null;
+      let isSlopedCreek = false;
       if (w.contour && w.contour.length >= 3) {
         const sampled = sampleOrganicContour(w.contour, 6);
+        sampledContour = sampled;
+        // Detect wide/sloped creeks where a single flat pond plane would cut through hills
+        let minLev = Infinity;
+        let maxLev = -Infinity;
+        for (let i = 0; i < sampled.length; i++) {
+          const lv = pondWaterLevel(sampled[i].x, sampled[i].z);
+          if (lv < minLev) minLev = lv;
+          if (lv > maxLev) maxLev = lv;
+        }
+        isSlopedCreek = Math.max(w.rx, w.rz) > 45 || maxLev - minLev > 0.3;
+
         // Compute signed area so outward edge normal points outside regardless of CW/CCW contour winding
         let area2 = 0;
         for (let i = 0; i < sampled.length; i++) {
@@ -2802,6 +2817,74 @@ export class CourseBuilder {
           else shape.lineTo(rx, -rz);
         }
         shape.closePath();
+      }
+
+      // Sloped / elongated creeks conform smoothly to `pondWaterLevel(x, z)`.
+      // We keep a uniform deep-water surface tucked just below the carved bank rim so
+      // the continuous terrain bank itself clips a razor-sharp curved shoreline (no jagged teeth!).
+      if (isSlopedCreek && sampledContour) {
+        const step = this.quality === 'high' ? 2.8 : 4.5;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const pt of sampledContour) {
+          if (pt.x < minX) minX = pt.x;
+          if (pt.x > maxX) maxX = pt.x;
+          if (pt.z < minZ) minZ = pt.z;
+          if (pt.z > maxZ) maxZ = pt.z;
+        }
+        const pad = step * 2;
+        minX -= pad;
+        maxX += pad;
+        minZ -= pad;
+        maxZ += pad;
+        const pos: number[] = [];
+        const isInsideNear = (px: number, pz: number, r: number) =>
+          pointInPolygon(px, pz, sampledContour!) ||
+          pointInPolygon(px + r, pz, sampledContour!) ||
+          pointInPolygon(px - r, pz, sampledContour!) ||
+          pointInPolygon(px, pz + r, sampledContour!) ||
+          pointInPolygon(px, pz - r, sampledContour!) ||
+          pointInPolygon(px + r * 0.7, pz + r * 0.7, sampledContour!) ||
+          pointInPolygon(px - r * 0.7, pz + r * 0.7, sampledContour!) ||
+          pointInPolygon(px + r * 0.7, pz - r * 0.7, sampledContour!) ||
+          pointInPolygon(px - r * 0.7, pz - r * 0.7, sampledContour!);
+        const pushVert = (vx: number, vz: number) => {
+          const wy = pondWaterLevel(vx, vz) - 0.015;
+          pos.push(vx, wy, vz);
+        };
+        for (let gx = minX; gx < maxX; gx += step) {
+          for (let gz = minZ; gz < maxZ; gz += step) {
+            const x1 = gx + step;
+            const z1 = gz + step;
+            const cx = gx + step * 0.5;
+            const cz = gz + step * 0.5;
+            if (!isInsideNear(cx, cz, step * 1.15)) continue;
+            pushVert(gx, gz);
+            pushVert(gx, z1);
+            pushVert(x1, gz);
+
+            pushVert(x1, gz);
+            pushVert(gx, z1);
+            pushVert(x1, z1);
+          }
+        }
+        if (pos.length > 0) {
+          const cGeo = new THREE.BufferGeometry();
+          cGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          cGeo.computeVertexNormals();
+          const waterCol = isNordic ? '#6d879b' : p.water;
+          const cMat =
+            this.quality === 'high'
+              ? new THREE.MeshStandardMaterial({
+                  color: waterCol,
+                  roughness: isNordic ? 0.18 : 0.12,
+                  metalness: 0.42
+                })
+              : new THREE.MeshLambertMaterial({ color: waterCol });
+          const creekMesh = new THREE.Mesh(cGeo, cMat);
+          creekMesh.receiveShadow = this.quality === 'high';
+          this.activeHoleGroup.add(creekMesh);
+        }
+        continue;
       }
 
       const geo = new THREE.ShapeGeometry(shape);

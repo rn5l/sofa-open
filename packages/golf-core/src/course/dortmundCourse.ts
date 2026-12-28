@@ -879,30 +879,34 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
   // Cut ponds after the green and tee grading with a continuous S-curve bank so shorelines never step or sawtooth.
   const carvePond = (cx: number, cz: number, rx: number, rz: number, depth: number,
     rotation = 0, contour?: Vec2[]) => {
-    const bankWidth = 3.2;
+    // Wide/elongated creeks follow local valley elevation and carve a deeper channel so
+    // coarse terrain triangles can never bridge over narrow bends (e.g. Sylt H18 creek).
+    const isSlopedCreek = Math.max(rx, rz) > 45;
+    const bankWidth = isSlopedCreek ? 4.4 : 3.2;
     const reach = Math.hypot(rx, rz) + bankWidth + 3;
     if (Math.abs(x - cx) > reach || Math.abs(z - cz) > reach) return;
     const signedDistance = contour && contour.length >= 3
       ? sdPolygonExact(x, z, getCachedSmoothContour(contour))
       : (1 - ellipseDist(x, z, cx, cz, rx, rz, rotation)) * Math.min(rx, rz);
     if (signedDistance < -bankWidth) return;
-    const level = pondWaterLevel(cx, cz);
+    const level = isSlopedCreek ? pondWaterLevel(x, z) : pondWaterLevel(cx, cz);
     const maxDepth = Math.max(0.15, depth);
     if (signedDistance >= 0) {
       const u = Math.min(1, signedDistance / 4.2);
       const smooth = u * u * (3 - 2 * u);
-      const bed = level - 0.04 - (maxDepth + 0.08) * smooth;
+      const bed = level - (isSlopedCreek ? 0.42 : 0.04) - (maxDepth + 0.08) * smooth;
       height = Math.min(height, bed);
     } else {
       const t = 1 + signedDistance / bankWidth;
       const weight = t * t * (3 - 2 * t);
       const rimTarget = height < level + 0.08 ? level + 0.08 : level + 0.06 + (height - level) * 0.28;
       height = height * (1 - weight) + rimTarget * weight;
-      // Continuous dip to meet the water surface cleanly at signedDistance === 0
-      if (t > 0.65) {
-        const u2 = (t - 0.65) / 0.35;
+      // Continuous dip to meet the water surface cleanly below waterline at signedDistance === 0
+      const dipStart = isSlopedCreek ? 0.55 : 0.65;
+      if (t > dipStart) {
+        const u2 = (t - dipStart) / (1 - dipStart);
         const w2 = u2 * u2 * (3 - 2 * u2);
-        height = height * (1 - w2) + (level - 0.04) * w2;
+        height = height * (1 - w2) + (level - (isSlopedCreek ? 0.34 : 0.04)) * w2;
       }
     }
   };
