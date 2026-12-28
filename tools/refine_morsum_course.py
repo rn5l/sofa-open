@@ -306,24 +306,69 @@ def main() -> int:
             ys, xs = np.where(sm)
             gr_cands.append((i, m, (float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start))))
 
-    # Bunkers: 60..2200 px
-    bk_lbl, nbk = label(bk_raw)
+    # 1b) Real sand bunkers extracted DIRECTLY from course_satellite.jpg (replaces outdated Apple Maps vector!)
+    # Apple Maps vector had phantom bunkers (e.g. H18/H10/H3) and missed/shifted real sand bunkers.
+    sat_im = Image.open(SAT_JPG).convert("RGB")
+    if sat_im.size != (w, h):
+        sat_im = sat_im.resize((w, h))
+    sat_f = np.asarray(sat_im).astype(np.float32)
+    sr, sg, sb = sat_f[..., 0], sat_f[..., 1], sat_f[..., 2]
+    slum = 0.299 * sr + 0.587 * sg + 0.114 * sb
+
+    # 6) Accurate roads & paths traced directly from course_satellite.jpg
+    paths = [
+        # P0: Uasterhörn (west boundary road following actual asphalt bends past clubhouse & Gungwai)
+        {"width": 5.5, "points": [px_pt(550, 1880), px_pt(536, 1750), px_pt(528, 1600), px_pt(522, 1495), px_pt(508, 1300), px_pt(490, 1100), px_pt(465, 920), px_pt(432, 678), px_pt(505, 500), px_pt(586, 336)]},
+        # P1: Zum Wäldchen (northern cross road separating H12-14 & H11-15)
+        {"width": 3.4, "points": [px_pt(10, 150), px_pt(586, 336), px_pt(900, 416), px_pt(1210, 492), px_pt(1498, 560), px_pt(1685, 608)]},
+        # P2: Central clubhouse lane -> central N-S drainage road -> brick bridge -> SE coastal dike road along H6
+        {"width": 2.8, "points": [px_pt(432, 678), px_pt(720, 742), px_pt(1055, 818), px_pt(1168, 845), px_pt(1238, 995), px_pt(1306, 1140), px_pt(1585, 1022), px_pt(1895, 888), px_pt(2190, 755)]},
+        # P3: South inner cart path (from brick bridge road past H17/H2 curving cleanly OUTSIDE H2 green!)
+        {"width": 2.4, "points": [px_pt(1306, 1140), px_pt(1258, 1300), px_pt(1242, 1485), px_pt(1264, 1618), px_pt(1254, 1708), px_pt(1208, 1756), px_pt(1130, 1750), px_pt(1055, 1732)]},
+        # P4: Small north farm extension along Uasterhörn
+        {"width": 2.8, "points": [px_pt(586, 336), px_pt(650, 92)]},
+        # P5: SW Gungwai road joining Uasterhörn
+        {"width": 4.2, "points": [px_pt(0, 1748), px_pt(290, 1665), px_pt(528, 1600)]},
+        # P6: Hindenburgdamm northern railway track
+        {"width": 6.5, "points": [px_pt(0, 18), px_pt(560, 56), px_pt(1180, 108), px_pt(1800, 158), px_pt(2192, 186)]},
+    ]
+
+    # Build strict road-exclusion mask (never detect white asphalt/cart-path pixels as sand bunkers!)
+    road_excl_img = Image.new("L", (w, h), 0)
+    redr = ImageDraw.Draw(road_excl_img)
+    for pobj in paths:
+        pl = [world_to_px(pt["x"], pt["z"]) for pt in pobj["points"]]
+        redr.line(pl, fill=255, width=max(14, int(round((pobj["width"] + 6.0) / SCALE))))
+    road_excl = np.asarray(road_excl_img) > 0
+    # Exclude clubhouse building/parking apron, H1 chipping green apron, and H2 SE concrete corner
+    yy_b, xx_b = np.mgrid[0:h, 0:w]
+    road_excl |= ((xx_b >= 490) & (xx_b <= 670) & (yy_b >= 960) & (yy_b <= 1150))  # clubhouse & parking
+    road_excl |= ((xx_b >= 660) & (xx_b <= 775) & (yy_b >= 1235) & (yy_b <= 1320))  # chipping green border
+    road_excl |= ((xx_b >= 1090) & (xx_b <= 1265) & (yy_b >= 1660) & (yy_b <= 1760))  # SE path loop near H2
+    road_excl |= ((xx_b >= 1135) & (xx_b <= 1215) & (yy_b >= 1345) & (yy_b <= 1435))  # star-shaped path junction H1/H17
+
+    play_zone_for_bunkers = binary_dilation(fw_raw | gr_raw, iterations=22) & (~road_excl) & (~binary_dilation(wt_raw, iterations=3))
+    # True warm ivory sand pixels on course_satellite.jpg
+    is_sand = (sr > 118) & (sg > 112) & (sb > 88) & ((sr - sb) > 5) & ((sr - sb) < 42) & (slum > 112) & play_zone_for_bunkers
+    # Remove 1px noise and tiny bright specs
+    is_sand = binary_erosion(binary_dilation(is_sand, iterations=1), iterations=1)
+    # Exclude extreme course borders (village/edge)
+    is_sand &= (xx_b > 475) & (xx_b < 2080) & (yy_b > 130) & (yy_b < 1760)
+    bk_lbl, nbk = label(is_sand)
     bunkers_px: list[tuple[tuple[float, float], list[dict[str, float]]]] = []
     for i, sl in enumerate(find_objects(bk_lbl), start=1):
         if sl is None: continue
         sm = bk_lbl[sl] == i
         cnt = int(sm.sum())
-        if 60 <= cnt <= 2200:
+        if 35 <= cnt <= 2000:
             ys, xs = np.where(sm)
             cx, cy = float(xs.mean() + sl[1].start), float(ys.mean() + sl[0].start)
-            if cx < 420 or cy < 110 or cy > 1790 or cx > 2060:
-                continue
-            m = np.zeros_like(bk_raw)
+            m = np.zeros_like(is_sand)
             m[sl] = sm
             contour = trace_mask_contour(binary_fill_holes(m), eps_px=1.6, min_pts=6)
             if len(contour) >= 5:
                 bunkers_px.append(((cx, cy), contour))
-    print(f"Extracted {len(bunkers_px)} bunkers", flush=True)
+    print(f"Extracted {len(bunkers_px)} REAL satellite sand bunkers", flush=True)
 
     # Inland ponds (1500..50000 px) + island in W4
     wt_lbl, nwt = label(wt_raw)
@@ -541,72 +586,49 @@ def main() -> int:
             "elevationNodes": [],
         })
 
-    # 3) Real satellite-verified woodland copses (NE forest Wäldchen + dark pine copses + Knick hedges)
+    # 3) Real satellite-verified hedgerow Knicks, bush clumps & woodland (matches sat_audit_full.png!)
     from scipy.ndimage import uniform_filter
-    sat_rgb = sat.astype(np.float32)
-    if sat_rgb.shape[:2] != (h, w):
-        sat_res = np.asarray(Image.fromarray(sat).resize((w, h))).astype(np.float32)
-    else:
-        sat_res = sat_rgb
-    lum = 0.299 * sat_res[..., 0] + 0.587 * sat_res[..., 1] + 0.114 * sat_res[..., 2]
-    ml = uniform_filter(lum, size=9)
-    ml2 = uniform_filter(lum * lum, size=9)
+    lum = slum
+    ml = uniform_filter(lum, size=7)
+    ml2 = uniform_filter(lum * lum, size=7)
     std_l = np.sqrt(np.maximum(0.0, ml2 - ml * ml))
 
-    # 6) Accurate roads & paths traced directly from course_apple_maps.png & course_satellite.jpg
-    paths = [
-        # P0: Uasterhörn (west boundary road, south -> north to Zum Wäldchen junction)
-        {"width": 5.5, "points": [px_pt(552, 1880), px_pt(510, 1465), px_pt(465, 1065), px_pt(424, 678), px_pt(586, 336)]},
-        # P1: Zum Wäldchen (northern cross road separating H12-14 & H11-15)
-        {"width": 3.4, "points": [px_pt(10, 150), px_pt(586, 336), px_pt(900, 416), px_pt(1210, 492), px_pt(1498, 560), px_pt(1685, 608)]},
-        # P2: Central clubhouse lane -> central N-S drainage road -> brick bridge -> SE coastal dike road along H6
-        {"width": 2.8, "points": [px_pt(424, 678), px_pt(720, 742), px_pt(1055, 818), px_pt(1168, 845), px_pt(1238, 995), px_pt(1306, 1140), px_pt(1585, 1022), px_pt(1895, 888), px_pt(2190, 755)]},
-        # P3: South inner cart path (from brick bridge road past H17/H2 to south dike turn)
-        {"width": 2.4, "points": [px_pt(1306, 1140), px_pt(1258, 1300), px_pt(1238, 1485), px_pt(1245, 1660), px_pt(1188, 1732), px_pt(1062, 1712)]},
-        # P4: Small north farm extension along Uasterhörn
-        {"width": 2.8, "points": [px_pt(586, 336), px_pt(650, 92)]},
-        # P5: SW Gungwai road joining Uasterhörn
-        {"width": 4.2, "points": [px_pt(0, 1748), px_pt(290, 1665), px_pt(536, 1598)]},
-        # P6: Hindenburgdamm northern railway track
-        {"width": 6.5, "points": [px_pt(0, 18), px_pt(560, 56), px_pt(1180, 108), px_pt(1800, 158), px_pt(2192, 186)]},
-    ]
-
-    # Clear generous play & sightline corridors around all fairways, greens, tees, ponds & paths
+    # Tight clearance: keep ALL real hedgerow Knicks along fairways & roads (H18 north hedge, Uasterhörn!),
+    # only clearing actual asphalt/gravel road beds, fairways, greens, ponds & immediate tee pads!
     yy, xx = np.mgrid[0:h, 0:w]
     play_clear = (
-        binary_dilation(fw_raw, iterations=7)
-        | binary_dilation(gr_raw, iterations=10)
-        | binary_dilation(wt_raw, iterations=5)
-        | binary_dilation(bk_raw, iterations=5)
+        binary_dilation(fw_raw, iterations=3)
+        | binary_dilation(gr_raw, iterations=6)
+        | binary_dilation(wt_raw, iterations=4)
+        | binary_dilation(is_sand, iterations=4)
     )
     for spec in HOLE_SPECS:
         for tx, ty in (spec["tee_px"], spec["tee_w_px"]):
-            play_clear |= ((xx - tx) ** 2 + (yy - ty) ** 2) <= 38 ** 2
+            play_clear |= ((xx - tx) ** 2 + (yy - ty) ** 2) <= 28 ** 2
         gx_t, gy_t = spec["dogleg_px"] or spec["green_px"]
         vx, vy = gx_t - spec["tee_px"][0], gy_t - spec["tee_px"][1]
         vl = math.hypot(vx, vy) or 1.0
-        for step_d in range(18, 92, 16):
+        for step_d in range(16, 68, 16):
             cx_c = spec["tee_px"][0] + (vx / vl) * step_d
             cy_c = spec["tee_px"][1] + (vy / vl) * step_d
-            play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 28 ** 2
-    # Clear around historic clubhouse, putting green, lighthouse bluff & ALL exact paths!
-    play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 64 ** 2
-    play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 52 ** 2
+            play_clear |= ((xx - cx_c) ** 2 + (yy - cy_c) ** 2) <= 20 ** 2
+    play_clear |= ((xx - 600) ** 2 + (yy - 1030) ** 2) <= 56 ** 2
+    play_clear |= ((xx - 2030) ** 2 + (yy - 620) ** 2) <= 46 ** 2
     path_img = Image.new("L", (w, h), 0)
     pdr = ImageDraw.Draw(path_img)
     for pobj in paths:
         pl = [world_to_px(pt["x"], pt["z"]) for pt in pobj["points"]]
-        pw_px = max(14, int(round((pobj["width"] + 7.0) / SCALE)))
+        pw_px = max(10, int(round((pobj["width"] + 4.0) / SCALE)))
         pdr.line(pl, fill=255, width=pw_px)
     play_clear |= (np.asarray(path_img) > 0)
     not_play = ~play_clear
 
-    # Texture-aware dark canopy mask (catches real NE Wäldchen where B>G, rejects flat SE salt marsh!)
-    canopy = (lum < 50) & (std_l >= 3.8) & not_play
-    canopy = binary_erosion(binary_dilation(canopy, iterations=4), iterations=4)
-    # Keep strictly inside the golf course + NE forest Wäldchen (exclude SE salt-marsh pastures!)
-    canopy &= (xx > 420) & (xx < 2180) & (yy > 95) & (yy < 1765)
-    canopy &= ~((xx > 1300) & (yy > 1065))  # exclude open SE Salzwiesen salt marsh
+    # Exact dark bush/hedge/tree signature from course_satellite.jpg (catches narrow Knicks too!)
+    canopy = (lum < 46) & (np.abs(sg - sr) < 18) & (np.abs(sg - sb) < 18) & not_play
+    # Close tiny gaps within hedgerows/clumps, remove isolated 1-2px shadow speckles
+    canopy = binary_erosion(binary_dilation(canopy, iterations=2), iterations=2)
+    canopy &= (xx > 405) & (xx < 2180) & (yy > 95) & (yy < 1765)
+    canopy &= ~((xx > 1300) & (yy > 1065))  # exclude SE Salzwiesen salt marsh
     canopy &= ~((xx > 1950) & (yy > 530))   # keep eastern field & lighthouse bluff open
     cl_lbl, ncl = label(canopy)
     cl_slices = find_objects(cl_lbl)
@@ -615,11 +637,11 @@ def main() -> int:
         if sl is None: continue
         sm = cl_lbl[sl] == i
         area = int(sm.sum())
-        if area >= 2200:
+        if area >= 220:
             m = np.zeros_like(canopy)
             m[sl] = sm
             forest_idx += 1
-            fc = trace_mask_contour(binary_fill_holes(m), eps_px=4.0, min_pts=8)
+            fc = trace_mask_contour(binary_fill_holes(m), eps_px=2.8 if area < 2000 else 4.0, min_pts=6)
             if len(fc) >= 5:
                 shared_zones.append({
                     "id": f"morsum-forest-{forest_idx}",
@@ -628,20 +650,15 @@ def main() -> int:
                     "contour": fc,
                 })
 
-    # Explicit satellite-verified iconic woodland & pine copses (guaranteed 1:1 with karte & satellite!)
+    # Guarantee NE Wäldchen + signature tall pine copses + H18/Uasterhörn hedgerow Knicks
     explicit_woods: list[tuple[str, list[tuple[float, float]]]] = [
         ("morsum-wald-ne",       [(1648, 205), (2175, 240), (2152, 488), (1925, 578), (1548, 512), (1522, 360)]),
         ("morsum-copse-h9-h10",  [(692, 868), (855, 892), (855, 945), (684, 922)]),
         ("morsum-copse-h2-h4",   [(1025, 1552), (1122, 1562), (1126, 1632), (1022, 1624)]),
-        ("morsum-hedge-h1-n",    [(620, 995), (855, 1008), (855, 1026), (618, 1012)]),
-        ("morsum-hedge-h12-n",   [(690, 106), (1195, 128), (1192, 152), (688, 128)]),
-        ("morsum-hedge-uast-w",  [(445, 520), (470, 535), (455, 650), (430, 640)]),
-        ("morsum-copse-h17-w",   [(1095, 1205), (1134, 1210), (1136, 1268), (1096, 1262)]),
-        ("morsum-copse-h6-n",    [(1495, 575), (1645, 595), (1638, 635), (1492, 616)]),
-        ("morsum-copse-h18-s",   [(795, 1465), (900, 1472), (905, 1498), (792, 1492)]),
+        ("morsum-hedge-h18-n",   [(585, 1280), (805, 1326), (802, 1344), (582, 1296)]),
+        ("morsum-hedge-uast-h18",[(524, 1335), (546, 1340), (566, 1560), (544, 1555)]),
     ]
     for wid, wpts in explicit_woods:
-        # Filter out any point that happens to land on play_clear? No, these are pre-checked strictly off fairways/paths
         shared_zones.append({
             "id": wid,
             "surface": "forest",
@@ -649,18 +666,18 @@ def main() -> int:
             "contour": [px_pt(x, y) for x, y in wpts],
         })
         forest_idx += 1
-    print(f"Added {forest_idx} satellite-verified forest/woodland zones (incl. NE Wäldchen & pine copses)", flush=True)
+    print(f"Added {forest_idx} satellite-verified hedge/bush/woodland zones", flush=True)
 
-    # Scatter authentic wind-sculpted pine & broadleaf specimen trees (strictly outside fairways/tees/paths)
+    # Scatter wind-sculpted specimen trees on the smaller isolated dark canopy clumps (never on paths/tees/fairways)
     course_trees: list[dict[str, Any]] = []
     rng = np.random.default_rng(20261228)
     for i, sl in enumerate(cl_slices, start=1):
         if sl is None: continue
         sm = cl_lbl[sl] == i
         area = int(sm.sum())
-        if 320 <= area < 2200:
+        if 180 <= area < 2000:
             ys, xs = np.where(sm)
-            count = max(1, min(4, area // 520))
+            count = max(1, min(3, area // 520))
             idxs = rng.choice(len(xs), size=count, replace=False)
             for k, idx in enumerate(idxs):
                 tx, ty = float(xs[idx] + sl[1].start), float(ys[idx] + sl[0].start)
@@ -672,7 +689,7 @@ def main() -> int:
                     "x": pt["x"],
                     "z": pt["z"],
                     "kind": kind,
-                    "scale": round(float(0.72 + rng.random() * 0.34), 2),
+                    "scale": round(float(0.68 + rng.random() * 0.34), 2),
                 })
     print(f"Added {len(course_trees)} specimen trees from satellite canopy")
 
