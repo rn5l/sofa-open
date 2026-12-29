@@ -325,12 +325,11 @@ def build_holes(hm: dict, grid: np.ndarray) -> list[dict]:
         twx, twz = px_to_world(*tw_px)
         gx, gz = px_to_world(g_spec[0], g_spec[1])
         grx, grz, gyaw = g_spec[2], g_spec[3], g_spec[4]
-        g_elev = sample_h(hm, grid, gx, gz)
-        # Mild authentic links slope sampled from DGM1 clipped safely to <= 2.5%
+        # Subtle playable links slope (<= 1.4% per axis) + terrainWeight=0.04 grades out raw steep DGM1 dune slopes!
         hx = sample_h(hm, grid, gx + 4.0, gz) - sample_h(hm, grid, gx - 4.0, gz)
         hz = sample_h(hm, grid, gx, gz + 4.0) - sample_h(hm, grid, gx, gz - 4.0)
-        slope_x = max(-0.02, min(0.02, hx / 8.0 * 0.25))
-        slope_z = max(-0.02, min(0.02, hz / 8.0 * 0.25))
+        slope_x = max(-0.014, min(0.014, hx / 8.0 * 0.12))
+        slope_z = max(-0.014, min(0.014, hz / 8.0 * 0.12))
 
         fw_path = [{"x": tmx, "z": tmz, "halfWidth": 9.0}]
         for px, py, hw in fw_spine:
@@ -368,7 +367,8 @@ def build_holes(hm: dict, grid: np.ndarray) -> list[dict]:
                 "z": gz,
                 "rx": grx,
                 "rz": grz,
-                "elevation": round(g_elev, 2),
+                "elevation": 0.14,
+                "terrainWeight": 0.04,
                 "slopeX": round(slope_x, 4),
                 "slopeZ": round(slope_z, 4),
                 "pinOffset": {"x": 0.0, "z": 0.0},
@@ -454,13 +454,14 @@ def build_paths() -> list[dict]:
                 (1515, 1295), (1655, 1180), (1920, 1065), (2180, 1045), (2425, 1030), (2680, 1015), (2780, 1015),
             ]),
         },
-        # Dune connector H1 -> H2 -> H3
+        # Dune connector H1 -> H2 -> H3 (routed cleanly south around H2 green apron!)
         {
             "width": 2.0,
             "surface": "sand",
             "fence": "none",
             "points": conv([
-                (1425, 675), (1535, 690), (1630, 760), (1860, 780), (2150, 795), (2395, 795), (2565, 800), (2705, 860),
+                (1425, 675), (1535, 690), (1630, 760), (1860, 780), (2150, 815),
+                (2365, 865), (2495, 872), (2630, 865), (2715, 862),
             ]),
         },
     ]
@@ -632,20 +633,58 @@ def main() -> int:
     lh_x, lh_z = utm_to_world(LH_E, LH_N)
     rwy_x, rwy_z = px_to_world(2815, 1615)
     red_shed_x, red_shed_z = px_to_world(230, 1005)
+    # Helper: snap shelters onto the flattest ground within 14m (clear of greens/bunkers/paths)
+    def snap_flat(wx: float, wz: float, radius: float = 14.0) -> tuple[float, float]:
+        def slope_at(qx: float, qz: float) -> float:
+            sx = (sample_h(hm, grid, qx + 3.0, qz) - sample_h(hm, grid, qx - 3.0, qz)) / 6.0
+            sz = (sample_h(hm, grid, qx, qz + 3.0) - sample_h(hm, grid, qx, qz - 3.0)) / 6.0
+            return math.hypot(sx, sz)
+        best = (slope_at(wx, wz), wx, wz)
+        step = 2.5
+        n_steps = int(radius / step)
+        for ix in range(-n_steps, n_steps + 1):
+            for iz in range(-n_steps, n_steps + 1):
+                ox, oz = ix * step, iz * step
+                if math.hypot(ox, oz) > radius:
+                    continue
+                qx, qz = wx + ox, wz + oz
+                if is_near_play(qx, qz, pad=1.5):
+                    continue
+                sc = slope_at(qx, qz)
+                if sc < best[0]:
+                    best = (sc, qx, qz)
+        return round(best[1], 2), round(best[2], 2)
+
+    # Helper: orient wooden dune stairs straight along the real DGM1 uphill gradient
+    def uphill_yaw(wx: float, wz: float) -> float:
+        gx = sample_h(hm, grid, wx + 3.5, wz) - sample_h(hm, grid, wx - 3.5, wz)
+        gz = sample_h(hm, grid, wx, wz + 3.5) - sample_h(hm, grid, wx, wz - 3.5)
+        if math.hypot(gx, gz) < 1e-4:
+            return 0.0
+        return round(math.atan2(gx, gz), 3)
+
+    sh8_x, sh8_z = snap_flat(red_shed_x, red_shed_z, 12.0)
+    sh4_x, sh4_z = snap_flat(*px_to_world(2420, 965), 14.0)
+    sh5_x, sh5_z = snap_flat(*px_to_world(1325, 765), 14.0)
+    sh6_x, sh6_z = snap_flat(*px_to_world(1485, 1140), 18.0)
+    st5_x, st5_z = px_to_world(1465, 815)
+    st1_x, st1_z = px_to_world(1465, 585)
+    st6_x, st6_z = px_to_world(1478, 1168)
+
     structures: list[dict] = [
         {"id": "norderney-clubhouse", "kind": "norderney_clubhouse", "x": ch_x, "z": ch_z, "yaw": 0.28},
         {"id": "norderney-greenkeeper", "kind": "greenkeeper", "x": annex_x, "z": annex_z, "yaw": 1.68, "width": 10, "depth": 18, "height": 5.5},
         # Iconic Großer Norderneyer Leuchtturm (tall red-brick octagonal tower on east dune sightline)
         {"id": "norderney-lighthouse", "kind": "norderney_lighthouse", "x": 760.0, "z": 30.0, "height": 68.0, "radius": 6.2},
-        # Starter / rain shelters matching official thumbnails
-        {"id": "norderney-shelter-h8", "kind": "norderney_shelter", "x": red_shed_x, "z": red_shed_z, "yaw": 1.35, "params": {"seed": 1}},  # Red hut at Tee 8
-        {"id": "norderney-shelter-h4", "kind": "norderney_shelter", "x": px_to_world(2420, 965)[0], "z": px_to_world(2420, 965)[1], "yaw": 0.3},
-        {"id": "norderney-shelter-h5", "kind": "norderney_shelter", "x": px_to_world(1325, 765)[0], "z": px_to_world(1325, 765)[1], "yaw": -0.25},
-        {"id": "norderney-shelter-h6", "kind": "norderney_shelter", "x": px_to_world(1485, 1140)[0], "z": px_to_world(1485, 1140)[1], "yaw": 1.8},
-        # Signature wooden dune staircases (flush into dune embankments)
-        {"id": "norderney-dune-stairs-h5", "kind": "dune_stairs", "x": px_to_world(1465, 815)[0], "z": px_to_world(1465, 815)[1], "yaw": -1.35, "width": 2.0, "depth": 9.5, "height": 2.6},
-        {"id": "norderney-dune-stairs-h1", "kind": "dune_stairs", "x": px_to_world(1465, 585)[0], "z": px_to_world(1465, 585)[1], "yaw": -0.5, "width": 2.0, "depth": 9.0, "height": 2.4},
-        {"id": "norderney-dune-stairs-h6", "kind": "dune_stairs", "x": px_to_world(1478, 1168)[0], "z": px_to_world(1478, 1168)[1], "yaw": 1.45, "width": 2.0, "depth": 8.5, "height": 2.2},
+        # Starter / rain shelters snapped to level dune terraces
+        {"id": "norderney-shelter-h8", "kind": "norderney_shelter", "x": sh8_x, "z": sh8_z, "yaw": 1.35, "params": {"seed": 1}},  # Red hut at Tee 8
+        {"id": "norderney-shelter-h4", "kind": "norderney_shelter", "x": sh4_x, "z": sh4_z, "yaw": 0.3},
+        {"id": "norderney-shelter-h5", "kind": "norderney_shelter", "x": sh5_x, "z": sh5_z, "yaw": -0.25},
+        {"id": "norderney-shelter-h6", "kind": "norderney_shelter", "x": sh6_x, "z": sh6_z, "yaw": 1.8},
+        # Signature wooden dune staircases (terrain-conforming & auto-oriented uphill)
+        {"id": "norderney-dune-stairs-h5", "kind": "dune_stairs", "x": st5_x, "z": st5_z, "yaw": uphill_yaw(st5_x, st5_z), "width": 2.0, "depth": 9.5, "height": 2.6},
+        {"id": "norderney-dune-stairs-h1", "kind": "dune_stairs", "x": st1_x, "z": st1_z, "yaw": uphill_yaw(st1_x, st1_z), "width": 2.0, "depth": 9.0, "height": 2.4},
+        {"id": "norderney-dune-stairs-h6", "kind": "dune_stairs", "x": st6_x, "z": st6_z, "yaw": uphill_yaw(st6_x, st6_z), "width": 2.0, "depth": 8.5, "height": 2.2},
         # Flugplatz Norderney Runway 08/26 (SE corner, aligned SW->NE)
         {"id": "norderney-runway-08", "kind": "runway", "x": rwy_x, "z": rwy_z, "yaw": -1.32, "width": 22, "depth": 320},
     ]

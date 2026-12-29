@@ -834,8 +834,8 @@ export function norderneyShelter(isRed: boolean, tv: boolean): THREE.Mesh {
   const w = isRed ? 5.6 : 3.6;
   const d = isRed ? 3.8 : 2.6;
   const h = isRed ? 2.9 : 2.55;
-  // Deep foundation plinth so shelters never float on steep dune slopes
-  b.box(wallDark, 0, -0.75, 0, w - 0.1, 1.5, d - 0.1);
+  // Compact foundation plinth so shelters stay cleanly grounded on gentle dune slopes without protruding like a wall
+  b.box(wallDark, 0, -0.45, 0, w - 0.1, 0.9, d - 0.1);
   b.box(wall, 0, h * 0.5, -d * 0.44, w, h, 0.24);
   b.box(wallDark, -w * 0.46, h * 0.5, 0, 0.24, h, d);
   b.box(wallDark, w * 0.46, h * 0.5, 0, 0.24, h, d);
@@ -852,27 +852,54 @@ export function norderneyShelter(isRed: boolean, tv: boolean): THREE.Mesh {
   return b.mesh(tv);
 }
 
-/** Iconic Norderney timber dune staircase climbing steep dune tees/greens (impression_vibe.jpg). */
-export function norderneyDuneStairs(width: number, length: number, rise: number, tv: boolean): THREE.Mesh {
+/**
+ * Iconic Norderney timber dune staircase (impression_vibe.jpg) that conforms step-by-step
+ * to the real 3D DGM1 terrain surface so stairs NEVER float or poke into the sky.
+ */
+export function norderneyDuneStairs(
+  width: number,
+  length: number,
+  _rise: number,
+  tv: boolean,
+  sampleStepY?: (localZ: number) => number
+): THREE.Mesh {
   const b = new PaintedParts();
   const timber = '#6d6253';
   const timberLight = '#8a7d6a';
-  const steps = tv ? Math.max(6, Math.round(length / 1.4)) : Math.max(10, Math.round(length / 0.85));
+  const steps = tv ? Math.max(7, Math.round(length / 1.15)) : Math.max(10, Math.round(length / 0.72));
+  const stepZs: number[] = [];
+  const stepYs: number[] = [];
   for (let i = 0; i < steps; i++) {
     const t = i / Math.max(1, steps - 1);
     const z = (t - 0.5) * length;
-    const y = t * rise;
-    b.box(i % 2 === 0 ? timberLight : timber, 0, y + 0.09, z, width, 0.18, length / steps + 0.18);
+    const y = sampleStepY ? sampleStepY(z) : 0;
+    stepZs.push(z);
+    stepYs.push(y);
+    // Embed each wooden riser block deeply into the sand so no gap appears underneath
+    b.box(i % 2 === 0 ? timberLight : timber, 0, y - 0.12, z, width, 0.44, length / steps + 0.2);
   }
-  const diag = Math.hypot(length, rise);
-  const pitch = -Math.atan2(rise, length);
+  // Segment-by-segment side handrails following the exact terrain contour
   for (const s of [-1, 1]) {
-    const sx = s * (width * 0.5 + 0.1);
-    const rail = new THREE.BoxGeometry(0.11, 0.11, diag + 0.4);
-    rail.rotateX(pitch);
-    b.add(rail, timberLight, sx, rise * 0.5 + 0.98, 0);
-    for (const pt of [0, 0.33, 0.66, 1]) {
-      b.box(timber, sx, pt * rise + 0.5, (pt - 0.5) * length, 0.13, 1.08, 0.13);
+    const sx = s * (width * 0.5 + 0.08);
+    for (let i = 0; i < steps - 1; i++) {
+      const z0 = stepZs[i];
+      const y0 = stepYs[i] + 0.92;
+      const z1 = stepZs[i + 1];
+      const y1 = stepYs[i + 1] + 0.92;
+      const dz = z1 - z0;
+      const dy = y1 - y0;
+      const segLen = Math.hypot(dz, dy);
+      const pitch = -Math.atan2(dy, dz);
+      const rail = new THREE.BoxGeometry(0.1, 0.1, segLen + 0.08);
+      rail.rotateX(pitch);
+      b.add(rail, timberLight, sx, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+    }
+    const postCount = tv ? 4 : 5;
+    for (let k = 0; k < postCount; k++) {
+      const idx = Math.round((k / (postCount - 1)) * (steps - 1));
+      const py = stepYs[idx];
+      const pz = stepZs[idx];
+      b.box(timber, sx, py + 0.34, pz, 0.12, 1.32, 0.12);
     }
   }
   return b.mesh(tv);

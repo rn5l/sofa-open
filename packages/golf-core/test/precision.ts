@@ -479,6 +479,16 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   }
   for (const h of norderney.holes) {
     assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Norderney H${h.number} green center must be green`);
+    // Every green must be graded playable (< 6% max slope across putting surface, no cliffside greens!)
+    for (let dx = -12; dx <= 12; dx += 3) {
+      for (let dz = -10; dz <= 10; dz += 3) {
+        const x = h.green.x + dx, z = h.green.z + dz;
+        if (sampleHoleTerrain(h, x, z).surface !== 'green') continue;
+        const n = sampleTerrainNormal(h, x, z);
+        const slope = Math.hypot(n.nx, n.nz) / n.ny;
+        assert.ok(slope < 0.06, `Norderney H${h.number} green slope too steep at (${dx},${dz}): ${(slope * 100).toFixed(1)}%`);
+      }
+    }
     assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Norderney H${h.number} teeMen on land`);
     assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Norderney H${h.number} teeWomen on land`);
     const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);

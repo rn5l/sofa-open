@@ -281,8 +281,21 @@ export function buildCourseStructures(opts: BuildStructuresOptions): void {
       applyTransform(hut, st, -0.12);
       target.add(hut);
     } else if (st.kind === 'dune_stairs') {
-      const stairs = norderneyDuneStairs(st.width ?? 2.1, st.depth ?? 14, st.height ?? 4.8, tv);
-      applyTransform(stairs, st, -0.35);
+      const yaw = st.yaw ?? 0;
+      const sc = st.scale ?? st.params?.scale ?? 1;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const baseY = sampleMacroTerrainHeight(st.x, st.z);
+      const stairs = norderneyDuneStairs(
+        st.width ?? 2.0,
+        st.depth ?? 10,
+        st.height ?? 3.0,
+        tv,
+        (localZ) => sampleMacroTerrainHeight(st.x + sinY * localZ * sc, st.z + cosY * localZ * sc) - baseY
+      );
+      stairs.position.set(st.x, baseY, st.z);
+      stairs.rotation.y = yaw;
+      if (sc !== 1) stairs.scale.setScalar(sc);
       target.add(stairs);
     } else if (st.kind === 'caravan') {
       const sc = st.scale ?? st.params?.scale ?? 1;
