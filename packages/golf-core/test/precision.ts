@@ -479,6 +479,12 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   }
   for (const h of norderney.holes) {
     assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Norderney H${h.number} green center must be green`);
+    // Verify real routed lengths match official scorecard within +-15 m
+    for (const [tee, meters] of [[h.teeMen, h.distanceMen!], [h.teeWomen, h.distanceWomen!]] as const) {
+      const route = [tee, ...h.fairwayPath.slice(1, -1), h.green];
+      const len = route.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0);
+      assert.ok(Math.abs(len - meters) < 15, `Norderney H${h.number}: ${len.toFixed(1)}m vs ${meters}m`);
+    }
     // Every green must be graded playable (< 6% max slope across putting surface, no cliffside greens!)
     for (let dx = -12; dx <= 12; dx += 3) {
       for (let dz = -10; dz <= 10; dz += 3) {
