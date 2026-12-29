@@ -8,6 +8,8 @@ import syltJson from './sylt.course.json';
 import syltHeightmap from './sylt.heightmap.json';
 import morsumJson from './morsum.course.json';
 import morsumHeightmap from './morsum.heightmap.json';
+import norderneyJson from './norderney.course.json';
+import norderneyHeightmap from './norderney.heightmap.json';
 import type {
   CoastlineSpec,
   CourseDefinition,
@@ -122,6 +124,11 @@ const COURSE_REGISTRY: Record<string, CourseDefinition> = {
     ...(morsumJson as unknown as CourseDefinition),
     elevationNodes: [],
     heightmap: morsumHeightmap as TerrainHeightmap
+  }),
+  norderney: normalizeCourse({
+    ...(norderneyJson as unknown as CourseDefinition),
+    elevationNodes: [],
+    heightmap: norderneyHeightmap as TerrainHeightmap
   })
 };
 
@@ -149,7 +156,7 @@ export function getAvailableCourses(): Array<{ id: string; name: string; locatio
 }
 
 export function playableCourse(id: unknown): CourseDefinition | undefined {
-  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach' && id !== 'sylt' && id !== 'morsum')) return;
+  if (typeof id !== 'string' || (id !== 'dortmund' && id !== 'castrop' && id !== 'pebble-beach' && id !== 'sylt' && id !== 'morsum' && id !== 'norderney')) return;
   return COURSE_REGISTRY[id];
 }
 

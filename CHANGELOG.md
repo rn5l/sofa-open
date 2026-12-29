@@ -4,6 +4,21 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2026-12-29 — Golf-Club Norderney (9-Loch Links Course, LGLN DGM1 & Küsten-Assets) ([2026-12-29-golfclub-norderney](plans/review/2026-12-29-golfclub-norderney.md))
+
+- `[golf-core]` `packages/golf-core/src/course/norderney.course.json`, `norderney.heightmap.json`, `dortmundCourse.ts`, `types/golf.ts`, `assets/assetRegistry.ts`, `test/precision.ts`:
+  - Neuer 9-Loch-Links-Course **Golf-Club Norderney** (Par 36, Gelb **2.824 m** / Rot **2.503 m**; 18-Loch 2×9 = Par 72, 5.648 m / 5.006 m) mit deutschen Bahnnamen (*Zum Leuchtturm*, *Düneneck*, *Ostwind*, *Waldschneise*, *Dünenschlucht*, *Dünenblick*, *Stufengrün*, *Deichbahn*, *Heimathafen*), exakten Distanzen/Pars/SIs aus `thumbnail_Bahn-1_4.webp` .. `thumbnail_Bahn-9_v2.webp`.
+  - Echte **LGLN OpenGeoData Niedersachsen 1 m LiDAR DGM1**-Höhendaten (2022, CC BY 4.0, Kacheln `32_380..385_5951..5953`, `769×441`, `2,5 m`, `212,2 KB` zlib, Spanne `24,69 m` von Wattenmeer `-1,44 m` bis Dünen `+23,25 m`) sub-metergenau via Deichkrone, Gräben, Sandhügel und Dünen-Windanrisse auf `course_satellite.png` kalibriert (`rot = 2,065°`, `scale = 0,39838 m/px`).
+  - Neue Strukturtypen & Asset-Registry-Einträge: `norderney_clubhouse`, `norderney_lighthouse`, `norderney_shelter`, `dune_stairs`, `caravan`, `runway`. Alle 23 `sharedZones` explizit über `surface` + `asset` gepflegt (2 Teiche, 10 extrahierte/kuratierte Kiefern- & Küstenwaldzonen inkl. Flughafenwald & H2-Waldgürtel, 5 Dünen-Fescue-Zonen, 2 Übungsgrüns).
+- `[web]` `apps/web/src/scene/CourseArchitecture.ts`, `builders/PointAssetBuilder.ts`, `CourseBuilder.ts`, `vite.config.ts`, `apps/web/public/norderney/`:
+  - Neue Single-Draw-Call-Assets: modernes L-förmiges **Norderney Clubhaus** (Flachdach, Glasfront zum Putting-Green & Leuchtturm, Terrasse mit Teak-Tischen & Schirmen), **Großer Norderneyer Leuchtturm** (achteckiger roter Backsteinturm auf quadratischem Sockel mit Sandstein-Gesimsen, Galerie, Laterne & verlängertem Dünen-Sockel, `fog = false` für klare Sichtbarkeit von Abschlag 1), **Dünen-Schutzhütten** (inkl. rotem Starterhäuschen an Abschlag 8 und `-1,5 m` Tiefensockel gegen Hangkanten-Spalte), **Dünen-Holztreppen**, **Wohnmobil-/Campingpark** (`InstancedMesh`) und **Flugplatz-Landebahn 08/26**.
+  - Norderney-Dünen-Palette (oliv-salbeifarbenes Links-Gras) und prozedurale **weiße Sand-Windanrisse** (`uIsNorderneySand`) auf hohen Norddünen im Terrain-Shader (GLSL-Fallback-Pfad `golfNoise` vs. `golfFbm` sauber getrennt).
+  - 2 ausgerichtete Referenz-Overlays (`satellite`, `apple`) sowie `norderney` in `ALLOWED_COURSES` für Editor-Speicherung.
+- `[tools]` `tools/import_norderney_dem.py`, `tools/refine_norderney_course.py`: Reproduzierbare DGM1- und Kurs-Pipeline inkl. `--inspect`-Overlay (`tools/dgm1/out/norderney_inspect.png`).
+- **Checks:** `npm run test:golf` (`198` Carry-Fälle 30/60 FPS `0 m`, alle 6 Plätze inkl. Norderney: DGM1, 2 Teiche, Leuchtturm-Düne, 9 Bahnen, Wattenmeer, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · 3 Runden Browser-QA (`course-editor.html?course=norderney`: `Prüfung (0)`, `0` Fehler; `play.html?course=norderney&hole=1|5|8|9`: `0` Konsolen-/WebGL-Fehler, `0` fehlgeschlagene Requests) ✓ *(offen: kurzer Check der verlängerten Leuchtturm-Sockelansicht auf Bahn 1 nach dem letzten Build & echter TV-Cast-Akzeptanztest)*
+
+---
+
 ## 2026-12-29 — Editor-Bedienung (Punkte einfügen, Klick-Platzierung), explizite Weg-Typen & Zäune, Sylt-Bach an Loch 18
 
 - `[golf-core]` `packages/golf-core/src/types/golf.ts`, `src/assets/assetRegistry.ts`: Neue explizite Felder `surface?: PathSurfaceType` (`gravel` | `dark_gravel` | `asphalt` | `sand`), `fence?: PathFenceSide` (`none` | `left` | `right` | `both`) und `fenceMinX?: number` an `CoursePathSpec`. Registry um `path_dark_gravel` und `path_sand` ergänzt (`path_asphalt` ohne `min: 6`-Breitenheuristik).

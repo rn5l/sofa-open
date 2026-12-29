@@ -2027,7 +2027,9 @@ export class CourseBuilder {
             ? (this.theme.id === 'golden-hour' ? '#acb057' : '#9ab057')
             : course.id === 'morsum' && this.theme.id !== 'nordic'
               ? (this.theme.id === 'golden-hour' ? '#6c8541' : '#5e7a3b')
-              : p.rough
+              : course.id === 'norderney' && this.theme.id !== 'nordic'
+                ? (this.theme.id === 'golden-hour' ? '#818c4a' : '#738249')
+                : p.rough
         )
       },
       uColRoughAccent: {
@@ -2036,11 +2038,16 @@ export class CourseBuilder {
             ? (this.theme.id === 'golden-hour' ? '#939646' : '#83984a')
             : course.id === 'morsum' && this.theme.id !== 'nordic'
               ? (this.theme.id === 'golden-hour' ? '#566d32' : '#4a642e')
-              : p.roughAccent
+              : course.id === 'norderney' && this.theme.id !== 'nordic'
+                ? (this.theme.id === 'golden-hour' ? '#69743a' : '#5c693a')
+                : p.roughAccent
         )
       },
       uIsSyltDunes: {
-        value: (course.id === 'sylt' || course.id === 'morsum') && this.theme.id !== 'nordic' ? 1.0 : 0.0
+        value: (course.id === 'sylt' || course.id === 'morsum' || course.id === 'norderney') && this.theme.id !== 'nordic' ? 1.0 : 0.0
+      },
+      uIsNorderneySand: {
+        value: course.id === 'norderney' && this.theme.id !== 'nordic' ? 1.0 : 0.0
       },
       uColFairwayA: { value: new THREE.Color(p.fairwayA) },
       uColFairwayB: { value: new THREE.Color(p.fairwayB) },
@@ -2130,6 +2137,12 @@ export class CourseBuilder {
           syltDuneCol = mix(syltDuneCol, duneOlive, smoothstep(0.62, 0.88, macroN) * 0.36);
           vec3 deepRoughCol = mix(stdDeepRoughCol, syltDuneCol, uIsSyltDunes);
           roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.94);
+          // Authentic Norderney white-sand dune blowouts (Windanrisse) on high northern dunes
+          float blowoutMask = uIsNorderneySand
+            * smoothstep(7.2, 13.5, vWorldPos.y)
+            * smoothstep(0.56, 0.78, golfFbm(xz * 0.032 + vec2(3.1, -1.7)))
+            * smoothstep(-40.0, 45.0, -xz.y);
+          roughCol = mix(roughCol, vec3(0.76, 0.72, 0.59) * (0.94 + 0.1 * microN), clamp(blowoutMask, 0.0, 0.85));
           `
       : `
           float macroN = golfNoise(xz * 0.045);
@@ -2141,6 +2154,12 @@ export class CourseBuilder {
           vec3 syltDuneCol = mix(vec3(0.30, 0.26, 0.065), vec3(0.58, 0.44, 0.14), 0.5 * microN + 0.5 * macroN);
           vec3 deepRoughCol = mix(stdDeepRoughCol, syltDuneCol, uIsSyltDunes);
           roughCol = mix(roughCol, deepRoughCol, deepRoughMask * 0.94);
+          // Authentic Norderney white-sand dune blowouts (Windanrisse) on high northern dunes
+          float blowoutMask = uIsNorderneySand
+            * smoothstep(7.2, 13.5, vWorldPos.y)
+            * smoothstep(0.56, 0.78, golfNoise(xz * 0.032 + vec2(3.1, -1.7)))
+            * smoothstep(-40.0, 45.0, -xz.y);
+          roughCol = mix(roughCol, vec3(0.76, 0.72, 0.59) * (0.94 + 0.1 * microN), clamp(blowoutMask, 0.0, 0.85));
           `;
 
     const cliffNoiseExpr = useDetailedTerrainGlsl
@@ -2184,6 +2203,7 @@ export class CourseBuilder {
           uniform vec3 uColRough;
           uniform vec3 uColRoughAccent;
           uniform float uIsSyltDunes;
+          uniform float uIsNorderneySand;
           uniform vec3 uColFairwayA;
           uniform vec3 uColFairwayB;
           uniform vec3 uColGreenA;
@@ -3394,7 +3414,7 @@ export class CourseBuilder {
       return 'broadleaf';
     };
 
-    const isSyltTreeCourse = getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum';
+    const isSyltTreeCourse = getActiveCourse().id === 'sylt' || getActiveCourse().id === 'morsum' || getActiveCourse().id === 'norderney';
     const resolveHeight = (kind: TreeInstanceInput['kind'], scale: number | undefined, baseTreeH: number): number => {
       if (isSyltTreeCourse) {
         return kind === 'bush' ? (scale ?? 1) * 2.8 : (scale ?? 1) * 8.2;

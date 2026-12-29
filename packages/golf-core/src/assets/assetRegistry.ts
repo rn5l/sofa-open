@@ -324,6 +324,60 @@ export const ASSET_REGISTRY: AssetDefinition[] = [
     tvBudget: { maxDistM: 1500 }
   },
   {
+    id: 'norderney_clubhouse',
+    labelDe: 'Norderney Clubhaus (Dünen)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'norderney_clubhouse',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1600 }
+  },
+  {
+    id: 'norderney_lighthouse',
+    labelDe: 'Großer Norderneyer Leuchtturm',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'norderney_lighthouse',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 2800 }
+  },
+  {
+    id: 'norderney_shelter',
+    labelDe: 'Dünen-Schutzhütte (Norderney)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'norderney_shelter',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1200 }
+  },
+  {
+    id: 'dune_stairs',
+    labelDe: 'Dünen-Holztreppe',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'dune_stairs',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 900 }
+  },
+  {
+    id: 'caravan',
+    labelDe: 'Wohnmobil / Mobilheim',
+    category: 'point',
+    groupDe: 'Sport & Deko',
+    structureKind: 'caravan',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1400 }
+  },
+  {
+    id: 'runway',
+    labelDe: 'Flugplatz-Landebahn',
+    category: 'point',
+    groupDe: 'Sport & Deko',
+    structureKind: 'runway',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 2200 }
+  },
+  {
     id: 'sylt_clubhouse',
     labelDe: 'Sylt Clubhaus',
     category: 'point',
@@ -567,6 +621,7 @@ export function resolveZoneAssetId(zone: SharedSurfaceZone, course: Pick<CourseD
   }
   const isSylt = course.id === 'sylt';
   const isMorsum = course.id === 'morsum';
+  const isNorderney = course.id === 'norderney';
   if (zone.surface === 'forest' || zone.woodland) {
     if (isMorsum) {
       let cx = 0;
@@ -585,10 +640,11 @@ export function resolveZoneAssetId(zone: SharedSurfaceZone, course: Pick<CourseD
         (cx > 230 && cz < -140);
       return isBigWood ? 'woodland_pine' : 'shrub_hedge_hydrangea';
     }
+    if (isNorderney) return 'woodland_pine';
     if (isSylt) return 'shrub_hedge_coastal';
     return 'woodland_summer';
   }
-  if (zone.surface === 'deep_rough' && (isSylt || isMorsum)) {
+  if (zone.surface === 'deep_rough' && (isSylt || isMorsum || isNorderney)) {
     return 'dune_fescue';
   }
   if (zone.surface === 'deep_rough' || zone.surface === 'ob') {

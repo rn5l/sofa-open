@@ -8,6 +8,7 @@ import {
 } from '@golf2/golf-core';
 import type { StylePackDefinition } from '../../packs/stylePacks';
 import {
+  buildCaravansBatch,
   buildCoastalVillaBatch,
   buildTennisCourtsBatch,
   coastalPier,
@@ -16,6 +17,11 @@ import {
   morsumBrickBridge,
   morsumClubhouse,
   morsumFlowerBed,
+  norderneyClubhouse,
+  norderneyDuneStairs,
+  norderneyLighthouse,
+  norderneyRunway,
+  norderneyShelter,
   PaintedParts,
   syltClubhouse,
   syltHangar,
@@ -57,6 +63,7 @@ export function buildCourseStructures(opts: BuildStructuresOptions): void {
   const practiceSpots: Array<[number, number]> = [];
   const villaBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }> = [];
   const courtBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number }> = [];
+  const caravanBatch: Array<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }> = [];
 
   const applyTransform = (obj: THREE.Object3D, st: StructureEntity, yOffset = 0, defaultYaw = 0) => {
     obj.position.set(st.x, sampleMacroTerrainHeight(st.x, st.z) + yOffset, st.z);
@@ -256,6 +263,42 @@ export function buildCourseStructures(opts: BuildStructuresOptions): void {
       const club = morsumClubhouse(tv);
       applyTransform(club, st, -0.15);
       target.add(club);
+    } else if (st.kind === 'norderney_clubhouse') {
+      const club = norderneyClubhouse(tv);
+      applyTransform(club, st, -0.2);
+      target.add(club);
+    } else if (st.kind === 'norderney_lighthouse') {
+      const lh = norderneyLighthouse(st.height ?? 54.6, st.radius ?? 4.6, tv);
+      const mats = Array.isArray(lh.material) ? lh.material : [lh.material];
+      for (const m of mats) {
+        if ('fog' in m) (m as THREE.MeshLambertMaterial).fog = false;
+      }
+      applyTransform(lh, st, -0.6);
+      target.add(lh);
+    } else if (st.kind === 'norderney_shelter') {
+      const isRed = (st.params?.seed ?? 0) >= 0.5;
+      const hut = norderneyShelter(isRed, tv);
+      applyTransform(hut, st, -0.12);
+      target.add(hut);
+    } else if (st.kind === 'dune_stairs') {
+      const stairs = norderneyDuneStairs(st.width ?? 2.1, st.depth ?? 14, st.height ?? 4.8, tv);
+      applyTransform(stairs, st, -0.35);
+      target.add(stairs);
+    } else if (st.kind === 'caravan') {
+      const sc = st.scale ?? st.params?.scale ?? 1;
+      caravanBatch.push({
+        x: st.x,
+        y: sampleMacroTerrainHeight(st.x, st.z),
+        z: st.z,
+        yaw: st.yaw ?? 0,
+        w: (st.width ?? 3.4) * sc,
+        d: (st.depth ?? 8.2) * sc,
+        h: (st.height ?? 2.9) * sc
+      });
+    } else if (st.kind === 'runway') {
+      const rwy = norderneyRunway(st.width ?? 22, st.depth ?? 320, tv);
+      applyTransform(rwy, st, 0.08);
+      target.add(rwy);
     } else if (st.kind === 'brick_bridge') {
       const bridge = morsumBrickBridge(st.width ?? 3.6, st.depth ?? 7.8, tv);
       applyTransform(bridge, st, -0.12);
@@ -272,6 +315,9 @@ export function buildCourseStructures(opts: BuildStructuresOptions): void {
   }
   if (courtBatch.length > 0) {
     target.add(buildTennisCourtsBatch(courtBatch, tv));
+  }
+  if (caravanBatch.length > 0) {
+    target.add(buildCaravansBatch(caravanBatch, tv));
   }
   if (practiceSpots.length > 0) {
     const pPoleGeo = new THREE.CylinderGeometry(0.018, 0.02, 2.2, 6);

@@ -679,3 +679,252 @@ export function morsumFlowerBed(rx: number, rz: number, seed: number, tv: boolea
   }
   return b.mesh(tv);
 }
+
+/**
+ * Authentic Golf-Club Norderney coastal clubhouse complex (impression_top.jpg, putting_clubhouse.jpg):
+ * L-shaped pale-grey/white plastered main building with flat slate-grey membrane roof,
+ * panoramic east dining wing overlooking the putting green and lighthouse,
+ * stone terrace with teak tables/umbrellas, and sheltered north arrival wing.
+ */
+export function norderneyClubhouse(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const wall = '#e4e3de';
+  const wallShade = '#d2d1ca';
+  const roof = '#5c6670';
+  const roofLight = '#737f8a';
+  const fascia = '#3d454d';
+  const glass = '#3a5361';
+  const frame = '#2e353b';
+  const terrace = '#bdb7aa';
+  const teak = '#8c7255';
+  const white = '#f5f4ef';
+
+  // Paved sandstone terrace extending east (+X) toward the putting green and south (+Z)
+  b.box(terrace, 13.5, 0.22, 2.0, 14.0, 0.44, 24.0);
+  b.box(wallShade, 13.5, 0.04, 2.0, 14.5, 0.1, 24.5);
+
+  // Main L-shaped building wings (west-east spine + south-west wing matching impression_top.jpg)
+  b.box(wall, -2.0, 3.3, -2.5, 22.0, 6.2, 13.5);
+  b.box(wall, 7.0, 2.4, 5.5, 9.5, 4.4, 15.0);
+  b.box(wall, -8.5, 2.8, 5.0, 10.5, 5.2, 10.5);
+
+  // Dark slate plinth
+  b.box(fascia, -2.0, 0.25, -2.5, 22.2, 0.5, 13.7);
+  b.box(fascia, 7.0, 0.25, 5.5, 9.7, 0.5, 15.2);
+
+  // Flat slate-grey coastal roofs with overhanging dark fascia
+  b.box(roof, -2.0, 6.65, -2.5, 23.0, 0.55, 14.5);
+  b.box(fascia, -2.0, 6.38, -2.5, 23.2, 0.22, 14.7);
+  b.box(roofLight, 7.0, 4.82, 5.5, 10.3, 0.48, 15.8);
+  b.box(fascia, 7.0, 4.58, 5.5, 10.5, 0.2, 16.0);
+  b.box(roof, -8.5, 5.65, 5.0, 11.3, 0.5, 11.3);
+
+  // East panoramic glazed lounge/restaurant facade facing putting green & lighthouse
+  for (const wz of [-0.5, 3.5, 7.5, 11.2]) {
+    b.box(frame, 11.8, 2.15, wz, 0.22, 3.0, 3.1);
+    b.box(glass, 11.86, 2.15, wz, 0.14, 2.75, 2.85);
+  }
+  // Upper-floor horizontal windows on main block
+  for (const wx of [-8.0, -3.5, 1.0, 5.5]) {
+    b.box(frame, wx, 4.7, 4.32, 3.0, 1.45, 0.16);
+    b.box(glass, wx, 4.7, 4.38, 2.76, 1.22, 0.1);
+    b.box(frame, wx, 4.7, -9.32, 3.0, 1.45, 0.16);
+    b.box(glass, wx, 4.7, -9.38, 2.76, 1.22, 0.1);
+  }
+  // Subtle rooftop skylights / ventilation boxes (impression_top.jpg)
+  if (!tv) {
+    b.box(roofLight, -5.0, 7.25, -3.0, 2.4, 0.65, 2.4);
+    b.box(roofLight, 2.0, 7.2, -1.5, 1.8, 0.55, 3.0);
+    b.box(glass, -5.0, 7.6, -3.0, 2.1, 0.08, 2.1);
+  }
+  // Modern pergola / awning edge over east terrace
+  b.box(white, 13.8, 3.85, 5.5, 3.8, 0.18, 13.8);
+  for (const pz of [-0.5, 5.5, 11.5]) {
+    b.box(fascia, 15.4, 2.05, pz, 0.16, 3.65, 0.16);
+  }
+  // Teak terrace tables & white sun umbrellas
+  for (const tz of [-3.5, 1.5, 6.5, 11.0]) {
+    const tx = 16.5;
+    b.box(teak, tx, 0.85, tz, 1.6, 0.12, 1.6);
+    b.box(teak, tx, 0.48, tz, 0.25, 0.68, 0.25);
+    if (!tv || tz === 1.5 || tz === 6.5) {
+      b.box(fascia, tx, 1.95, tz, 0.1, 2.2, 0.1);
+      b.add(new THREE.ConeGeometry(2.15, 0.68, tv ? 6 : 8), white, tx, 3.0, tz);
+    }
+  }
+  // Golf-Club Norderney crisp blue/white entry sign
+  b.box('#214578', 8.8, 1.3, 13.2, 2.6, 0.85, 0.18);
+  b.box(fascia, 7.8, 0.65, 13.2, 0.14, 1.3, 0.14);
+  b.box(fascia, 9.8, 0.65, 13.2, 0.14, 1.3, 0.14);
+  return b.mesh(tv);
+}
+
+/**
+ * Iconic Großer Norderneyer Leuchtturm (built 1874, 54.6 m tall brick landmark):
+ * square red-brick plinth base transitioning into a slender tapered octagonal red-brick tower,
+ * pale sandstone stringcourse cornices, dark iron viewing gallery balcony,
+ * glazed Fresnel lantern room, and dark green-black domed copper cap.
+ */
+export function norderneyLighthouse(height: number, radius: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const brick = '#a1604d';
+  const brickLight = '#b5715c';
+  const brickDark = '#874f3f';
+  const sandstone = '#d8d0bc';
+  const iron = '#343c40';
+  const copper = '#3b524b';
+  const glass = '#fff2be';
+
+  // Grounding dune-sock extension so the distant horizon tower never appears to float above fogged hills
+  b.box(brickDark, 0, -4.5, 0, radius * 2.15, 9.0, radius * 2.15);
+
+  // Square red-brick base plinth (lower ~19% of tower)
+  const baseH = height * 0.19;
+  const baseW = radius * 2.15;
+  b.box(brickDark, 0, baseH * 0.5, 0, baseW, baseH, baseW);
+  b.box(sandstone, 0, baseH + 0.35, 0, baseW + 0.55, 0.72, baseW + 0.55);
+
+  // Tapered octagonal red-brick shaft (~64% of tower height)
+  const shaftH = height * 0.64;
+  const shaftR0 = radius * 0.94;
+  const shaftR1 = radius * 0.56;
+  const tiers = 3;
+  const tierH = shaftH / tiers;
+  for (let i = 0; i < tiers; i++) {
+    const t0 = i / tiers;
+    const t1 = (i + 1) / tiers;
+    const r0 = shaftR0 + (shaftR1 - shaftR0) * t0;
+    const r1 = shaftR0 + (shaftR1 - shaftR0) * t1;
+    const yMid = baseH + 0.6 + tierH * (i + 0.5);
+    b.add(new THREE.CylinderGeometry(r1, r0, tierH, 8), i % 2 === 0 ? brick : brickLight, 0, yMid, 0);
+    b.add(
+      new THREE.CylinderGeometry(r1 + 0.24, r1 + 0.2, 0.52, 8),
+      sandstone,
+      0,
+      baseH + 0.6 + tierH * (i + 1),
+      0
+    );
+  }
+
+  // Corbeled brick cornice + iron viewing gallery balcony
+  const topY = baseH + 0.6 + shaftH;
+  b.add(new THREE.CylinderGeometry(shaftR1 + 1.35, shaftR1 + 0.35, 1.4, 8), brickDark, 0, topY + 0.7, 0);
+  b.add(new THREE.CylinderGeometry(shaftR1 + 1.65, shaftR1 + 1.55, 0.45, 8), sandstone, 0, topY + 1.5, 0);
+  b.add(new THREE.CylinderGeometry(shaftR1 + 1.6, shaftR1 + 1.6, 0.95, 8, 1, true), iron, 0, topY + 2.15, 0);
+
+  // Glazed Fresnel lantern house + dark copper dome + lightning rod
+  const lanternH = height * 0.095;
+  const lanternR = shaftR1 * 0.78;
+  b.add(new THREE.CylinderGeometry(lanternR, lanternR, lanternH, 10), glass, 0, topY + 1.7 + lanternH * 0.5, 0);
+  b.add(new THREE.CylinderGeometry(lanternR + 0.28, lanternR + 0.22, 0.42, 10), iron, 0, topY + 1.7 + lanternH, 0);
+  const domeH = height * 0.075;
+  b.add(new THREE.ConeGeometry(lanternR + 0.35, domeH, 10), copper, 0, topY + 1.7 + lanternH + domeH * 0.5, 0);
+  b.add(new THREE.CylinderGeometry(0.06, 0.14, 3.2, 6), iron, 0, topY + 1.7 + lanternH + domeH + 1.4, 0);
+
+  return b.mesh(tv);
+}
+
+/** Weathered vertical-larch coastal shelter / starter hut (impressions_style.jpg & Tee 8 red shed). */
+export function norderneyShelter(isRed: boolean, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const wall = isRed ? '#8f2d26' : '#7b7466';
+  const wallDark = isRed ? '#6c201b' : '#5e584d';
+  const roof = isRed ? '#54221e' : '#3d4145';
+  const bench = '#b8a98d';
+  const w = isRed ? 5.6 : 3.6;
+  const d = isRed ? 3.8 : 2.6;
+  const h = isRed ? 2.9 : 2.55;
+  // Deep foundation plinth so shelters never float on steep dune slopes
+  b.box(wallDark, 0, -0.75, 0, w - 0.1, 1.5, d - 0.1);
+  b.box(wall, 0, h * 0.5, -d * 0.44, w, h, 0.24);
+  b.box(wallDark, -w * 0.46, h * 0.5, 0, 0.24, h, d);
+  b.box(wallDark, w * 0.46, h * 0.5, 0, 0.24, h, d);
+  if (isRed) {
+    b.box(wall, 0, h * 0.5, d * 0.44, w, h, 0.24);
+    b.box('#dcd6c8', -0.9, 1.35, d * 0.5 + 0.04, 1.0, 1.9, 0.1);
+    b.box('#334752', 1.2, 1.65, d * 0.5 + 0.04, 1.3, 0.9, 0.1);
+  } else {
+    b.box(bench, 0, 0.48, -d * 0.22, w * 0.78, 0.18, 0.55);
+  }
+  const rGeo = new THREE.BoxGeometry(w + 0.85, 0.24, d + 0.85);
+  rGeo.rotateX(0.12);
+  b.add(rGeo, roof, 0, h + 0.25, 0);
+  return b.mesh(tv);
+}
+
+/** Iconic Norderney timber dune staircase climbing steep dune tees/greens (impression_vibe.jpg). */
+export function norderneyDuneStairs(width: number, length: number, rise: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const timber = '#6d6253';
+  const timberLight = '#8a7d6a';
+  const steps = tv ? Math.max(6, Math.round(length / 1.4)) : Math.max(10, Math.round(length / 0.85));
+  for (let i = 0; i < steps; i++) {
+    const t = i / Math.max(1, steps - 1);
+    const z = (t - 0.5) * length;
+    const y = t * rise;
+    b.box(i % 2 === 0 ? timberLight : timber, 0, y + 0.09, z, width, 0.18, length / steps + 0.18);
+  }
+  const diag = Math.hypot(length, rise);
+  const pitch = -Math.atan2(rise, length);
+  for (const s of [-1, 1]) {
+    const sx = s * (width * 0.5 + 0.1);
+    const rail = new THREE.BoxGeometry(0.11, 0.11, diag + 0.4);
+    rail.rotateX(pitch);
+    b.add(rail, timberLight, sx, rise * 0.5 + 0.98, 0);
+    for (const pt of [0, 0.33, 0.66, 1]) {
+      b.box(timber, sx, pt * rise + 0.5, (pt - 0.5) * length, 0.13, 1.08, 0.13);
+    }
+  }
+  return b.mesh(tv);
+}
+
+/** Single-draw-call InstancedMesh batch of coastal caravans/mobile homes (west camping park). */
+export function buildCaravansBatch(
+  caravans: ReadonlyArray<{ x: number; y: number; z: number; yaw: number; w: number; d: number; h: number }>,
+  tv: boolean
+): THREE.InstancedMesh {
+  const b = new PaintedParts();
+  b.box('#eef0ec', 0, 0.5, 0, 1.0, 1.0, 1.0);
+  b.box('#c7ced1', 0, 1.02, 0, 1.04, 0.08, 1.04);
+  b.box('#3b515e', 0.51, 0.62, 0, 0.04, 0.32, 0.55);
+  b.box('#3b515e', -0.51, 0.62, 0, 0.04, 0.32, 0.55);
+  const geo = b.geometry();
+  const mat = tv
+    ? new THREE.MeshLambertMaterial({ vertexColors: true })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+  const mesh = new THREE.InstancedMesh(geo, mat, caravans.length);
+  mesh.castShadow = !tv;
+  mesh.receiveShadow = !tv;
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const palette = [0xffffff, 0xf2f0ea, 0xe8eff2, 0xf7f3ea, 0xdfe5e8];
+  caravans.forEach((c, i) => {
+    dummy.position.set(c.x, c.y - 0.1, c.z);
+    dummy.rotation.set(0, c.yaw, 0);
+    dummy.scale.set(c.w, c.h, c.d);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, tint.setHex(palette[i % palette.length]));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/** Flugplatz Norderney asphalt runway 08/26 with crisp white markings. */
+export function norderneyRunway(width: number, length: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  b.box('#4e5459', 0, 0.12, 0, width, 0.24, length);
+  b.box('#d8dcd9', -width * 0.45, 0.25, 0, 0.45, 0.04, length * 0.96);
+  b.box('#d8dcd9', width * 0.45, 0.25, 0, 0.45, 0.04, length * 0.96);
+  const dashes = Math.max(6, Math.round(length / 28));
+  for (let i = 0; i < dashes; i++) {
+    const z = ((i + 0.5) / dashes - 0.5) * length * 0.88;
+    b.box('#ecefe9', 0, 0.26, z, 0.65, 0.04, 10.0);
+  }
+  for (const dx of [-6.8, -4.1, -1.4, 1.4, 4.1, 6.8]) {
+    b.box('#f2f4ef', dx, 0.26, -length * 0.46, 1.4, 0.04, 14.0);
+  }
+  return b.mesh(tv);
+}

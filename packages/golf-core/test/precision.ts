@@ -455,3 +455,41 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   setActiveCourse('dortmund');
   console.log(`Morsum LVermGeo SH DGM1, ${ponds.length} ponds, ${totalBunkers} bunkers & 18 holes + assetRegistry passed.`);
 }
+
+// Golf-Club Norderney LGLN DGM1 heightmap, 9-hole Links layout, landmarks & Wattenmeer checks
+{
+  const norderney = setActiveCourse('norderney');
+  assert.ok(norderney.heightmap, 'Norderney LGLN DGM1 heightmap should be loaded');
+  assert.ok(norderney.heightmap.cols > 400 && norderney.heightmap.rows > 300, 'Norderney heightmap resolution');
+  assert.equal(norderney.holes.length, 9, 'Norderney must have 9 holes');
+  assert.equal(norderney.par, 36, 'Norderney must be Par 36');
+  assert.equal(norderney.holes.reduce((s, h) => s + (h.distanceMen ?? 0), 0), 2824, 'Norderney Gelb total = 2824 m');
+  assert.equal(norderney.holes.reduce((s, h) => s + (h.distanceWomen ?? 0), 0), 2503, 'Norderney Rot total = 2503 m');
+  assert.equal(norderney.environment?.coastline?.cliffHeightM, 0, 'Real DGM1 heights must not double-add cliffHeightM');
+  assert.ok((norderney.environment?.referenceOverlays?.length ?? 0) >= 2, 'Norderney reference overlays present');
+  const ponds = (norderney.sharedZones ?? []).filter((z) => z.surface === 'water');
+  assert.ok(ponds.length >= 2, `Norderney should have >= 2 ponds (got ${ponds.length})`);
+  const lh = (norderney.structures ?? []).find((s) => s.kind === 'norderney_lighthouse');
+  assert.ok(lh && sampleMacroTerrainHeight(lh.x, lh.z) > 6.0, 'Norderney lighthouse must stand on an elevated east dune');
+  assert.ok((norderney.structures ?? []).some((s) => s.kind === 'norderney_clubhouse'), 'Norderney clubhouse present');
+  assert.ok((norderney.structures ?? []).some((s) => s.kind === 'dune_stairs'), 'Norderney dune stairs present');
+  assert.ok((norderney.structures ?? []).some((s) => s.kind === 'runway'), 'Norderney runway 08 present');
+  for (const z of norderney.sharedZones ?? []) {
+    assert.ok(z.asset && getAssetDef(z.asset), `Norderney zone ${z.id} must resolve to a valid asset`);
+  }
+  for (const h of norderney.holes) {
+    assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Norderney H${h.number} green center must be green`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Norderney H${h.number} teeMen on land`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Norderney H${h.number} teeWomen on land`);
+    const y0 = sampleMacroTerrainHeight(h.teeMen.x, h.teeMen.z);
+    for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      assert.ok(
+        Math.abs(sampleMacroTerrainHeight(h.teeMen.x + dx, h.teeMen.z + dz) - y0) < 0.08,
+        `Norderney H${h.number} teeMen should be flat inside 2 m`
+      );
+    }
+  }
+  assert.equal(sampleHoleTerrain(norderney.holes[0], 0, 420).surface, 'water', 'Norderney Wattenmeer south must be water');
+  setActiveCourse('dortmund');
+  console.log(`Norderney LGLN DGM1, ${ponds.length} ponds, lighthouse dune & 9 holes passed.`);
+}
