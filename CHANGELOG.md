@@ -15,6 +15,7 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
   - Norderney-Wegeböschungsfarben (`vergeColorTop` / `vergeColorBottom`) auf oliv-goldene Dünenpalette abgestimmt.
 - `[mobile]` `[web]` `[protocol]` `apps/mobile/lib/play_controller_page.dart`, `apps/mobile/lib/cast_game_bridge.dart`, `apps/mobile/test/play_controller_test.dart`, `apps/web/public/golf-cast.js`, `contracts/cast-game-protocol.md`:
   - **Golfclub Morsum auf Sylt** (`morsum`, 18 Loch, Par 72) und **Golf-Club Norderney** (`norderney`, 9 Loch, Par 36) in der App-Kursauswahl, im Cast-Display-Namen und in der Protokolldoku ergänzt. Fallback-Erkennung für `'Morsum'` steht vor `'Sylt'`.
+- `[golf-core]` `packages/golf-core/src/course/norderney.course.json`: Weitere manuelle Editor-Ergänzungen an Wegen (`19 → 23`) und Zonen (`20 → 24`) übernommen (`changed holes: []`).
 - **Checks:** `npm run test:golf` (`198` Carry-Fälle `0 m`, alle 6 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · `cd apps/mobile && flutter analyze && flutter test` (`53/53`, keine Issues) ✓ · Browser-QA (`play.html?course=norderney&hole=8`, `hole=1`, `hole=9`, `course-editor.html?course=norderney`, `play.html?course=pebble-beach&hole=7`: `0` Konsolen-/WebGL-Fehler, keine grünen Wegränder, durchgehende Küste & sauberer Horizontnebel) ✓
 
 ---
