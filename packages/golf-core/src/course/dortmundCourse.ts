@@ -491,6 +491,7 @@ interface CoastlineSdfCache {
   cols: number;
   rows: number;
   data: Float32Array;
+  polys: Vec2[][];
 }
 
 const coastlineCache = new WeakMap<CoastlineSpec, CoastlineSdfCache>();
@@ -526,7 +527,7 @@ function getCoastlineGrid(coastline: CoastlineSpec): CoastlineSdfCache {
       data[r * cols + c] = sd;
     }
   }
-  cached = { minX, minZ, spanX, spanZ, cols, rows, data };
+  cached = { minX, minZ, spanX, spanZ, cols, rows, data, polys };
   coastlineCache.set(coastline, cached);
   return cached;
 }
@@ -536,7 +537,16 @@ export function sampleCoastlineSignedDistance(x: number, z: number, coastline: C
   const fx = ((x - g.minX) / g.spanX) * (g.cols - 1);
   const fz = ((z - g.minZ) / g.spanZ) * (g.rows - 1);
   if (fx <= 0 || fx >= g.cols - 1 || fz <= 0 || fz >= g.rows - 1) {
-    return -60;
+    // Evaluate exact signed distance outside the inner SDF grid so coastlines
+    // drawn beyond `environment.bounds` (e.g. Norderney island) stay continuous.
+    let sd = -999;
+    for (let i = 0; i < g.polys.length; i++) {
+      const poly = g.polys[i];
+      if (poly.length < 3) continue;
+      const d = sdPolygonExact(x, z, poly);
+      if (d > sd) sd = d;
+    }
+    return sd;
   }
   const c0 = Math.floor(fx);
   const r0 = Math.floor(fz);

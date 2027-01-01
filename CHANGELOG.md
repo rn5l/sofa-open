@@ -4,6 +4,21 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-01 — Norderney: Natürliche Sandwege, durchgehende Küstenlinie & neue Plätze in der Mobile-App
+
+- `[web]` `apps/web/src/scene/PathNetwork.ts`:
+  - Sandwege (`sand`) erhalten weiches Alpha-Feathering (`destination-out`, äußere `34 px`) statt grünem Seitenrand, `transparent: true` / `depthWrite: false`, tiefere Einbettung (`lift = 0,018`, `crown = 0,005`, `MAX_CROSS_SLOPE_SAND = 0,24`) und verzichten auf den opaken grünen Böschungssaum (`skirtAcc`). `lightGravel`-Rand auf warmen Sand-Grauton aufgehellt.
+- `[golf-core]` `[web]` `packages/golf-core/src/course/dortmundCourse.ts`, `apps/web/src/scene/CourseBuilder.ts`:
+  - `sampleCoastlineSignedDistance` gibt außerhalb des inneren SDF-Rasters (`environment.bounds + 40 m`) nicht mehr pauschal `-60` (Meer) zurück, sondern wertet `sdPolygonExact` gegen die Küstenpolygone aus — dadurch fällt die Heightmap bei den Wohnmobilen (`x ≈ -700`) und im Norden (`z ≈ -460`) nicht mehr abrupt auf `-5,25 m` ins Meer ab.
+  - Neue, einmalige äußere Küsten-Geometrie (`outerCoastMesh`, 1 Draw-Call, nur erzeugt wenn `landPolygons` über die Heightmap hinausragen — `pebble-beach` bleibt unverändert) verlängert Norderney nahtlos bis zur gezeichneten Küstenlinie.
+  - `oceanMat` nutzt jetzt echtes Three.js-`fog: true` (synchron mit `scene.fog`), sodass Meer und ferne Küstenerweiterung gleichmäßig im Horizontnebel verschwinden (kein hellblaues Rechteck mehr in der Loch-8-Übersicht).
+  - Norderney-Wegeböschungsfarben (`vergeColorTop` / `vergeColorBottom`) auf oliv-goldene Dünenpalette abgestimmt.
+- `[mobile]` `[web]` `[protocol]` `apps/mobile/lib/play_controller_page.dart`, `apps/mobile/lib/cast_game_bridge.dart`, `apps/mobile/test/play_controller_test.dart`, `apps/web/public/golf-cast.js`, `contracts/cast-game-protocol.md`:
+  - **Golfclub Morsum auf Sylt** (`morsum`, 18 Loch, Par 72) und **Golf-Club Norderney** (`norderney`, 9 Loch, Par 36) in der App-Kursauswahl, im Cast-Display-Namen und in der Protokolldoku ergänzt. Fallback-Erkennung für `'Morsum'` steht vor `'Sylt'`.
+- **Checks:** `npm run test:golf` (`198` Carry-Fälle `0 m`, alle 6 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · `cd apps/mobile && flutter analyze && flutter test` (`53/53`, keine Issues) ✓ · Browser-QA (`play.html?course=norderney&hole=8`, `hole=1`, `hole=9`, `course-editor.html?course=norderney`, `play.html?course=pebble-beach&hole=7`: `0` Konsolen-/WebGL-Fehler, keine grünen Wegränder, durchgehende Küste & sauberer Horizontnebel) ✓
+
+---
+
 ## 2026-12-29 — Golf-Club Norderney (9-Loch Links Course, LGLN DGM1 & Küsten-Assets) ([2026-12-29-golfclub-norderney](plans/review/2026-12-29-golfclub-norderney.md))
 
 - `[golf-core]` `packages/golf-core/src/course/norderney.course.json`, `norderney.heightmap.json`, `dortmundCourse.ts`, `types/golf.ts`, `assets/assetRegistry.ts`, `test/precision.ts`:

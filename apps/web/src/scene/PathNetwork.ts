@@ -31,6 +31,7 @@ interface CrossSection {
 
 const MAX_CROSS_SLOPE_ROAD = 0.075; // Wide roads stay calm (~4.3 deg) while hugging gentle slopes
 const MAX_CROSS_SLOPE_CART = 0.145; // Narrow paths follow hillsides naturally (~8.2 deg)
+const MAX_CROSS_SLOPE_SAND = 0.24; // Natural dune sand tracks conform tightly with no artificial green berm
 const MIN_SKIRT_WIDTH = 1.1;
 const MAX_SKIRT_WIDTH = 5.4;
 
@@ -61,7 +62,8 @@ function makeSurfaceTexture(variant: PathKind): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   const rng = mulberry32(isAsphalt ? 33117 : isSand ? 61209 : isDark ? 88421 : 77319);
 
-  ctx.fillStyle = isAsphalt ? '#43484c' : isSand ? '#d8c79d' : isDark ? '#5c6063' : '#c4baa6';
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = isAsphalt ? '#43484c' : isSand ? '#d4c398' : isDark ? '#5c6063' : '#c4baa6';
   ctx.fillRect(0, 0, size, size);
 
   // Subtle compacted wheel tracks
@@ -139,28 +141,39 @@ function makeSurfaceTexture(variant: PathKind): THREE.CanvasTexture {
     }
   }
 
-  // Soft natural edging along both sides so paths fuse seamlessly into the grass verge
-  for (const side of [0, 1]) {
-    const grad = ctx.createLinearGradient(side === 0 ? 0 : size, 0, side === 0 ? 22 : size - 22, 0);
-    if (isAsphalt) {
-      grad.addColorStop(0, 'rgba(66,76,58,0.68)');
-      grad.addColorStop(0.45, 'rgba(72,76,78,0.55)');
-      grad.addColorStop(1, 'rgba(67,72,76,0)');
-    } else if (isSand) {
-      grad.addColorStop(0, 'rgba(122,126,86,0.55)');
-      grad.addColorStop(0.5, 'rgba(196,180,136,0.48)');
-      grad.addColorStop(1, 'rgba(216,199,157,0)');
-    } else if (isDark) {
-      grad.addColorStop(0, 'rgba(72,78,66,0.62)');
-      grad.addColorStop(0.5, 'rgba(84,88,86,0.5)');
-      grad.addColorStop(1, 'rgba(92,96,99,0)');
-    } else {
-      grad.addColorStop(0, 'rgba(124,126,96,0.52)');
-      grad.addColorStop(0.5, 'rgba(164,154,132,0.46)');
-      grad.addColorStop(1, 'rgba(196,186,166,0)');
+  // Soft natural edging along both sides so paths fuse seamlessly into surrounding dunes/grass
+  if (isSand) {
+    // Erase outer alpha softly so dune sand tracks melt right into the terrain with zero hard green border
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const side of [0, 1]) {
+      const grad = ctx.createLinearGradient(side === 0 ? 0 : size, 0, side === 0 ? 34 : size - 34, 0);
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(0.45, 'rgba(0,0,0,0.52)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(side === 0 ? 0 : size - 34, 0, 34, size);
     }
-    ctx.fillStyle = grad;
-    ctx.fillRect(side === 0 ? 0 : size - 22, 0, 22, size);
+    ctx.restore();
+  } else {
+    for (const side of [0, 1]) {
+      const grad = ctx.createLinearGradient(side === 0 ? 0 : size, 0, side === 0 ? 22 : size - 22, 0);
+      if (isAsphalt) {
+        grad.addColorStop(0, 'rgba(66,76,58,0.68)');
+        grad.addColorStop(0.45, 'rgba(72,76,78,0.55)');
+        grad.addColorStop(1, 'rgba(67,72,76,0)');
+      } else if (isDark) {
+        grad.addColorStop(0, 'rgba(72,78,66,0.62)');
+        grad.addColorStop(0.5, 'rgba(84,88,86,0.5)');
+        grad.addColorStop(1, 'rgba(92,96,99,0)');
+      } else {
+        grad.addColorStop(0, 'rgba(138,132,108,0.42)');
+        grad.addColorStop(0.5, 'rgba(168,158,134,0.36)');
+        grad.addColorStop(1, 'rgba(196,186,166,0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(side === 0 ? 0 : size - 22, 0, 22, size);
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -370,9 +383,10 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
                 ? 'darkGravel'
                 : 'lightGravel';
     const isRoad = kind === 'darkGravel' || kind === 'asphalt';
-    const maxCrossSlope = isRoad ? MAX_CROSS_SLOPE_ROAD : MAX_CROSS_SLOPE_CART;
-    const lift = isRoad ? 0.036 : 0.026;
-    const crown = isRoad ? 0.016 : 0.009;
+    const isSandPath = kind === 'sand';
+    const maxCrossSlope = isRoad ? MAX_CROSS_SLOPE_ROAD : isSandPath ? MAX_CROSS_SLOPE_SAND : MAX_CROSS_SLOPE_CART;
+    const lift = isRoad ? 0.036 : isSandPath ? 0.018 : 0.026;
+    const crown = isRoad ? 0.016 : isSandPath ? 0.005 : 0.009;
     const vScale = isRoad ? 1 / 6.5 : 1 / 4.5;
 
     const spine = resampleCatmullRom(path.points, stepM);
@@ -499,8 +513,9 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
     addEndCap(sections[0], -1);
     addEndCap(sections[sections.length - 1], 1);
 
-    // 4. Append smooth 2-step rounded grassy shoulder berms on both sides (blends gently into terrain, zero floating edges!)
-    for (const side of [-1, 1]) {
+    // 4. Append smooth grassy shoulder berms for engineered roads/gravel paths.
+    // Natural sand dune paths blend directly via soft alpha feathering (no green border strip).
+    if (!isSandPath) for (const side of [-1, 1]) {
       const sBase = skirtAcc.positions.length / 3;
       for (let i = 0; i < sections.length; i++) {
         const sec = sections[i];
@@ -577,9 +592,12 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
     const geo = buildFinalGeometry(accumulators[kind]);
     if (!geo) continue;
     const map = getRoadTexture(kind, anisotropy);
+    const isSandMat = kind === 'sand';
     const mat = tv
       ? new THREE.MeshLambertMaterial({
           map,
+          transparent: isSandMat,
+          depthWrite: !isSandMat,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
@@ -587,6 +605,8 @@ export function buildCoursePaths(opts: BuildPathsOptions): THREE.Group {
         })
       : new THREE.MeshStandardMaterial({
           map,
+          transparent: isSandMat,
+          depthWrite: !isSandMat,
           roughness: 0.96,
           metalness: 0.0,
           polygonOffset: true,

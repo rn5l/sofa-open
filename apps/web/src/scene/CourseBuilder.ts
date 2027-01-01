@@ -739,24 +739,30 @@ export class CourseBuilder {
 
     if (isCoastal && env?.coastline) {
       // Full-horizon animated Pacific / Carmel Bay Ocean Plane
-      const oceanUniforms = {
-        uTime: { value: 0 },
-        uDeepOcean: { value: new THREE.Color(isNordic ? '#56758c' : env.coastline.oceanColor ?? '#123e59') },
-        uShallowOcean: { value: new THREE.Color(isNordic ? '#82a3b8' : env.coastline.shallowColor ?? '#287a8c') },
-        uSkyHorizon: { value: new THREE.Color(this.theme.lighting.skyHorizon) }
-      };
+      const oceanUniforms = THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uDeepOcean: { value: new THREE.Color(isNordic ? '#56758c' : env.coastline.oceanColor ?? '#123e59') },
+          uShallowOcean: { value: new THREE.Color(isNordic ? '#82a3b8' : env.coastline.shallowColor ?? '#287a8c') }
+        }
+      ]) as Record<string, THREE.IUniform> & { uTime: { value: number } };
       this.sparkleWaterUniforms.push(oceanUniforms);
       const oceanGeo = new THREE.PlaneGeometry(4800, 4800);
       oceanGeo.rotateX(-Math.PI / 2);
       const isFastOcean = this.quality !== 'high';
       const oceanMat = new THREE.ShaderMaterial({
+        fog: true,
         uniforms: oceanUniforms,
         vertexShader: `
           varying vec3 vWorldPos;
+          #include <fog_pars_vertex>
           void main() {
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vWorldPos = wp.xyz;
-            gl_Position = projectionMatrix * viewMatrix * wp;
+            vec4 mvPosition = viewMatrix * wp;
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
           }
         `,
         fragmentShader: isFastOcean
@@ -764,27 +770,26 @@ export class CourseBuilder {
             uniform float uTime;
             uniform vec3 uDeepOcean;
             uniform vec3 uShallowOcean;
-            uniform vec3 uSkyHorizon;
             varying vec3 vWorldPos;
+            #include <fog_pars_fragment>
             void main() {
               vec2 p = vWorldPos.xz;
               float w1 = sin(dot(p, vec2(0.032, 0.019)) + uTime * 1.1);
               float w2 = sin(dot(p, vec2(-0.021, 0.044)) - uTime * 0.85);
               float swell = (w1 * 0.58 + w2 * 0.42) * 0.5 + 0.5;
-              float distFade = smoothstep(550.0, 2200.0, length(p));
               float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
               vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
               waterCol += vec3(0.16, 0.28, 0.34) * swell * 0.20;
-              waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
               gl_FragColor = vec4(waterCol, 1.0);
+              #include <fog_fragment>
             }
           `
           : `
             uniform float uTime;
             uniform vec3 uDeepOcean;
             uniform vec3 uShallowOcean;
-            uniform vec3 uSkyHorizon;
             varying vec3 vWorldPos;
+            #include <fog_pars_fragment>
             void main() {
               vec2 p = vWorldPos.xz;
               // Rotated organic swell harmonics (avoids visible checkerboard dot grid)
@@ -794,12 +799,11 @@ export class CourseBuilder {
               float w4 = sin(dot(p, vec2(0.015, -0.088)) - uTime * 0.95);
               float swell = (w1 * 0.36 + w2 * 0.28 + w3 * 0.20 + w4 * 0.16) * 0.5 + 0.5;
               float crest = smoothstep(0.76, 0.98, swell);
-              float distFade = smoothstep(550.0, 2200.0, length(p));
               float bayGlow = 1.0 - smoothstep(180.0, 1150.0, length(p - vec2(120.0, 180.0)));
               vec3 waterCol = mix(uDeepOcean, uShallowOcean, 0.25 + bayGlow * 0.65);
               waterCol += vec3(0.14, 0.26, 0.32) * swell * 0.18 + vec3(0.45, 0.56, 0.60) * crest * 0.20;
-              waterCol = mix(waterCol, uSkyHorizon, distFade * 0.72);
               gl_FragColor = vec4(waterCol, 1.0);
+              #include <fog_fragment>
             }
           `
       });
@@ -2688,13 +2692,170 @@ export class CourseBuilder {
     terrainMesh.receiveShadow = true;
     this.activeHoleGroup.add(terrainMesh);
 
+    // Extend coastal island terrain seamlessly out to `env.coastline.landPolygons`
+    // when the drawn coastline extends beyond the heightmap rectangle (e.g. Norderney),
+    // so the terrain edge never cuts abruptly into the ocean as a slab.
+    const env = course.environment;
+    if (env?.backdrop === 'coastal-links' && env.coastline?.landPolygons?.length) {
+      const coastPolys = env.coastline.landPolygons;
+      const seaY = env.coastline.seaLevelY;
+      let polyMinX = Infinity;
+      let polyMaxX = -Infinity;
+      let polyMinZ = Infinity;
+      let polyMaxZ = -Infinity;
+      for (const poly of coastPolys) {
+        for (const pt of poly) {
+          if (pt.x < polyMinX) polyMinX = pt.x;
+          if (pt.x > polyMaxX) polyMaxX = pt.x;
+          if (pt.z < polyMinZ) polyMinZ = pt.z;
+          if (pt.z > polyMaxZ) polyMaxZ = pt.z;
+        }
+      }
+      const padOuter = 120;
+      const extendsBeyond =
+        polyMinX < worldMinX - 4 ||
+        polyMaxX > worldMaxX + 4 ||
+        polyMinZ < worldMinZ - 4 ||
+        polyMaxZ > worldMaxZ + 4;
+      if (extendsBeyond) {
+      const oMinX = polyMinX < worldMinX - 4 ? polyMinX - padOuter : worldMinX;
+      const oMaxX = polyMaxX > worldMaxX + 4 ? polyMaxX + padOuter : worldMaxX;
+      const oMinZ = polyMinZ < worldMinZ - 4 ? polyMinZ - padOuter : worldMinZ;
+      const oMaxZ = polyMaxZ > worldMaxZ + 4 ? polyMaxZ + padOuter : worldMaxZ;
+
+      const isInsideLand = (px: number, pz: number) => coastPolys.some((poly) => pointInPolygon(px, pz, poly));
+      const distToCoastEdge = (px: number, pz: number) => {
+        let bestSq = Infinity;
+        for (const poly of coastPolys) {
+          for (let i = 0; i < poly.length; i++) {
+            const a = poly[i];
+            const b = poly[(i + 1) % poly.length];
+            const vx = b.x - a.x;
+            const vz = b.z - a.z;
+            const l2 = vx * vx + vz * vz;
+            const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((px - a.x) * vx + (pz - a.z) * vz) / l2)) : 0;
+            const dx = px - (a.x + vx * t);
+            const dz = pz - (a.z + vz * t);
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestSq) bestSq = d2;
+          }
+        }
+        return Math.sqrt(bestSq);
+      };
+
+      const edgeBaseColor = new THREE.Color(
+        course.id === 'norderney' && this.theme.id !== 'nordic'
+          ? (this.theme.id === 'golden-hour' ? '#818c4a' : '#738249')
+          : this.theme.palette.roughAccent
+      );
+      const sandEdgeColor = new THREE.Color(this.theme.id === 'nordic' ? '#b8b6ae' : '#c8bc96');
+      const posArr: number[] = [];
+      const colArr: number[] = [];
+      const cTmp = new THREE.Color();
+
+      const sampleInnerBorder = (wx: number, wz: number) => {
+        const cx = Math.max(worldMinX, Math.min(worldMaxX, wx));
+        const cz = Math.max(worldMinZ, Math.min(worldMaxZ, wz));
+        return this.sampleRenderedHeight(cx, cz);
+      };
+
+      const sampleOuterHeight = (wx: number, wz: number): number => {
+        const dInnerX = wx < worldMinX ? worldMinX - wx : wx > worldMaxX ? wx - worldMaxX : 0;
+        const dInnerZ = wz < worldMinZ ? worldMinZ - wz : wz > worldMaxZ ? wz - worldMaxZ : 0;
+        const dInner = Math.hypot(dInnerX, dInnerZ);
+        if (dInner <= 0.01) return sampleInnerBorder(wx, wz);
+
+        const inside = isInsideLand(wx, wz);
+        const edgeDist = distToCoastEdge(wx, wz);
+        const innerY = sampleInnerBorder(wx, wz);
+        // Gentle coastal rolling height matching Norderney/ocean island feel
+        const duneWave =
+          (Math.sin(wx * 0.008 + wz * 0.005) * 0.5 + 0.5) * 3.0 +
+          (Math.cos(wx * 0.015 - wz * 0.011) * 0.5 + 0.5) * 1.4;
+        const landHeight = inside
+          ? Math.min(innerY, 4.5) * Math.max(0, 1 - dInner / 420) +
+            Math.min(1, edgeDist / 110) * (seaY + 1.15 + duneWave * (wz < 0 ? 1.0 : 0.35))
+          : seaY - 0.9 - Math.min(2.2, edgeDist * 0.02);
+
+        const shoreBlend = Math.min(1, dInner / 160);
+        const w = shoreBlend * shoreBlend * (3 - 2 * shoreBlend);
+        let h = innerY * (1 - w) + landHeight * w;
+        if (!inside) {
+          const drop = Math.min(1, edgeDist / 38);
+          h = Math.min(h, seaY + 0.25 - drop * 1.65);
+        }
+        return h;
+      };
+
+      const pushOuterVert = (wx: number, wz: number, wy: number) => {
+        posArr.push(wx, wy, wz);
+        const shoreT = 1 - Math.min(1, Math.max(0, (wy - seaY) / 2.2));
+        const duneVar = 0.94 + 0.1 * (0.5 + 0.5 * Math.sin(wx * 0.011 + wz * 0.009));
+        cTmp.copy(edgeBaseColor).lerp(sandEdgeColor, shoreT * 0.72).multiplyScalar(duneVar);
+        colArr.push(cTmp.r, cTmp.g, cTmp.b);
+      };
+
+      const outerSteps = this.quality === 'tv' ? 14 : 20;
+      const strips: Array<[number, number, number, number]> = [
+        [oMinX, worldMinX, oMinZ, oMaxZ], // West
+        [worldMaxX, oMaxX, oMinZ, oMaxZ], // East
+        [worldMinX, worldMaxX, oMinZ, worldMinZ], // North
+        [worldMinX, worldMaxX, worldMaxZ, oMaxZ] // South
+      ];
+      for (const [sx0, sx1, sz0, sz1] of strips) {
+        if (sx1 - sx0 < 2 || sz1 - sz0 < 2) continue;
+        const nx = Math.max(6, Math.min(outerSteps * 2, Math.round((sx1 - sx0) / 85)));
+        const nz = Math.max(6, Math.min(outerSteps * 2, Math.round((sz1 - sz0) / 85)));
+        for (let iz = 0; iz < nz; iz++) {
+          const z0 = sz0 + ((sz1 - sz0) * iz) / nz;
+          const z1 = sz0 + ((sz1 - sz0) * (iz + 1)) / nz;
+          for (let ix = 0; ix < nx; ix++) {
+            const x0 = sx0 + ((sx1 - sx0) * ix) / nx;
+            const x1 = sx0 + ((sx1 - sx0) * (ix + 1)) / nx;
+            const y00 = sampleOuterHeight(x0, z0);
+            const y10 = sampleOuterHeight(x1, z0);
+            const y01 = sampleOuterHeight(x0, z1);
+            const y11 = sampleOuterHeight(x1, z1);
+            // Skip quads completely submerged below sea floor
+            if (Math.max(y00, y10, y01, y11) < seaY - 0.35) continue;
+            pushOuterVert(x0, z0, y00);
+            pushOuterVert(x0, z1, y01);
+            pushOuterVert(x1, z0, y10);
+            pushOuterVert(x1, z0, y10);
+            pushOuterVert(x0, z1, y01);
+            pushOuterVert(x1, z1, y11);
+          }
+        }
+      }
+      if (posArr.length > 0) {
+        const oGeo = new THREE.BufferGeometry();
+        oGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+        oGeo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+        oGeo.computeVertexNormals();
+        const oMat =
+          this.quality !== 'high'
+            ? new THREE.MeshLambertMaterial({ vertexColors: true })
+            : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
+        const outerCoastMesh = new THREE.Mesh(oGeo, oMat);
+        outerCoastMesh.receiveShadow = this.quality === 'high';
+        this.activeHoleGroup.add(outerCoastMesh);
+      }
+      }
+    }
+
     // Crisp 3D textured & cross-slope-leveled roads and cart paths (max 4 draw calls)
     const roadGroup = buildLinearCoursePaths({
       course,
       quality: this.quality,
       sampleHeight: (x, z) => this.sampleRenderedHeight(x, z),
-      vergeColorTop: this.theme.palette.roughAccent,
-      vergeColorBottom: this.theme.palette.rough
+      vergeColorTop:
+        course.id === 'norderney' && this.theme.id !== 'nordic'
+          ? (this.theme.id === 'golden-hour' ? '#69743a' : '#5c693a')
+          : this.theme.palette.roughAccent,
+      vergeColorBottom:
+        course.id === 'norderney' && this.theme.id !== 'nordic'
+          ? (this.theme.id === 'golden-hour' ? '#818c4a' : '#738249')
+          : this.theme.palette.rough
     });
     if (roadGroup) this.activeHoleGroup.add(roadGroup);
 

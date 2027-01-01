@@ -93,6 +93,8 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     (id: 'castrop', name: 'Golfclub Castrop-Rauxel', holes: 27, par: 107),
     (id: 'pebble-beach', name: 'Pebble Beach Golf Links', holes: 18, par: 72),
     (id: 'sylt', name: 'Marine Golf Club Sylt', holes: 18, par: 73),
+    (id: 'morsum', name: 'Golfclub Morsum auf Sylt', holes: 18, par: 72),
+    (id: 'norderney', name: 'Golf-Club Norderney', holes: 9, par: 36),
   ];
   var _course = _courses.first;
   static String _holeLabel(int number, String courseId) {

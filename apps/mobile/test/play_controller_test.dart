@@ -106,6 +106,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pebble Beach Golf Links'), findsOneWidget);
     expect(find.text('Marine Golf Club Sylt'), findsOneWidget);
+    expect(find.text('Golfclub Morsum auf Sylt'), findsOneWidget);
+    expect(find.text('Golf-Club Norderney'), findsOneWidget);
 
     // Select Sylt -> defaults to 18 holes & labels B1..B9 / A1..A9
     await tester.ensureVisible(find.text('Marine Golf Club Sylt'));
@@ -128,6 +130,18 @@ void main() {
       'roundStart': 1, 'holeCount': 18, 'hole': 7, 'roundHole': 7,
     });
     expect(tv.courseId, 'pebble-beach');
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 4, 'readyForShot': true,
+      'courseHoleCount': 18, 'courseName': 'Golfclub Morsum auf Sylt',
+      'roundStart': 1, 'holeCount': 18, 'hole': 6, 'roundHole': 6,
+    });
+    expect(tv.courseId, 'morsum');
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 5, 'readyForShot': true,
+      'courseHoleCount': 9, 'courseName': 'Golf-Club Norderney',
+      'roundStart': 1, 'holeCount': 9, 'hole': 1, 'roundHole': 1,
+    });
+    expect(tv.courseId, 'norderney');
   });
 
 

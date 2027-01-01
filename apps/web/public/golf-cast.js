@@ -13,6 +13,8 @@ function createGolfPreview(castContext, namespace) {
     if (courseId === 'dortmund') return 'Golfrange Dortmund';
     if (courseId === 'pebble-beach') return 'Pebble Beach Golf Links';
     if (courseId === 'sylt') return 'Marine Golf Club Sylt';
+    if (courseId === 'morsum') return 'Golfclub Morsum auf Sylt';
+    if (courseId === 'norderney') return 'Golf-Club Norderney';
     return '';
   }
 
