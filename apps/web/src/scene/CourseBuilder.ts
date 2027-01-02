@@ -3004,7 +3004,7 @@ export class CourseBuilder {
       // We keep a uniform deep-water surface tucked just below the carved bank rim so
       // the continuous terrain bank itself clips a razor-sharp curved shoreline (no jagged teeth!).
       if (isSlopedCreek && sampledContour) {
-        const step = this.quality === 'high' ? 2.8 : 4.5;
+        const step = this.quality === 'high' ? 2.2 : 3.0;
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (const pt of sampledContour) {
           if (pt.x < minX) minX = pt.x;
@@ -3018,6 +3018,26 @@ export class CourseBuilder {
         minZ -= pad;
         maxZ += pad;
         const pos: number[] = [];
+        const norms: number[] = [];
+        const shoreVals: number[] = [];
+        const shoreMaxDist = Math.max(4.5, Math.min(w.rx, w.rz) * 0.55);
+        const signedShoreInside = (px: number, pz: number): number => {
+          let bestSq = Infinity;
+          for (let i = 0; i < sampledContour!.length; i++) {
+            const a = sampledContour![i];
+            const b = sampledContour![(i + 1) % sampledContour!.length];
+            const vx = b.x - a.x;
+            const vz = b.z - a.z;
+            const l2 = vx * vx + vz * vz;
+            const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((px - a.x) * vx + (pz - a.z) * vz) / l2)) : 0;
+            const dx = px - (a.x + vx * t);
+            const dz = pz - (a.z + vz * t);
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestSq) bestSq = d2;
+          }
+          const d = Math.sqrt(bestSq);
+          return pointInPolygon(px, pz, sampledContour!) ? d : -d;
+        };
         const isInsideNear = (px: number, pz: number, r: number) =>
           pointInPolygon(px, pz, sampledContour!) ||
           pointInPolygon(px + r, pz, sampledContour!) ||
@@ -3031,6 +3051,18 @@ export class CourseBuilder {
         const pushVert = (vx: number, vz: number) => {
           const wy = pondWaterLevel(vx, vz) - 0.015;
           pos.push(vx, wy, vz);
+          // Smooth analytic normal from central differences so zero flat triangle facets appear
+          const e = 1.6;
+          const hx = pondWaterLevel(vx + e, vz) - pondWaterLevel(vx - e, vz);
+          const hz = pondWaterLevel(vx, vz + e) - pondWaterLevel(vx, vz - e);
+          const nx = -hx;
+          const ny = 2 * e;
+          const nz = -hz;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          norms.push(nx / nl, ny / nl, nz / nl);
+          const sd = signedShoreInside(vx, vz);
+          // 1.0 right at shoreline -> 0.0 in deep center
+          shoreVals.push(1 - Math.max(0, Math.min(1, sd / shoreMaxDist)));
         };
         for (let gx = minX; gx < maxX; gx += step) {
           for (let gz = minZ; gz < maxZ; gz += step) {
@@ -3051,18 +3083,72 @@ export class CourseBuilder {
         if (pos.length > 0) {
           const cGeo = new THREE.BufferGeometry();
           cGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-          cGeo.computeVertexNormals();
-          const waterCol = isNordic ? '#6d879b' : p.water;
-          const cMat =
-            this.quality === 'high'
-              ? new THREE.MeshStandardMaterial({
-                  color: waterCol,
-                  roughness: isNordic ? 0.18 : 0.12,
-                  metalness: 0.42
-                })
-              : new THREE.MeshLambertMaterial({ color: waterCol });
+          cGeo.setAttribute('normal', new THREE.Float32BufferAttribute(norms, 3));
+          cGeo.setAttribute('aShore', new THREE.Float32BufferAttribute(shoreVals, 1));
+          const isTurquoise = this.theme.waterStyle === 'turquoise-sparkle';
+          const cUniforms = THREE.UniformsUtils.merge([
+            THREE.UniformsLib.fog,
+            {
+              uTime: { value: 0 },
+              uDeepColor: { value: new THREE.Color(isNordic ? '#6d879b' : isTurquoise ? p.water : '#1b2c22') },
+              uShallowColor: { value: new THREE.Color(isNordic ? '#8aa3b5' : isTurquoise ? p.waterShallow : p.water) },
+              uSkySheen: { value: new THREE.Color(this.theme.lighting.skyHorizon) },
+              uFresnelBase: { value: isNordic ? 0.34 : isTurquoise ? 0.14 : 0.24 }
+            }
+          ]) as Record<string, THREE.IUniform> & { uTime: { value: number } };
+          this.sparkleWaterUniforms.push(cUniforms);
+          const cMat = new THREE.ShaderMaterial({
+            fog: true,
+            uniforms: cUniforms,
+            vertexShader: `
+              attribute float aShore;
+              varying vec3 vWorldPos;
+              varying vec3 vWorldNorm;
+              varying float vShore;
+              #include <fog_pars_vertex>
+              void main() {
+                vShore = aShore;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                vWorldNorm = normalize(normalMatrix * normal);
+                vec4 mvPosition = viewMatrix * wp;
+                gl_Position = projectionMatrix * mvPosition;
+                #include <fog_vertex>
+              }
+            `,
+            fragmentShader: `
+              uniform float uTime;
+              uniform vec3 uDeepColor;
+              uniform vec3 uShallowColor;
+              uniform vec3 uSkySheen;
+              uniform float uFresnelBase;
+              varying vec3 vWorldPos;
+              varying vec3 vWorldNorm;
+              varying float vShore;
+              #include <fog_pars_fragment>
+              void main() {
+                vec2 p = vWorldPos.xz;
+                float w1 = sin(dot(p, vec2(0.22, 0.11)) + uTime * 1.15);
+                float w2 = sin(dot(p, vec2(-0.14, 0.28)) - uTime * 0.90);
+                float w3 = sin(dot(p, vec2(0.36, -0.25)) + uTime * 1.45);
+                float ripple = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
+                float shimmer = smoothstep(0.75, 0.98, ripple);
+                float shoreRim = smoothstep(0.25, 0.98, vShore);
+                vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                float fresnel = clamp(
+                  uFresnelBase + (1.0 - uFresnelBase) * pow(1.0 - max(dot(viewDir, normalize(vWorldNorm)), 0.0), 2.4),
+                  0.0,
+                  0.82
+                );
+                vec3 baseCol = mix(uDeepColor, uShallowColor, 0.16 + 0.58 * shoreRim + 0.14 * ripple);
+                vec3 col = mix(baseCol, mix(uShallowColor, uSkySheen, 0.65), fresnel * 0.65);
+                col += vec3(0.42, 0.52, 0.58) * shimmer * 0.24;
+                gl_FragColor = vec4(col, 1.0);
+                #include <fog_fragment>
+              }
+            `
+          });
           const creekMesh = new THREE.Mesh(cGeo, cMat);
-          creekMesh.receiveShadow = this.quality === 'high';
           this.activeHoleGroup.add(creekMesh);
         }
         continue;
@@ -3157,20 +3243,27 @@ export class CourseBuilder {
         mesh.position.set(w.x, waterY, w.z);
         this.activeHoleGroup.add(mesh);
       } else if (this.theme.waterStyle === 'turquoise-sparkle') {
-        const uniforms = {
-          uTime: { value: 0 },
-          uDeepColor: { value: new THREE.Color(p.water) },
-          uShallowColor: { value: new THREE.Color(p.waterShallow) },
-          uRadii: { value: new THREE.Vector2(Math.max(4, w.rx), Math.max(4, w.rz)) }
-        };
+        const uniforms = THREE.UniformsUtils.merge([
+          THREE.UniformsLib.fog,
+          {
+            uTime: { value: 0 },
+            uDeepColor: { value: new THREE.Color(p.water) },
+            uShallowColor: { value: new THREE.Color(p.waterShallow) },
+            uRadii: { value: new THREE.Vector2(Math.max(4, w.rx), Math.max(4, w.rz)) }
+          }
+        ]) as Record<string, THREE.IUniform> & { uTime: { value: number } };
         this.sparkleWaterUniforms.push(uniforms);
         const mat = new THREE.ShaderMaterial({
+          fog: true,
           uniforms,
           vertexShader: `
             varying vec2 vLocal;
+            #include <fog_pars_vertex>
             void main() {
               vLocal = vec2(position.x, -position.y);
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
             }
           `,
           fragmentShader: `
@@ -3179,6 +3272,7 @@ export class CourseBuilder {
             uniform vec3 uShallowColor;
             uniform vec2 uRadii;
             varying vec2 vLocal;
+            #include <fog_pars_fragment>
             void main() {
               float rad = clamp(length(vLocal / uRadii), 0.0, 1.15);
               float shoreRim = smoothstep(0.62, 1.02, rad);
@@ -3190,6 +3284,7 @@ export class CourseBuilder {
               vec3 col = mix(uDeepColor, uShallowColor, 0.22 + 0.54 * shoreRim + 0.14 * ripple);
               col += vec3(0.38, 0.48, 0.54) * shimmer * 0.26;
               gl_FragColor = vec4(col, 1.0);
+              #include <fog_fragment>
             }
           `
         });

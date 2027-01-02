@@ -4,6 +4,20 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Einheitliche Wege, glatter Norderney-Teich & Grün-Glättung im Editor
+
+- `[web]` `apps/web/src/scene/PathNetwork.ts`:
+  - Künstliche dunkelgrüne Böschung (`skirtAcc`) für **alle** Wegtypen entfernt (spart zudem 1 Draw-Call im TV-Modus).
+  - Alle 4 Oberflächen nutzen weiches `destination-out`-Alpha-Feathering (`sand`: `34 px`, `lightGravel`: `28 px`, `darkGravel`: `22 px`, `asphalt`: `14 px`), `transparent: true` / `depthWrite: false`, definierte `renderOrder` (`1..4`) und straffere Hang-Anpassung (`MAX_CROSS_SLOPE_CART = 0,20`, `MAX_CROSS_SLOPE_ROAD = 0,11`, `lift = 0,018–0,026`).
+- `[web]` `apps/web/src/scene/CourseBuilder.ts`:
+  - Schräge/große Teiche (`isSlopedCreek`, u. a. `norderney-pond-1`) nutzen feineres Raster (`2,2 m` high / `3,0 m` TV), analytische geglättete Normalen (keine facettierten Dreiecke mehr), exakten Uferabstand (`aShore`) für den flachen Ufersaum sowie animierten Wellen-/Fresnel-Shader mit `fog: true`. `fog: true` auch für flache `turquoise-sparkle`-Teiche ergänzt.
+- `[golf-core]` `[web]` `packages/golf-core/src/course/dortmundCourse.ts`, `apps/web/src/editors/editor/EditorInspector.ts`, `apps/web/src/editors/courseEditor.ts`:
+  - `setRawGreenTerrainPreview` / `getRawGreenTerrainPreview` ergänzt (reiner Editor-A/B-Vergleich ohne JSON-Änderung); `terrainWeight` greift jetzt auch auf Plätzen ohne Heightmap (`castrop`, `dortmund`).
+  - Im Grün-Inspektor neu: Live-Anzeige `Max. Gefälle: X % (Original: Y %)`, Regler `Geländetreue (Original)` (`0–100 %`), Toggle `Original vergleichen` / `Glättung zeigen` (2D + 3D live) und `Auf alle Grüns`.
+- **Checks:** `npm run test:golf` (`198` Carry-Fälle `0 m`, alle 6 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA (`castrop` C1, `sylt` A1, `norderney` Loch 9 Teich-Flyover, `course-editor.html?course=norderney` Grün-Inspektor & Original-Vergleich: `0` Konsolen-/WebGL-Fehler) ✓
+
+---
+
 ## 2027-01-01 — Norderney: Natürliche Sandwege, durchgehende Küstenlinie & neue Plätze in der Mobile-App
 
 - `[web]` `apps/web/src/scene/PathNetwork.ts`:

@@ -791,6 +791,17 @@ function teeDeckDistance(h: HoleDefinition, tee: TeeBox, x: number, z: number): 
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 1.1;
 }
 
+let rawGreenTerrainPreview = false;
+
+/** Editor-only A/B toggle to preview original un-flattened terrain beneath greens. */
+export function setRawGreenTerrainPreview(enabled: boolean): void {
+  rawGreenTerrainPreview = enabled;
+}
+
+export function getRawGreenTerrainPreview(): boolean {
+  return rawGreenTerrainPreview;
+}
+
 /**
  * Smooth macro park height (used for the terrain mesh, Green Grid, camera, and ball physics).
  * Combines base terrain/coastline, course elevationNodes, water basins, bunker bowls, tees, greens,
@@ -834,39 +845,42 @@ export function sampleMacroTerrainHeight(x: number, z: number): number {
     // Green surface + tilt + interior elevationNodes (tiers, crowns, false fronts)
     const g = h.green;
     const gDist = ellipseDist(x, z, g.x, g.z, Math.max(6, g.rx), Math.max(6, g.rz), g.rotation ?? 0);
-    if (hasHeightmap && g.terrainWeight !== undefined) {
-      // Grade only the DEM component. Retain the bunker cuts, terrain edits
-      // and green pins, with a smooth transition beyond the actual fringe.
-      const apron = 22;
-      const radius = Math.max(g.rx, g.rz);
-      if (Math.abs(x - g.x) < radius * 2 + apron && Math.abs(z - g.z) < radius * 2 + apron) {
-        const distance = g.contour && g.contour.length >= 3
-          ? -sdPolygonExact(x, z, getCachedSmoothContour(g.contour))
-          : (gDist - 1) * Math.min(g.rx, g.rz);
-        const t = Math.min(1, 1 - (distance - 1) / apron);
-        if (t > 0) {
-          const center = sampleBaseUndulationHeight(g.x, g.z);
-          const tilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
-          const weight = Math.max(0, Math.min(1, g.terrainWeight));
-          height += t * t * (3 - 2 * t) * (g.elevation + tilt + (center - baseHeight) * (1 - weight));
+    if (!rawGreenTerrainPreview) {
+      if (hasHeightmap && g.terrainWeight !== undefined) {
+        // Grade only the DEM component. Retain the bunker cuts, terrain edits
+        // and green pins, with a smooth transition beyond the actual fringe.
+        const apron = 22;
+        const radius = Math.max(g.rx, g.rz);
+        if (Math.abs(x - g.x) < radius * 2 + apron && Math.abs(z - g.z) < radius * 2 + apron) {
+          const distance = g.contour && g.contour.length >= 3
+            ? -sdPolygonExact(x, z, getCachedSmoothContour(g.contour))
+            : (gDist - 1) * Math.min(g.rx, g.rz);
+          const t = Math.min(1, 1 - (distance - 1) / apron);
+          if (t > 0) {
+            const center = sampleBaseUndulationHeight(g.x, g.z);
+            const tilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
+            const weight = Math.max(0, Math.min(1, g.terrainWeight));
+            height += t * t * (3 - 2 * t) * (g.elevation + tilt + (center - baseHeight) * (1 - weight));
+          }
         }
-      }
-    } else if (hasHeightmap) {
-      if (gDist < 1.35) {
-        const blend = Math.max(0, 1 - Math.max(0, gDist - 0.9) / 0.45);
+      } else if (hasHeightmap) {
+        if (gDist < 1.35) {
+          const blend = Math.max(0, 1 - Math.max(0, gDist - 0.9) / 0.45);
+          const smooth = blend * blend * (3 - 2 * blend);
+          const localTilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
+          height += (0.10 + 0.35 * localTilt) * smooth;
+        }
+      } else if (gDist < 1.9) {
+        const blend = Math.max(0, 1 - Math.max(0, gDist - 1.05) / 0.85);
         const smooth = blend * blend * (3 - 2 * blend);
         const localTilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
-        height += (0.10 + 0.35 * localTilt) * smooth;
+        const greenBase = sampleBaseUndulationHeight(g.x, g.z) + sumCourseAndHoleNodes(g.x, g.z, h);
+        const targetGreenY =
+          (isCoastal ? greenBase + Math.max(0.25, g.elevation) : Math.max(0.75, greenBase + Math.max(0.35, g.elevation))) +
+          localTilt;
+        const flatten = g.terrainWeight !== undefined ? 1 - Math.max(0, Math.min(1, g.terrainWeight)) : 1;
+        height = height * (1 - smooth * flatten) + targetGreenY * smooth * flatten;
       }
-    } else if (gDist < 1.9) {
-      const blend = Math.max(0, 1 - Math.max(0, gDist - 1.05) / 0.85);
-      const smooth = blend * blend * (3 - 2 * blend);
-      const localTilt = (x - g.x) * g.slopeX + (z - g.z) * g.slopeZ;
-      const greenBase = sampleBaseUndulationHeight(g.x, g.z) + sumCourseAndHoleNodes(g.x, g.z, h);
-      const targetGreenY =
-        (isCoastal ? greenBase + Math.max(0.25, g.elevation) : Math.max(0.75, greenBase + Math.max(0.35, g.elevation))) +
-        localTilt;
-      height = height * (1 - smooth) + targetGreenY * smooth;
     }
     if (g.elevationNodes) {
       for (const node of g.elevationNodes) {

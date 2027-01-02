@@ -4,6 +4,7 @@ import {
   getAvailableCourses,
   getOvalPoint,
   getPinPosition,
+  getRawGreenTerrainPreview,
   invalidateCoastlineCache,
   invalidateContourCache,
   listAssetsByCategory,
@@ -13,6 +14,7 @@ import {
   sampleTerrainNormal,
   setActiveCourse,
   setActiveCourseData,
+  setRawGreenTerrainPreview,
   type CourseDefinition,
   type ElevationNode,
   type HoleDefinition,
@@ -569,6 +571,12 @@ class CourseEditorApp {
         this.camX = pt.x;
         this.camZ = pt.z;
         this.preview.setFocus(pt);
+        this.scheduleMapRedraw();
+      },
+      onToggleRawGreenPreview: () => {
+        setRawGreenTerrainPreview(!getRawGreenTerrainPreview());
+        this.preview.rebuildActiveHoleOnly(this.hole);
+        this.renderInspector();
         this.scheduleMapRedraw();
       },
       getElevationList: (s) => this.getElevationList(s)

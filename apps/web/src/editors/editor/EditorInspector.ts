@@ -2,12 +2,16 @@ import {
   getAssetDef,
   getAssetParamValue,
   getPinPosition,
+  getRawGreenTerrainPreview,
   getSurfaceLabelDe,
   invalidateCoastlineCache,
   invalidateContourCache,
   listAssetsByCategory,
+  pointInPolygon,
   resolveZoneAssetId,
+  sampleMacroTerrainHeight,
   setRaceTrackConfig,
+  setRawGreenTerrainPreview,
   type CourseDefinition,
   type ElevationNode,
   type GameQuality,
@@ -32,7 +36,44 @@ export interface InspectorCallbacks {
   onDuplicate: () => void;
   onDelete: () => void;
   onFocusPoint: (pt: Vec2) => void;
+  onToggleRawGreenPreview?: () => void;
   getElevationList: (scope: 'course' | 'hole' | 'green') => ElevationNode[];
+}
+
+function measureGreenMaxSlopePct(hole: HoleDefinition): { current: number; raw: number } {
+  const g = hole.green;
+  const rx = Math.max(5, g.rx);
+  const rz = Math.max(5, g.rz);
+  const sampleMax = () => {
+    let maxSlope = 0;
+    const step = 2;
+    const eps = 1;
+    for (let dx = -rx; dx <= rx; dx += step) {
+      for (let dz = -rz; dz <= rz; dz += step) {
+        const px = g.x + dx;
+        const pz = g.z + dz;
+        const inside = g.contour && g.contour.length >= 3
+          ? pointInPolygon(px, pz, g.contour)
+          : (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz) <= 0.92;
+        if (!inside) continue;
+        const gx = (sampleMacroTerrainHeight(px + eps, pz) - sampleMacroTerrainHeight(px - eps, pz)) / (2 * eps);
+        const gz = (sampleMacroTerrainHeight(px, pz + eps) - sampleMacroTerrainHeight(px, pz - eps)) / (2 * eps);
+        const s = Math.hypot(gx, gz) * 100;
+        if (s > maxSlope) maxSlope = s;
+      }
+    }
+    return maxSlope;
+  };
+  const prev = getRawGreenTerrainPreview();
+  try {
+    setRawGreenTerrainPreview(false);
+    const current = sampleMax();
+    setRawGreenTerrainPreview(true);
+    const raw = sampleMax();
+    return { current, raw };
+  } finally {
+    setRawGreenTerrainPreview(prev);
+  }
 }
 
 function movePointGroup(points: Vec2[], axis: keyof Vec2, delta: number): void {
@@ -512,10 +553,56 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
     addActionRow({ canDuplicate: true, canDelete: true, deleteLabel: 'Wasser löschen (Entf)' });
   } else if (sel.kind === 'green') {
     title.textContent = `Loch ${hole.number} · Grün`;
+    const isRawPreview = getRawGreenTerrainPreview();
+    const slopes = measureGreenMaxSlopePct(hole);
+    const curPct = slopes.current.toFixed(1).replace('.', ',');
+    const rawPct = slopes.raw.toFixed(1).replace('.', ',');
+    if (isRawPreview) {
+      addInfo(`Original-Ansicht aktiv (ohne Glättung — nicht gespeichert) · Gefälle: ${rawPct} %`, 'warn');
+    } else {
+      addInfo(
+        `Max. Gefälle: ${curPct} % (Original: ${rawPct} %)`,
+        slopes.current <= 6 ? 'ok' : slopes.current <= 10 ? 'neutral' : 'warn'
+      );
+    }
     addPosition(hole.green, '', 'hole', (axis, d) => movePointGroup(hole.green.contour ?? [], axis, d));
     addNumber('Höhe (m)', hole.green.elevation, 0.1, (v) => { hole.green.elevation = v; });
     addNumber('Neigung X', hole.green.slopeX, 0.005, (v) => { hole.green.slopeX = v; });
     addNumber('Neigung Z', hole.green.slopeZ, 0.005, (v) => { hole.green.slopeZ = v; });
+    const currentTw = hole.green.terrainWeight !== undefined ? hole.green.terrainWeight : (course.heightmap ? 1 : 0);
+    addSlider(
+      'Geländetreue (Original)',
+      Math.round(currentTw * 100),
+      0,
+      100,
+      1,
+      ' %',
+      (pct) => {
+        hole.green.terrainWeight = Number((pct / 100).toFixed(2));
+      },
+      'hole'
+    );
+    const gRow = document.createElement('div');
+    gRow.className = 'btn-row';
+    if (cb.onToggleRawGreenPreview) {
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.textContent = isRawPreview ? 'Glättung zeigen' : 'Original vergleichen';
+      toggleBtn.addEventListener('click', () => cb.onToggleRawGreenPreview?.());
+      gRow.appendChild(toggleBtn);
+    }
+    const applyAllBtn = document.createElement('button');
+    applyAllBtn.type = 'button';
+    applyAllBtn.textContent = 'Auf alle Grüns';
+    applyAllBtn.addEventListener('click', () => {
+      const tw = hole.green.terrainWeight !== undefined ? hole.green.terrainWeight : (course.heightmap ? 1 : 0);
+      for (const h of course.holes) {
+        h.green.terrainWeight = tw;
+      }
+      cb.onMutate(`Geländetreue (${Math.round(tw * 100)} %) auf alle Grüns angewendet`, 'course');
+    });
+    gRow.appendChild(applyAllBtn);
+    container.appendChild(gRow);
     if (hole.green.contour) {
       addContourTools(hole.green.contour, true, () => invalidateContourCache(hole.green.contour!), 'hole', (next) => {
         hole.green.contour = next;
