@@ -588,6 +588,8 @@ class CastGameBridge extends ChangeNotifier {
       courseId = 'morsum';
     } else if (courseName.contains('Norderney')) {
       courseId = 'norderney';
+    } else if (courseName.contains('Westerwinkel')) {
+      courseId = 'westerwinkel';
     } else if (courseName.contains('Sylt')) {
       courseId = 'sylt';
     } else if (courseName.contains('Pebble')) {

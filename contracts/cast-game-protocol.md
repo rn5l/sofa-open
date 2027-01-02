@@ -54,9 +54,9 @@ Unabhängig von `golfGame`/`golfPreview`:
 |---|---|---|
 | `revision` | `number` | Pflichtfeld, `Number.isSafeInteger(revision) && revision >= 0` |
 | `turnId` | `number` | Zug-Zähler für `state` und `shot` zur Verhinderung veralteter Pakete |
-| `hole` | `number` | Ziel-Loch (1–9 Dortmund/Norderney, 1–18 Pebble Beach/Sylt/Morsum, 1–27 Castrop) bei `start`, `selectHole`, `reset` |
+| `hole` | `number` | Ziel-Loch (1–9 Dortmund/Norderney, 1–18 Pebble Beach/Sylt/Morsum/Westerwinkel, 1–27 Castrop) bei `start`, `selectHole`, `reset` |
 | `players` | `number` | Spielerzahl `1..8` |
-| `course` | String | Optional bei `start` (sowie `golfPreview` `reset`), Standard `dortmund`. Werte: `dortmund` (9, Par 33), `castrop` (27, Par 107; `A1–C9`, Standardlänge 18), `pebble-beach` (18, Par 72), `sylt` (18, Par 73; `B1–B9`, `A1–A9`), `morsum` (18, Par 72), `norderney` (9, Par 36). Im Snapshot wird zusätzlich `courseId` mitgeliefert. Bei `restore` bestimmt der Spielstand den Platz. |
+| `course` | String | Optional bei `start` (sowie `golfPreview` `reset`), Standard `dortmund`. Werte: `dortmund` (9, Par 33), `castrop` (27, Par 107; `A1–C9`, Standardlänge 18), `pebble-beach` (18, Par 72), `sylt` (18, Par 73; `B1–B9`, `A1–A9`), `morsum` (18, Par 72), `norderney` (9, Par 36), `westerwinkel` (18, Par 72). Im Snapshot wird zusätzlich `courseId` mitgeliefert. Bei `restore` bestimmt der Spielstand den Platz. |
 | `roundLength` | `3 / 6 / 9 / 18` | Bei `start` ab Startloch, zyklisch über das Platzende hinweg. Ohne Angabe bleibt die bisherige Platzfolge erhalten. |
 | `music` | `boolean` | Hintergrundmusik bei `start`, `restore` oder `music` |
 | `checkpoint` | `object` | Pflicht bei `restore`, Format unten |

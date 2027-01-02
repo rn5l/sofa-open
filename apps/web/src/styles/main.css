@@ -49,6 +49,7 @@ body {
 .hud-root button,
 .hud-root select,
 .hud-root input,
+.hud-club-pill,
 .drag-swing-pad,
 .game-dialog,
 .hole-complete-card {
@@ -685,7 +686,8 @@ body.tv-mode .hc-tv-hint {
   background: var(--hud-bg-strong);
   color: var(--hud-text);
   padding: 0;
-  inline-size: min(92vw, 480px);
+  inline-size: min(92vw, 520px);
+  overflow: hidden;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58);
 }
 
@@ -710,13 +712,17 @@ body.tv-mode .hc-tv-hint {
 .dialog-body {
   padding: 16px 20px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   max-block-size: 74vh;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
 .menu-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 9px;
   padding-top: 10px;
   border-top: 1px solid rgba(128, 145, 138, 0.2);
@@ -899,7 +905,7 @@ body.tv-mode .hc-tv-hint {
 
 .quick-tools-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -930,15 +936,19 @@ body.tv-mode .hc-tv-hint {
 
 .form-row {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 132px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
+  min-width: 0;
   font-size: 0.88rem;
   font-weight: 600;
 }
 
 .form-row select {
-  padding: 7px 10px;
+  min-width: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  padding: 7px 28px 7px 10px;
   border-radius: 9px;
   border: 1px solid rgba(128, 145, 138, 0.35);
   background: #14362f;

@@ -108,6 +108,7 @@ void main() {
     expect(find.text('Marine Golf Club Sylt'), findsOneWidget);
     expect(find.text('Golfclub Morsum auf Sylt'), findsOneWidget);
     expect(find.text('Golf-Club Norderney'), findsOneWidget);
+    expect(find.text('Golfclub Wasserschloss Westerwinkel'), findsOneWidget);
 
     // Select Sylt -> defaults to 18 holes & labels B1..B9 / A1..A9
     await tester.ensureVisible(find.text('Marine Golf Club Sylt'));
@@ -142,6 +143,12 @@ void main() {
       'roundStart': 1, 'holeCount': 9, 'hole': 1, 'roundHole': 1,
     });
     expect(tv.courseId, 'norderney');
+    tv.acceptGameMessage({
+      'golfGame': 1, 'type': 'state', 'turnId': 6, 'readyForShot': true,
+      'courseHoleCount': 18, 'courseName': 'Golfclub Wasserschloss Westerwinkel',
+      'roundStart': 1, 'holeCount': 18, 'hole': 1, 'roundHole': 1,
+    });
+    expect(tv.courseId, 'westerwinkel');
   });
 
 

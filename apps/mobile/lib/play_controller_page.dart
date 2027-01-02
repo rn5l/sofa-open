@@ -95,6 +95,12 @@ class _PlayControllerPageState extends State<PlayControllerPage>
     (id: 'sylt', name: 'Marine Golf Club Sylt', holes: 18, par: 73),
     (id: 'morsum', name: 'Golfclub Morsum auf Sylt', holes: 18, par: 72),
     (id: 'norderney', name: 'Golf-Club Norderney', holes: 9, par: 36),
+    (
+      id: 'westerwinkel',
+      name: 'Golfclub Wasserschloss Westerwinkel',
+      holes: 18,
+      par: 72,
+    ),
   ];
   var _course = _courses.first;
   static String _holeLabel(int number, String courseId) {

@@ -45,6 +45,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Westerwinkel in Mobile-App & Cast-Protokoll + Desktop-Einstellungsdialog ohne horizontalen Überlauf
+
+- `[mobile]` `[web]` `[protocol]` `apps/mobile/lib/play_controller_page.dart`, `apps/mobile/lib/cast_game_bridge.dart`, `apps/mobile/test/play_controller_test.dart`, `apps/web/public/golf-cast.js`, `contracts/cast-game-protocol.md`:
+  - **Golfclub Wasserschloss Westerwinkel** (`westerwinkel`, 18 Loch, Par 72) in der App-Kursauswahl, im Cast-Display-Namen, im Fallback-Mapping und in der Protokolldoku ergänzt.
+- `[web]` `apps/web/src/styles/main.css`:
+  - Horizontalen Überlauf im Desktop-Einstellungsdialog (`#menu-dialog` / `.dialog-body`) bei langen Platznamen behoben: `grid-template-columns: minmax(0, 1fr)` / `132px minmax(0, 1fr)`, `min-width: 0`, `overflow-x: hidden`, `inline-size: min(92vw, 520px)` und `padding-inline-end: 28px` für den nativen Dropdown-Pfeil.
+- **Checks:** `cd apps/mobile && flutter analyze && flutter test` (`53/53`, keine Issues) ✓ · `npm run test:golf` (`234` Carry-Fälle `0 m`, alle 7 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA (`play.html?course=westerwinkel&hole=1`, `#menu-dialog`: `0` überlaufende Elemente, `0` Konsolenfehler) ✓
+
+---
+
 ## 2027-01-02 — Einheitliche Teich-Einbettung (alle Plätze) & Westerwinkel-Feinschliff (Felder, Wege, Driving Range, Wälder)
 
 - `[golf-core]` `[web]` `packages/golf-core/src/course/terrain.ts`, `apps/web/src/scene/CourseBuilder.ts`:

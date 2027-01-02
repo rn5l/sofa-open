@@ -15,6 +15,7 @@ function createGolfPreview(castContext, namespace) {
     if (courseId === 'sylt') return 'Marine Golf Club Sylt';
     if (courseId === 'morsum') return 'Golfclub Morsum auf Sylt';
     if (courseId === 'norderney') return 'Golf-Club Norderney';
+    if (courseId === 'westerwinkel') return 'Golfclub Wasserschloss Westerwinkel';
     return '';
   }
 
