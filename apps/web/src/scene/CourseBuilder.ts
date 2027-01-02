@@ -12,6 +12,7 @@ import {
   getOvalPoint,
   getPinPosition,
   getTeePosition,
+  isSlopedWaterBody,
   isWoodlandAssetId,
   ovalNormalizedRadius,
   pointInPolygon,
@@ -2059,7 +2060,11 @@ export class CourseBuilder {
       uColGreenB: { value: new THREE.Color(p.greenB) },
       uColBunker: { value: new THREE.Color(p.bunker) },
       uColBunkerEdge: { value: new THREE.Color(p.bunkerEdge) },
-      uColWaterBed: { value: new THREE.Color(p.waterShallow) },
+      uColWaterBed: {
+        value: this.theme.waterStyle === 'turquoise-sparkle'
+          ? new THREE.Color(p.waterShallow).lerp(new THREE.Color('#27434b'), 0.65)
+          : new THREE.Color(p.waterShallow)
+      },
       uColSandTrack: { value: new THREE.Color(p.sandTrack) },
       uHasRaceTrack: { value: env?.raceTrack ? 1.0 : 0.0 },
       uRaceTrack: {
@@ -2283,7 +2288,7 @@ export class CourseBuilder {
           float greenMask = max(smoothstep(0.76, 0.82, sp.g), sdfGreen * edgeWeight);
           float bunkerMask = max(smoothstep(0.47, 0.53, sp.b), sdfBunker * edgeWeight);
           float bunkerLip = max(smoothstep(0.42, 0.48, sp.b) * (1.0 - smoothstep(0.49, 0.54, sp.b)), sdfBunkerLip * edgeWeight);
-          float waterBedMask = max(smoothstep(0.20, 0.74, sp.a), sdfWater * inSdf);
+          float waterBedMask = max(smoothstep(0.45, 0.88, sp.a), sdfWater * inSdf);
 
           // Soft velvety park rough variation + unplayable deep rough islands
           vec3 groundMap = texture2D(uDeepRoughMap, clamp(splatUv, vec2(0.001), vec2(0.999))).rgb;
@@ -2947,20 +2952,10 @@ export class CourseBuilder {
         Math.hypot(w.x - activeTee.x, w.z - activeTee.z) < 120;
       const shape = new THREE.Shape();
       let sampledContour: Vec2[] | null = null;
-      let isSlopedCreek = false;
-      let minRimT = Infinity;
-      let maxRimT = -Infinity;
+      const isSlopedCreek = isSlopedWaterBody(w.rx, w.rz);
       if (w.contour && w.contour.length >= 3) {
         const sampled = sampleOrganicContour(w.contour, 6);
         sampledContour = sampled;
-        // Check actual carved rim height (sampleMacroTerrainHeight), NOT raw uncarved terrain,
-        // so flat basin ponds (e.g. Norderney, Morsum, Dortmund, Castrop A1) stay perfectly level!
-        for (let i = 0; i < sampled.length; i++) {
-          const rimY = sampleMacroTerrainHeight(sampled[i].x, sampled[i].z);
-          if (rimY < minRimT) minRimT = rimY;
-          if (rimY > maxRimT) maxRimT = rimY;
-        }
-        isSlopedCreek = Math.max(w.rx, w.rz) > 45 || maxRimT - minRimT > 0.35;
 
         // Compute signed area so outward edge normal points outside regardless of CW/CCW contour winding
         let area2 = 0;
@@ -3164,10 +3159,8 @@ export class CourseBuilder {
       }
 
       const geo = new THREE.ShapeGeometry(shape);
-      // Keep flat ponds tucked cleanly below their carved bank rim so water never floats above the edge
-      const waterY = Number.isFinite(minRimT)
-        ? Math.min(pondWaterLevel(w.x, w.z), minRimT - 0.05)
-        : pondWaterLevel(w.x, w.z);
+      // Match `carvePond()`'s exact level water surface so flat ponds & moats sit seamlessly inside their carved bank rim.
+      const waterY = pondWaterLevel(w.x, w.z) - 0.02;
 
       if (isNearActive && this.theme.waterStyle === 'mirror-reflector' && this.quality === 'high') {
         const rtSize = 512;
@@ -3287,14 +3280,14 @@ export class CourseBuilder {
             #include <fog_pars_fragment>
             void main() {
               float rad = clamp(length(vLocal / uRadii), 0.0, 1.15);
-              float shoreRim = smoothstep(0.62, 1.02, rad);
+              float shoreRim = smoothstep(0.55, 1.05, rad);
               float w1 = sin(dot(vLocal, vec2(0.18, 0.09)) + uTime * 1.15);
               float w2 = sin(dot(vLocal, vec2(-0.11, 0.24)) - uTime * 0.9);
               float w3 = sin(dot(vLocal, vec2(0.31, -0.22)) + uTime * 1.4);
               float ripple = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
               float shimmer = smoothstep(0.76, 0.98, ripple);
-              vec3 col = mix(uDeepColor, uShallowColor, 0.22 + 0.54 * shoreRim + 0.14 * ripple);
-              col += vec3(0.38, 0.48, 0.54) * shimmer * 0.26;
+              vec3 col = mix(uDeepColor, uShallowColor, 0.14 + 0.24 * shoreRim + 0.12 * ripple);
+              col += vec3(0.38, 0.48, 0.54) * shimmer * 0.22;
               gl_FragColor = vec4(col, 1.0);
               #include <fog_fragment>
             }

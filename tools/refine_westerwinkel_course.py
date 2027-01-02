@@ -609,59 +609,123 @@ def main() -> int:
         water_count += 1
     print(f"Added {water_count} water zones (moats & ponds)")
 
-    # 2. Putting green next to Clubhouse (G4 at 1147, 683) + Driving Range & short game area
+    # 2. Putting green next to Clubhouse (G4 at 1147, 683) + exact Driving Range & short game area
     shared_zones.append({
         "id": "ww-putting-green",
         "surface": "green",
         "asset": "play_surface",
         "elevation": 0.10,
-        "contour": ellipse_contour(1147, 683, 14.0, 14.0, 0.0, 18),
+        "contour": ellipse_contour(1147, 683, 12.5, 12.5, 0.0, 18),
     })
+    dr_px = [
+        (1142, 278), (1338, 250), (1358, 368), (1345, 425),
+        (1282, 502), (1222, 535), (1180, 500), (1142, 422),
+    ]
     shared_zones.append({
         "id": "ww-driving-range",
         "surface": "driving_range",
         "asset": "play_surface",
-        "contour": [
-            pt_w(1080, 290),
-            pt_w(1250, 250),
-            pt_w(1285, 435),
-            pt_w(1160, 480),
-            pt_w(1095, 415),
-        ],
+        "contour": [pt_w(px, py) for px, py in dr_px],
     })
-    # Protect range, putting green, castle & garden island from forest fill
+    # Build pixel mask for Driving Range so trees/woods never spawn inside it
+    dr_img = Image.new("L", (MAP_W, MAP_H), 0)
+    ImageDraw.Draw(dr_img).polygon(dr_px, fill=1)
+    play_keepout |= np.array(dr_img, dtype=bool)
+    # Protect putting green, clubhouse/office & castle/garden island from forest fill
     for px0, py0, px1, py1 in [
-        (1070, 240, 1295, 515),  # driving range
-        (1100, 620, 1220, 820),  # clubhouse/office/putting green
-        (1200, 725, 1560, 1110), # castle + courtyard + formal garden
+        (1122, 650, 1185, 775),   # clubhouse/office/putting green
+        (1200, 725, 1560, 1110),  # castle + courtyard + formal garden
     ]:
         play_keepout[py0:py1, px0:px1] = True
 
-    # 3. Extract major dense woodlands directly from satellite dark-green canopy pixels
+    # 3. Exact surrounding Münsterland farmland fields (traced directly from satellite quadrants)
+    field_defs: list[tuple[str, str, list[tuple[int, int]]]] = [
+        ("ww-field-west-n", "field_grain", [(506, 676), (620, 412), (762, 342), (826, 404), (626, 756)]),
+        ("ww-field-west-green", "field_meadow", [(632, 760), (835, 410), (888, 396), (924, 520), (968, 692), (732, 836)]),
+        ("ww-field-west-m", "field_hay", [(760, 868), (976, 704), (1026, 770), (828, 940)]),
+        ("ww-field-west-s", "field_grain", [(520, 1085), (710, 995), (998, 968), (1035, 1102), (558, 1126)]),
+        ("ww-field-sw-mid", "field_hay", [(645, 1326), (1120, 1330), (1135, 1468), (850, 1462)]),
+        ("ww-field-east-n", "field_grain", [(2410, 162), (2635, 142), (2825, 488), (2595, 695), (2428, 432), (2500, 348)]),
+        ("ww-field-east-m", "field_grain", [(2655, 1030), (2945, 978), (2995, 1175), (2710, 1272)]),
+        ("ww-field-east-s", "field_grain", [(2435, 1378), (2725, 1295), (2845, 1595), (2565, 1690)]),
+        ("ww-field-se-hay", "field_hay", [(2285, 1545), (2418, 1420), (2542, 1692), (2355, 1745)]),
+    ]
+    field_mask_img = Image.new("L", (MAP_W, MAP_H), 0)
+    field_dr = ImageDraw.Draw(field_mask_img)
+    for fid, fasset, pts in field_defs:
+        field_dr.polygon(pts, fill=1)
+        shared_zones.append({
+            "id": fid,
+            "surface": "kulisse",
+            "asset": fasset,
+            "contour": [pt_w(px, py) for px, py in pts],
+        })
+    field_keepout = binary_dilation(np.array(field_mask_img, dtype=bool), iterations=6)
+
+    # Paths traced precisely from satellite quadrants (defined before woodland keepout so trees stay clear)
+    paths_px: list[tuple[str, str, float, list[tuple[float, float]]]] = [
+        ("ww-a1-motorway", "asphalt", 16.0, [
+            (480, 260), (800, 232), (1100, 206), (1450, 178),
+            (1800, 154), (2200, 128), (2650, 102), (3000, 84),
+        ]),
+        ("ww-road-st-georgs", "asphalt", 4.6, [
+            (845, 1152), (1125, 1138), (1165, 1105), (1182, 1020), (1192, 950),
+            (1222, 932), (1380, 916), (1580, 895), (1620, 888), (1850, 862),
+            (2140, 835), (2382, 818), (2550, 738), (2740, 595), (2875, 498),
+        ]),
+        ("ww-road-north", "asphalt", 4.2, [
+            (1442, 145), (1446, 200), (1460, 300), (1492, 450),
+            (1532, 600), (1576, 750), (1618, 888),
+        ]),
+        ("ww-road-k54", "asphalt", 4.8, [
+            (2615, 96), (2710, 290), (2815, 460), (2920, 575),
+        ]),
+        ("ww-path-clubhouse", "gravel", 3.4, [
+            (1192, 950), (1184, 830), (1178, 740), (1185, 675), (1175, 610),
+            (1220, 592), (1280, 590), (1375, 582), (1450, 622),
+        ]),
+        ("ww-path-range", "gravel", 2.4, [
+            (1185, 675), (1160, 635), (1145, 585), (1135, 520),
+        ]),
+        ("ww-path-halfway", "gravel", 2.4, [
+            (1905, 548), (1968, 578), (2015, 612), (2068, 596),
+            (2165, 650), (2310, 725), (2430, 795),
+        ]),
+        ("ww-path-back9", "gravel", 2.2, [
+            (1432, 1280), (1462, 1345), (1505, 1392), (1558, 1340),
+            (1625, 1330), (1685, 1318), (1742, 1295),
+        ]),
+    ]
+    paths: list[dict[str, Any]] = [
+        {"id": pid, "surface": surf, "width": w, "points": [pt_w(px, py) for px, py in pts]}
+        for pid, surf, w, pts in paths_px
+    ]
+    path_mask_img = Image.new("L", (MAP_W, MAP_H), 0)
+    path_dr = ImageDraw.Draw(path_mask_img)
+    for _pid, _surf, w_m, pts in paths_px:
+        pw = max(6, int(round(w_m / SCALE * 2.0 + 10)))
+        path_dr.line(pts, fill=1, width=pw)
+    path_keepout = np.array(path_mask_img, dtype=bool)
+
+    # 4. Extract major dense woodlands directly from satellite dark-green canopy pixels
     sat_f = sat.astype(np.float32)
     lum = 0.299 * sat_f[:, :, 0] + 0.587 * sat_f[:, :, 1] + 0.114 * sat_f[:, :, 2]
     sat_green_dom = (sat_f[:, :, 1] - sat_f[:, :, 0] > 4) & (sat_f[:, :, 1] - sat_f[:, :, 2] > 6)
     dark_canopy = sat_green_dom & (lum < 62.0)
-    # Dilate keepout so forests never encroach onto fairways, greens, tees, bunkers, or moats
-    keep_buf = binary_dilation(play_keepout, iterations=12)
-    # Also exclude A1 motorway strip near top
-    for x in range(MAP_W):
-        ay = int(round(-0.080546 * x + 303.06))
-        keep_buf[max(0, ay - 26) : min(MAP_H, ay + 26), x] = True
-    # Only inside playable bounds (leave outer edges crisp for agricultural fields)
+    keep_buf = binary_dilation(play_keepout, iterations=10) | field_keepout | path_keepout
     forest_raw = valid & dark_canopy & ~keep_buf
-    forest_raw = binary_closing(forest_raw, iterations=4)
-    forest_raw = binary_opening(forest_raw, iterations=4)
+    forest_raw = binary_closing(forest_raw, iterations=3)
+    forest_raw = binary_opening(forest_raw, iterations=3)
     forest_raw = binary_fill_holes(forest_raw)
     lbl_fr, n_fr = label(forest_raw)
     wood_count = 0
     for i in range(1, n_fr + 1):
         ys, xs = np.where(lbl_fr == i)
-        if len(xs) < 900:
+        if len(xs) < 620:
             continue
         x0, x1, y0, y1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
         sub = (lbl_fr[y0 : y1 + 1, x0 : x1 + 1] == i)
-        w_c = trace_component_world(sub, x0, y0, eps_px=4.5, smooth_iters=1, max_pts=48)
+        w_c = trace_component_world(sub, x0, y0, eps_px=4.0, smooth_iters=1, max_pts=48)
         if len(w_c) < 4:
             continue
         shared_zones.append({
@@ -674,85 +738,11 @@ def main() -> int:
         wood_count += 1
     print(f"Added {wood_count} extracted woodland zones")
 
-    # 4. Surrounding Münsterland farmland fields (distinct warm grain/hay/meadow patches matching satellite)
-    field_defs = [
-        ("ww-field-west-n", "field_grain", [(580, 420), (880, 320), (960, 620), (680, 740)]),
-        ("ww-field-west-m", "field_hay", [(520, 770), (860, 680), (940, 860), (620, 960)]),
-        ("ww-field-west-s", "field_grain", [(580, 980), (1090, 960), (1120, 1140), (660, 1180)]),
-        ("ww-field-east-n", "field_grain", [(2480, 180), (2880, 160), (2980, 560), (2620, 690)]),
-        ("ww-field-east-m", "field_hay", [(2720, 1280), (3050, 1160), (3180, 1520), (2840, 1680)]),
-        ("ww-field-nw", "field_meadow", [(280, 380), (540, 310), (640, 680), (360, 780)]),
-    ]
-    for fid, fasset, pts in field_defs:
-        shared_zones.append({
-            "id": fid,
-            "surface": "kulisse",
-            "asset": fasset,
-            "contour": [pt_w(px, py) for px, py in pts],
-        })
-
     # Clean internal helper keys from holes
     for h in holes_out:
         h.pop("_dir", None)
         h.pop("_g_px", None)
         h.pop("_ty_px", None)
-
-    # Paths: A1 motorway (north edge), Horn-St.-Georgsstiege, K54, castle approach, parking & cart paths
-    paths: list[dict[str, Any]] = [
-        # A1 / E37 motorway running along the north/left edge
-        {
-            "id": "ww-a1-motorway",
-            "surface": "asphalt",
-            "width": 16.0,
-            "points": [pt_w(x, -0.080546 * x + 303.06) for x in (200, 700, 1200, 1700, 2200, 2700, 3200)],
-        },
-        # Horn-St.-Georgsstiege (west-east main lane through south side of castle moat)
-        {
-            "id": "ww-road-st-georgs",
-            "surface": "asphalt",
-            "width": 4.8,
-            "points": [pt_w(px, py) for px, py in [
-                (850, 1150), (1120, 1135), (1165, 950), (1215, 932), (1380, 916),
-                (1580, 898), (1860, 868), (2180, 836), (2420, 800), (2660, 675), (2880, 500),
-            ]],
-        },
-        # North-south road past clubhouse / bridge over A1
-        {
-            "id": "ww-road-north",
-            "surface": "asphalt",
-            "width": 4.6,
-            "points": [pt_w(px, py) for px, py in [
-                (1438, 172), (1490, 420), (1565, 680), (1630, 892),
-            ]],
-        },
-        # Castle approach & clubhouse gravel road
-        {
-            "id": "ww-path-clubhouse",
-            "surface": "gravel",
-            "width": 3.8,
-            "points": [pt_w(px, py) for px, py in [
-                (1170, 940), (1182, 825), (1192, 745), (1188, 665), (1240, 560), (1360, 495), (1460, 360),
-            ]],
-        },
-        # Gravel path east across H8 / Halfway House
-        {
-            "id": "ww-path-halfway",
-            "surface": "gravel",
-            "width": 2.6,
-            "points": [pt_w(px, py) for px, py in [
-                (1980, 540), (2060, 595), (2175, 645), (2330, 725), (2460, 780),
-            ]],
-        },
-        # Cart path H10-H13
-        {
-            "id": "ww-path-back9",
-            "surface": "gravel",
-            "width": 2.4,
-            "points": [pt_w(px, py) for px, py in [
-                (1520, 1280), (1580, 1340), (1665, 1330), (1735, 1320), (1755, 1180),
-            ]],
-        },
-    ]
 
     # Structures: Iconic Schloss Westerwinkel, Vorburg/Verwaltung, Clubhaus, Büro, Halfway, Shelters, Bridges!
     def st(sid: str, kind: str, px: float, py: float, yaw_deg: float = 0.0, scale: float = 1.0, **extra: Any) -> dict[str, Any]:
@@ -791,25 +781,27 @@ def main() -> int:
             "height": 1.6,
             "points": [pt_w(1134, 494), pt_w(1148, 514), pt_w(1168, 512)],
         },
-        # Driving range target flags
-        st("ww-dr-flag-1", "practice_flag", 1150, 350),
-        st("ww-dr-flag-2", "practice_flag", 1195, 330),
-        st("ww-dr-flag-3", "practice_flag", 1230, 385),
-        st("ww-dr-flag-4", "practice_flag", 1185, 420),
+        # Driving range target flags (placed cleanly on the real east range triangle)
+        st("ww-dr-flag-1", "practice_flag", 1190, 316),
+        st("ww-dr-flag-2", "practice_flag", 1265, 305),
+        st("ww-dr-flag-3", "practice_flag", 1248, 398),
+        st("ww-dr-flag-4", "practice_flag", 1295, 435),
     ]
 
-    # Parkland specimen trees (scattered oaks/beeches across open parkland corridors, kept clear of fairways/greens/moats)
+    # Parkland specimen trees & avenues (oaks/beeches placed directly from satellite reference)
     trees: list[dict[str, Any]] = []
     rng = np.random.default_rng(20270102)
-    # Candidate parkland avenues & open spaces
     tree_spots_px = [
-        # West avenue along castle approach
-        *[(1192, y) for y in range(610, 960, 26)],
-        *[(1174, y) for y in range(770, 960, 28)],
-        # South edge of driving range
-        *[(x, 512) for x in range(1140, 1290, 28)],
-        # Avenue along Horn-St.-Georgsstiege
-        *[(x, 892) for x in range(1520, 2120, 48)],
+        # West avenue along castle approach & parking
+        *[(1200, y) for y in range(720, 930, 30)],
+        # Characteristic north-south avenue along the road past Hole 1/2/9
+        *[(1448 + int((y - 230) * 0.24), y) for y in range(240, 860, 42)],
+        # Row separating Driving Range from Hole 1 fairway
+        (1348, 310), (1358, 345), (1362, 382), (1354, 418), (1336, 452),
+        # Tree row along west side of Driving Range (alongside H18)
+        (1134, 340), (1136, 378), (1142, 415), (1152, 452), (1162, 488),
+        # Avenue along Horn-St.-Georgsstiege east of castle
+        *[(x, 895 - int((x - 1650) * 0.11)) for x in range(1660, 2120, 52)],
         # Scattered parkland oaks around castle lawns & between H1/H2/H9
         (1340, 560), (1380, 595), (1440, 575), (1465, 625), (1410, 650),
         (1510, 495), (1545, 535), (1615, 515), (1660, 485), (1710, 515),
@@ -912,7 +904,12 @@ def main() -> int:
             elif sz["asset"] == "woodland_summer":
                 dr.polygon(pts, fill=(10, 80, 30, 90), outline=(40, 160, 70, 180))
             elif sz["surface"] == "driving_range":
-                dr.polygon(pts, fill=(100, 210, 120, 75), outline=(140, 240, 150, 200))
+                dr.polygon(pts, fill=(100, 210, 120, 75), outline=(140, 240, 150, 220))
+            elif sz["asset"].startswith("field_"):
+                dr.polygon(pts, fill=(240, 200, 80, 65), outline=(255, 220, 90, 230))
+        for tr in trees:
+            tx, ty = w_to_px_pt(tr)
+            dr.ellipse([tx - 4, ty - 4, tx + 4, ty + 4], fill=(60, 255, 100, 210), outline=(0, 80, 0, 255))
         for h in holes_out:
             for fc in h["fairwayContours"]:
                 dr.polygon([w_to_px_pt(p) for p in fc], fill=(40, 200, 70, 100), outline=(80, 255, 110, 220))
@@ -937,7 +934,7 @@ def main() -> int:
             dr.ellipse([sx - 8, sy - 8, sx + 8, sy + 8], fill=col, outline=(255, 255, 255, 255))
             dr.text((sx + 10, sy - 7), st_obj["kind"].replace("westerwinkel_", ""), fill=(255, 255, 255, 255))
         OUT_INSPECT.parent.mkdir(parents=True, exist_ok=True)
-        ov.crop((860, 140, 2820, 1790)).save(OUT_INSPECT, quality=92)
+        ov.crop((460, 60, 3040, 1780)).save(OUT_INSPECT, quality=92)
         print(f"Saved inspect overlay: {OUT_INSPECT}")
     return 0
 

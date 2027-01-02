@@ -54,3 +54,4 @@ Keine Änderungen an `contracts/cast-game-protocol.md` oder `contracts/swing-v*.
 - Bäume werden im Generator automatisch mit `3,2 m` Abstand von allen Wegen freigehalten (`Prüfung (0)` im Kurs-Editor).
 - Die `apps/web/src/editors/`- & `main.ts`-Struktur arbeitet bereits datengetrieben über `getAvailableCourses()` / `playableCourse()`, daher waren keine Änderungen an den uncommitteten `main.ts`-Änderungen nötig.
 - Optionaler Folgeschritt: `westerwinkel` in der Mobile-Kursauswahl (`apps/mobile/lib/play_controller_page.dart`) und im Cast-Anzeigenamen (`golf-cast.js`) ergänzen.
+- **Nachbesserung (2027-01-02):** `isSlopedWaterBody()` synchronisiert `terrain.ts` und `CourseBuilder.ts` (glatte, waagerechte Teiche & Schloss-Gräfte, abgedunkeltes `uColWaterBed` & ruhiges `shoreRim`). Driving Range, 9 Felder, 8 Straßen/Wege, Alleen und 150 Waldstücke exakt gegen Satelliten-Quadranten nachgezogen (`Prüfung (0)`, `234` Carry-Fälle `0 m`, Builds & Browser-QA grün).

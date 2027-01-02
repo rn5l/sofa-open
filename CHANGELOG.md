@@ -45,6 +45,18 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Einheitliche Teich-Einbettung (alle Plätze) & Westerwinkel-Feinschliff (Felder, Wege, Driving Range, Wälder)
+
+- `[golf-core]` `[web]` `packages/golf-core/src/course/terrain.ts`, `apps/web/src/scene/CourseBuilder.ts`:
+  - **Ursachen-Fix für zweifarbige/schräge Teiche:** `isSlopedWaterBody(rx, rz)` (`Math.max(rx, rz) > 45 && Math.min(rx, rz) < 35`) synchronisiert Terrain-Aushub (`carvePond`) und Wasserflächen-Geometrie (`CourseBuilder`). Zuvor wechselte `CourseBuilder` schon bei `> 35 cm` Uferunterschied auf eine gekippte Ebene in einer eben ausgehobenen Mulde.
+  - Stehende Teiche und breite Gräften (inkl. doppelter Schloss-Gräfte in Westerwinkel) liegen jetzt exakt waagerecht bei `pondWaterLevel(w.x, w.z) - 0,02` (`bankWidth = 3,2 m` bewahrt die `< 3 %`-Grünsteigung an Castrop `C6 · Wollental`, Uferschnitt sauber unter `level - 0,08`).
+  - `uColWaterBed` wird für `turquoise-sparkle` natürlich abgedunkelt (`lerp('#27434b', 0.65)`) und greift erst tiefer im Becken (`smoothstep(0.45, 0.88, sp.a)`); `shoreRim` im Teich-Shader stark beruhigt (`0.14 + 0.24 * shoreRim`).
+- `[tools]` `[golf-core]` `tools/refine_westerwinkel_course.py`, `packages/golf-core/src/course/westerwinkel.course.json`:
+  - Pixelgenau gegen die 4 Satelliten-Quadranten nachgezogen: **Driving Range** (+ 4 Übungsfahnen) exakt ins echte Ost-Dreieck zwischen Loch 18 & 1 verschoben, **9 umliegende Münsterländer Felder** (`field_grain`, `field_hay`, `field_meadow`) passgenau an die echten Feldgrenzen gelegt, **8 Straßen & Golfwege** (`A1`, `K54`, `Horn-St.-Georgsstiege`, `Nord-Süd-Straße`, `Clubhaus-Zufahrt`, `Range-Weg`, `Halfway-Weg`, `Back9-Weg`) exakt zentriert und **150 Waldpolygone** sowie Alleen/Baumreihen strikt von Feldern, Range und Straßen getrennt.
+- **Checks:** `npm run test:golf` (`234` Carry-Fälle `0 m`, alle **7 Plätze** inkl. Castrop `C6` und Westerwinkel, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA (`course-editor.html?course=westerwinkel`: **`Prüfung (0)`**, NW-Quadrant & `ww-moat-8` 3D; `play.html?course=westerwinkel&hole=2|9|18` und Cross-Course `play.html?course=norderney&hole=9`: **`0` Konsolenfehler**, **`0` fehlgeschlagene Requests**, glatte Teiche & ebene Gräfte ohne Cyan-Rand) ✓
+
+---
+
 ## 2027-01-02 — Golfclub Wasserschloss Westerwinkel (18-Loch, Par 72, NRW DGM1 & Schloss-Assets) ([2027-01-02-golfclub-westerwinkel](plans/review/2027-01-02-golfclub-westerwinkel.md))
 
 - `[golf-core]` `packages/golf-core/src/course/westerwinkel.course.json`, `westerwinkel.heightmap.json`, `dortmundCourse.ts`, `types/golf.ts`, `assets/assetRegistry.ts`, `test/precision.ts`:
