@@ -40,6 +40,33 @@ export interface InspectorCallbacks {
   getElevationList: (scope: 'course' | 'hole' | 'green') => ElevationNode[];
 }
 
+let autoTargetSlopePct = 6;
+
+function findOptimalTerrainWeightForMaxSlope(hole: HoleDefinition, targetMaxPct: number): number {
+  const prevTw = hole.green.terrainWeight;
+  const prevRaw = getRawGreenTerrainPreview();
+  const evalAt = (tw: number) => {
+    hole.green.terrainWeight = tw;
+    setRawGreenTerrainPreview(false);
+    return measureGreenMaxSlopePct(hole).current;
+  };
+  try {
+    if (evalAt(1) <= targetMaxPct) return 1;
+    if (evalAt(0) > targetMaxPct) return 0;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) * 0.5;
+      if (evalAt(mid) <= targetMaxPct) lo = mid;
+      else hi = mid;
+    }
+    return Math.floor(lo * 100) / 100;
+  } finally {
+    hole.green.terrainWeight = prevTw;
+    setRawGreenTerrainPreview(prevRaw);
+  }
+}
+
 function measureGreenMaxSlopePct(hole: HoleDefinition): { current: number; raw: number } {
   const g = hole.green;
   const rx = Math.max(5, g.rx);
@@ -603,6 +630,46 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
     });
     gRow.appendChild(applyAllBtn);
     container.appendChild(gRow);
+
+    // Auto-Glättung: maximales Original-Gelände unterhalb eines Ziel-Gefälles (z. B. 6 %)
+    const autoRow = document.createElement('label');
+    autoRow.className = 'field';
+    const autoSpan = document.createElement('span');
+    autoSpan.textContent = 'Auto-Ziel max. (%)';
+    const autoInput = document.createElement('input');
+    autoInput.type = 'number';
+    autoInput.min = '1';
+    autoInput.max = '30';
+    autoInput.step = '0.5';
+    autoInput.value = String(autoTargetSlopePct);
+    autoInput.addEventListener('change', () => {
+      const v = Number(autoInput.value);
+      if (Number.isFinite(v)) autoTargetSlopePct = Math.max(1, Math.min(30, v));
+    });
+    autoRow.append(autoSpan, autoInput);
+    container.appendChild(autoRow);
+
+    const autoBtnRow = document.createElement('div');
+    autoBtnRow.className = 'btn-row';
+    const autoOneBtn = document.createElement('button');
+    autoOneBtn.type = 'button';
+    autoOneBtn.textContent = 'Auto (Grün)';
+    autoOneBtn.addEventListener('click', () => {
+      const opt = findOptimalTerrainWeightForMaxSlope(hole, autoTargetSlopePct);
+      hole.green.terrainWeight = opt;
+      cb.onMutate(`Auto-Glättung Loch ${hole.number}: ${Math.round(opt * 100)} % Original (Ziel ≤ ${autoTargetSlopePct} %)`, 'hole');
+    });
+    const autoAllBtn = document.createElement('button');
+    autoAllBtn.type = 'button';
+    autoAllBtn.textContent = 'Auto (alle Grüns)';
+    autoAllBtn.addEventListener('click', () => {
+      for (const h of course.holes) {
+        h.green.terrainWeight = findOptimalTerrainWeightForMaxSlope(h, autoTargetSlopePct);
+      }
+      cb.onMutate(`Auto-Glättung auf alle Grüns angewendet (Ziel ≤ ${autoTargetSlopePct} %)`, 'course');
+    });
+    autoBtnRow.append(autoOneBtn, autoAllBtn);
+    container.appendChild(autoBtnRow);
     if (hole.green.contour) {
       addContourTools(hole.green.contour, true, () => invalidateContourCache(hole.green.contour!), 'hole', (next) => {
         hole.green.contour = next;

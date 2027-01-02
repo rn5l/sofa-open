@@ -2940,18 +2940,19 @@ export class CourseBuilder {
       const shape = new THREE.Shape();
       let sampledContour: Vec2[] | null = null;
       let isSlopedCreek = false;
+      let minRimT = Infinity;
+      let maxRimT = -Infinity;
       if (w.contour && w.contour.length >= 3) {
         const sampled = sampleOrganicContour(w.contour, 6);
         sampledContour = sampled;
-        // Detect wide/sloped creeks where a single flat pond plane would cut through hills
-        let minLev = Infinity;
-        let maxLev = -Infinity;
+        // Check actual carved rim height (sampleMacroTerrainHeight), NOT raw uncarved terrain,
+        // so flat basin ponds (e.g. Norderney, Morsum, Dortmund, Castrop A1) stay perfectly level!
         for (let i = 0; i < sampled.length; i++) {
-          const lv = pondWaterLevel(sampled[i].x, sampled[i].z);
-          if (lv < minLev) minLev = lv;
-          if (lv > maxLev) maxLev = lv;
+          const rimY = sampleMacroTerrainHeight(sampled[i].x, sampled[i].z);
+          if (rimY < minRimT) minRimT = rimY;
+          if (rimY > maxRimT) maxRimT = rimY;
         }
-        isSlopedCreek = Math.max(w.rx, w.rz) > 45 || maxLev - minLev > 0.3;
+        isSlopedCreek = Math.max(w.rx, w.rz) > 45 || maxRimT - minRimT > 0.35;
 
         // Compute signed area so outward edge normal points outside regardless of CW/CCW contour winding
         let area2 = 0;
@@ -3155,7 +3156,10 @@ export class CourseBuilder {
       }
 
       const geo = new THREE.ShapeGeometry(shape);
-      const waterY = pondWaterLevel(w.x, w.z);
+      // Keep flat ponds tucked cleanly below their carved bank rim so water never floats above the edge
+      const waterY = Number.isFinite(minRimT)
+        ? Math.min(pondWaterLevel(w.x, w.z), minRimT - 0.05)
+        : pondWaterLevel(w.x, w.z);
 
       if (isNearActive && this.theme.waterStyle === 'mirror-reflector' && this.quality === 'high') {
         const rtSize = 512;

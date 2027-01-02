@@ -4,6 +4,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Waagerechte Teichspiegel & Auto-Glättung pro Grün
+
+- `[web]` `apps/web/src/scene/CourseBuilder.ts`:
+  - `isSlopedCreek` prüft jetzt die tatsächlich ausgeschnittene Uferkante (`sampleMacroTerrainHeight`) statt der ungeschnittenen Rohhöhe (`pondWaterLevel`). Dadurch bleiben **12 ebene Becken-Teiche** (u. a. `norderney-pond-1`/`-2`, `dortmund`, `castrop pond-a1-a9`/`h12w0`, `morsum 1–4, 6–9`) absolut waagerecht statt sich als schräge Welle über die Uferkante zu heben; der Wasserspiegel sitzt sauber `0,05 m` unter der niedrigsten Uferkante (`minRimT - 0,05`).
+- `[web]` `apps/web/src/editors/editor/EditorInspector.ts`:
+  - Im Grün-Inspektor neue **Auto-Glättung**: Zielwert `Auto-Ziel max. (%)` (Standard `6 %`) sowie **`Auto (Grün)`** und **`Auto (alle Grüns)`** (Binärsuche nach der höchsten Original-Geländetreue `terrainWeight`, bei der das maximale Grün-Gefälle `<= Ziel` bleibt; abgerundet auf `0,01` für strikte Einhaltung).
+- **Checks:** `npm run test:golf` (`234` Carry-Fälle `0 m`, alle 7 Plätze inkl. `westerwinkel`, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA (`play.html?course=norderney&hole=9` tief + Flyover, `course-editor.html?course=norderney` Grün-Inspektor `Auto (Grün)`: `0` Konsolen-/WebGL-Fehler) ✓
+
+---
+
 ## 2027-01-02 — Einheitliche Wege, glatter Norderney-Teich & Grün-Glättung im Editor
 
 - `[web]` `apps/web/src/scene/PathNetwork.ts`:
