@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { getScaledClubSpec, swingLimit } from '../course/clubs';
 import {
   getActiveCourse,
-  getActiveHoles,
+  getActiveHoles
+} from '../course/courseRegistry';
+import {
   getPinPosition,
   sampleHoleTerrain,
   sampleMacroTerrainHeight,
   sampleTerrainNormal
-} from '../course/dortmundCourse';
+} from '../course/terrain';
 import type {
   ClubSpec,
   HoleDefinition,

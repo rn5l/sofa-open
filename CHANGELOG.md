@@ -4,6 +4,14 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — `dortmundCourse.ts` aufgeteilt in `courseRegistry.ts` & `terrain.ts`
+
+- `[golf-core]` `packages/golf-core/src/course/courseRegistry.ts`, `terrain.ts` (ersetzen `dortmundCourse.ts`), `src/index.ts`, `src/physics/GolfPhysics.ts`:
+  - Historisches `dortmundCourse.ts` sauber ohne zyklische Abhängigkeiten getrennt in `courseRegistry.ts` (Kurs-Registry für alle 7 Plätze, Heightmap-Anbindung, aktive Kurs-/Race-Track-Verwaltung) und `terrain.ts` (Kontur-/Geometrie-Helfer, Heightmap-Decoder, Küsten-SDF, `sampleMacroTerrainHeight`, `sampleHoleTerrain`, `sampleTerrainNormal`, `pondWaterLevel`, `setRawGreenTerrainPreview`).
+- **Checks:** `npm run test:golf` (`234` Carry-Fälle `0 m`, alle 7 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓
+
+---
+
 ## 2027-01-02 — Konfigurierbare `verticalScale` (un-baked DEMs) & Norderney Auto-Grün ≤ 10 %
 
 - `[golf-core]` `[tools]` `packages/golf-core/src/types/golf.ts`, `dortmundCourse.ts`, `test/precision.ts`, `tools/import_sylt_dem.py`, `import_morsum_dem.py`, `import_norderney_dem.py`:
