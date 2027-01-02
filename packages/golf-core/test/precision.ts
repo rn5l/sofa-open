@@ -509,3 +509,46 @@ console.log('Cup and putting checks passed.', cases, 'carry cases at 30/60 FPS. 
   setActiveCourse('dortmund');
   console.log(`Norderney LGLN DGM1, ${ponds.length} ponds, lighthouse dune & 9 holes passed.`);
 }
+
+{
+  const ww = setActiveCourse('westerwinkel');
+  assert.ok(ww.heightmap, 'Westerwinkel NRW DGM1 heightmap should be loaded');
+  assert.ok(ww.heightmap.cols > 500 && ww.heightmap.rows > 400, 'Westerwinkel heightmap resolution');
+  assert.equal(ww.holes.length, 18, 'Westerwinkel must have 18 holes');
+  assert.equal(ww.par, 72, 'Westerwinkel must be Par 72');
+  assert.equal(ww.holes.reduce((s, h) => s + (h.distanceMen ?? 0), 0), 5898, 'Westerwinkel Gelb total = 5898 m');
+  assert.equal(ww.holes.reduce((s, h) => s + (h.distanceWomen ?? 0), 0), 5172, 'Westerwinkel Rot total = 5172 m');
+  assert.ok((ww.environment?.referenceOverlays?.length ?? 0) >= 2, 'Westerwinkel reference overlays present');
+  const waters = (ww.sharedZones ?? []).filter((z) => z.surface === 'water');
+  assert.ok(waters.length >= 15, `Westerwinkel should have >= 15 water zones incl. moats (got ${waters.length})`);
+  const totalBunkers = ww.holes.reduce((sum, h) => sum + h.bunkers.length, 0);
+  assert.ok(totalBunkers >= 50, `Westerwinkel should have >= 50 bunkers (got ${totalBunkers})`);
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'westerwinkel_castle'), 'Schloss Westerwinkel present');
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'westerwinkel_bailey'), 'Vorburg / Verwaltung present');
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'westerwinkel_clubhouse'), 'Westerwinkel clubhouse present');
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'westerwinkel_office'), 'Westerwinkel office present');
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'westerwinkel_halfway'), 'Westerwinkel halfway house present');
+  assert.ok((ww.structures ?? []).some((s) => s.kind === 'stone_bridge'), 'Westerwinkel stone bridges present');
+  for (const z of ww.sharedZones ?? []) {
+    assert.ok(z.asset && getAssetDef(z.asset), `Westerwinkel zone ${z.id} must resolve to a valid asset`);
+  }
+  for (const h of ww.holes) {
+    assert.equal(sampleHoleTerrain(h, h.green.x, h.green.z).surface, 'green', `Westerwinkel H${h.number} green center must be green`);
+    for (let dx = -10; dx <= 10; dx += 4) {
+      for (let dz = -10; dz <= 10; dz += 4) {
+        const x = h.green.x + dx, z = h.green.z + dz;
+        if (sampleHoleTerrain(h, x, z).surface !== 'green') continue;
+        const n = sampleTerrainNormal(h, x, z);
+        const slope = Math.hypot(n.nx, n.nz) / n.ny;
+        assert.ok(slope < 0.06, `Westerwinkel H${h.number} green slope too steep at (${dx},${dz}): ${(slope * 100).toFixed(1)}%`);
+      }
+    }
+    assert.notEqual(sampleHoleTerrain(h, h.teeMen.x, h.teeMen.z).surface, 'water', `Westerwinkel H${h.number} teeMen on land`);
+    assert.notEqual(sampleHoleTerrain(h, h.teeWomen.x, h.teeWomen.z).surface, 'water', `Westerwinkel H${h.number} teeWomen on land`);
+  }
+  // Castle island must stand above the surrounding moat surface
+  const castle = (ww.structures ?? []).find((s) => s.kind === 'westerwinkel_castle')!;
+  assert.ok(sampleMacroTerrainHeight(castle.x, castle.z) > 0.5, 'Schloss Westerwinkel sits elevated above moat');
+  setActiveCourse('dortmund');
+  console.log(`Westerwinkel NRW DGM1, ${waters.length} water zones, ${totalBunkers} bunkers & 18 holes passed.`);
+}

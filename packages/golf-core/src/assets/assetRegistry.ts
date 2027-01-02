@@ -477,6 +477,66 @@ export const ASSET_REGISTRY: AssetDefinition[] = [
     tvBudget: { maxDistM: 1200 }
   },
   {
+    id: 'westerwinkel_castle',
+    labelDe: 'Schloss Westerwinkel',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'westerwinkel_castle',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 2200 },
+    hintDe: '4-Flügel-Wasserschloss mit Terrakotta-Dächern & Welschen Hauben.'
+  },
+  {
+    id: 'westerwinkel_bailey',
+    labelDe: 'Vorburg / Verwaltung',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'westerwinkel_bailey',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 2000 },
+    hintDe: 'L-förmige Vorburg mit Torhaus, Schieferdächern & 2 Ecktürmen.'
+  },
+  {
+    id: 'westerwinkel_clubhouse',
+    labelDe: 'Clubhaus (Westerwinkel)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'westerwinkel_clubhouse',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1500 },
+    hintDe: 'Westfälisches Backstein-Clubhaus mit Ziegeldach & Terrasse.'
+  },
+  {
+    id: 'westerwinkel_office',
+    labelDe: 'Büro / Sekretariat (Westerwinkel)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'westerwinkel_office',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1500 },
+    hintDe: 'Westfälisches Fachwerkhaus mit Gauben & Außentreppe.'
+  },
+  {
+    id: 'westerwinkel_halfway',
+    labelDe: 'Halfway House / Hütte (Westerwinkel)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'westerwinkel_halfway',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1200 },
+    hintDe: 'Westfälische Fachwerk-Schutzhütte mit rotem Ziegeldach.'
+  },
+  {
+    id: 'stone_bridge',
+    labelDe: 'Steinbrücke (Gräfte)',
+    category: 'point',
+    groupDe: 'Bauwerke',
+    structureKind: 'stone_bridge',
+    params: [PARAM_SCALE_POINT, PARAM_YAW],
+    tvBudget: { maxDistM: 1500 },
+    hintDe: 'Historische Bogenbrücke aus Sandstein mit Pfeilern.'
+  },
+  {
     id: 'flower_bed',
     labelDe: 'Hortensien-Beet',
     category: 'point',

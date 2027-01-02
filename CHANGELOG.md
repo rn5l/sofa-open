@@ -14,6 +14,20 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Golfclub Wasserschloss Westerwinkel (18-Loch, Par 72, NRW DGM1 & Schloss-Assets) ([2027-01-02-golfclub-westerwinkel](plans/review/2027-01-02-golfclub-westerwinkel.md))
+
+- `[golf-core]` `packages/golf-core/src/course/westerwinkel.course.json`, `westerwinkel.heightmap.json`, `dortmundCourse.ts`, `types/golf.ts`, `assets/assetRegistry.ts`, `test/precision.ts`:
+  - Neuer 18-Loch-Parkland-Meisterschaftsplatz **Golfclub Wasserschloss Westerwinkel e.V.** (Ascheberg-Herbern, NRW; **Par 72**, Herren **5.898 m** / Damen **5.172 m**) mit offiziellen Par-, HCP- und Längenwerten aus `2022-04_Golfclub-Westerwinkel_008_Scorekarten_ANSICHT-1.pdf` sowie pixelgenauen Fairways, Grüns (`terrainWeight: 0.04`, `< 6 %` Steigung), **68 Bunkern**, **32 Wasserzonen** (doppelte Schloss-Gräfte, Schlossgarten-Gräben, Teiche), **97 Waldgebieten**, Feldern, Driving Range & Kurzspielbereich.
+  - Echte **Geobasis-NRW 1 m LiDAR DGM1**-Höhendaten (Stand 2024, Kacheln `32_405..407_5731..5733`, `801×571`, `3,0 m`, `203,1 KB` zlib, Spanne `21,88 m` von Gräfte `83,20 m ü. NHN` bis Nordrücken `94,6+ m`) sub-metergenau via Schloss-Gräfte & A1-Trasse auf `course_apple_maps.png` / `course_apple_satellite.png` kalibriert (`scale = 0,81221 m/px`, `rot = -2,5962°`).
+  - 6 neue Strukturtypen & `ASSET_REGISTRY`-Einträge: `westerwinkel_castle`, `westerwinkel_bailey`, `westerwinkel_clubhouse`, `westerwinkel_office`, `westerwinkel_halfway`, `stone_bridge`.
+- `[web]` `apps/web/src/scene/CourseArchitecture.ts`, `builders/PointAssetBuilder.ts`, `vite.config.ts`, `apps/web/public/westerwinkel/`:
+  - Neue Single-Draw-Call-Architektur-Assets: 4-Flügel-**Schloss Westerwinkel** (Terrakotta-Dächer, 4 Ecktürme mit Welschen Hauben & Laternen, Erker, schwarz-weiße Fensterläden), **Vorburg / Verwaltung** (Back-/Bruchstein, Schieferdächer, Torhaus, 2 Ecktürme, ovale Raseninsel im Hof), westfälisches **Clubhaus / Restaurant** (Ziegeldach, Gauben, Terrasse mit weißen Sonnenschirmen & Teak-Tischen), **Büro / Sekretariat** (Fachwerk mit Außentreppe), **Halfway House / Wetterschutzhütten** und angehobene **Sandstein-Bogenbrücken** (`stone_bridge`, Brückendeck klar über Gräften-Wasserspiegel).
+  - Web-optimierte Referenz-Overlays (`course_satellite.jpg`, `course_apple_maps.jpg`, `course_google_maps.jpg`) und `westerwinkel` in `ALLOWED_COURSES`.
+- `[tools]` `tools/import_westerwinkel_dem.py`, `tools/refine_westerwinkel_course.py`: Reproduzierbare NRW-DGM1- und Moore-Neighbor-Extraktions-Pipeline inkl. `--inspect`-Overlay (`tools/dgm1/out/westerwinkel_inspect.png`) und automatischem Baum-auf-Weg-Ausschluss.
+- **Checks:** `npm run test:golf` (`234` Carry-Fälle `0 m`, alle **7 Plätze** inkl. Westerwinkel: 32 Wasserzonen, 68 Bunker, 18 Bahnen `< 6 %` Grün-Steigung, Schloss-Insel über Gräfte, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · 2 Runden Browser-QA (`course-editor.html?course=westerwinkel`: **`Prüfung (0)`**, `ww-bridge-west`, Schloss, Vorburg, Clubhaus/Büro; `play.html?course=westerwinkel&hole=1|13|16|18`: `0` Konsolenfehler, `0` fehlgeschlagene Requests) ✓ *(offen: echter TV-Cast-Akzeptanztest & optionale Aufnahme in die Mobile-Kursliste)*
+
+---
+
 ## 2027-01-02 — Einheitliche Wege, glatter Norderney-Teich & Grün-Glättung im Editor
 
 - `[web]` `apps/web/src/scene/PathNetwork.ts`:

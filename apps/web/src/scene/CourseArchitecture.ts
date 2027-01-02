@@ -955,3 +955,368 @@ export function norderneyRunway(width: number, length: number, tv: boolean): THR
   }
   return b.mesh(tv);
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Golfclub Wasserschloss Westerwinkel — Historic Westphalian Estate Assets  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Schloss Westerwinkel (Kernburg): iconic 17th-century Westphalian 4-wing moated castle
+ * built directly in the castle moat (Gräfte).
+ * Features pale sandstone/plaster walls, terracotta pitched roofs around a closed courtyard,
+ * 4 square corner towers with curved slate Welsche Hauben + lanterns + spires,
+ * Munsterland black-and-white hourglass shutters, bay window (Erker), and brick chimneys.
+ */
+export function westerwinkelCastle(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const wall = '#c4b8a2';
+  const wallDark = '#a89c87';
+  const plinth = '#7d7567';
+  const roof = '#bf5d3a';
+  const roofDark = '#a64d2e';
+  const slate = '#54585f';
+  const slateDark = '#40444a';
+  const winGlass = '#2a3942';
+  const shutterW = '#e8e5dc';
+  const shutterB = '#23272b';
+  const brick = '#8f4f3c';
+  const metal = '#3a3e42';
+
+  const outer = 34; // total square footprint of main wings (~34 x 34 m)
+  const wingW = 7.4; // width of each wing
+  const wingH = 7.6;
+  const half = outer * 0.5;
+  const wingOff = half - wingW * 0.5;
+  const roofH = 4.6;
+
+  // Deep masonry plinth grounding the castle cleanly into the moat water
+  b.box(plinth, 0, -1.3, 0, outer + 1.2, 2.8, outer + 1.2);
+  // Inner courtyard cobbles/grass base
+  b.box('#788557', 0, 0.22, 0, outer - wingW * 2 + 0.6, 0.25, outer - wingW * 2 + 0.6);
+
+  // 4 wings forming the closed square castle
+  const wings: Array<[number, number, number, number, boolean]> = [
+    [0, -wingOff, outer, wingW, true],  // North
+    [0, wingOff, outer, wingW, true],   // South
+    [-wingOff, 0, wingW, outer, false], // West
+    [wingOff, 0, wingW, outer, false],  // East
+  ];
+  for (const [wx, wz, ww, wd, alongX] of wings) {
+    b.box(wall, wx, wingH * 0.5, wz, ww, wingH, wd);
+    // Subtle sandstone cornice band
+    b.box(wallDark, wx, wingH - 0.15, wz, ww + 0.35, 0.35, wd + 0.35);
+
+    // Pitched terracotta gable/hip roof built from two angled roof slabs + ridge
+    const span = alongX ? wd + 0.9 : ww + 0.9;
+    const len = alongX ? ww + 0.6 : wd + 0.6;
+    const slopeLen = Math.hypot(span * 0.5, roofH);
+    const angle = Math.atan2(roofH, span * 0.5);
+    for (const side of [-1, 1]) {
+      const slab = new THREE.BoxGeometry(
+        alongX ? len : slopeLen,
+        0.38,
+        alongX ? slopeLen : len
+      );
+      if (alongX) slab.rotateX(side * angle);
+      else slab.rotateZ(-side * angle);
+      const ox = alongX ? wx : wx + side * (span * 0.25);
+      const oz = alongX ? wz + side * (span * 0.25) : wz;
+      b.add(slab, side > 0 ? roof : roofDark, ox, wingH + roofH * 0.48, oz);
+    }
+    // Brick chimneys
+    if (!tv) {
+      b.box(brick, wx + (alongX ? -len * 0.22 : 0), wingH + roofH * 0.72 + 1.0, wz + (alongX ? 0 : -len * 0.22), 1.0, 2.2, 1.0);
+      b.box(brick, wx + (alongX ? len * 0.22 : 0), wingH + roofH * 0.72 + 1.0, wz + (alongX ? 0 : len * 0.22), 1.0, 2.2, 1.0);
+    }
+  }
+
+  // Bay window (Erker) on east/front wing & entrance arch on west courtyard side
+  b.box(wallDark, 0, 2.6, wingOff + wingW * 0.5 + 0.75, 4.2, 4.2, 1.6);
+  b.box(roofDark, 0, 4.85, wingOff + wingW * 0.5 + 0.85, 4.6, 0.35, 2.0);
+  b.box('#232220', -half - 0.08, 1.85, 0, 0.35, 3.6, 2.8);
+
+  // Iconic Münsterland windows with black/white shutters on all outer facades
+  const winOffsets = [-9.5, -5.0, 0, 5.0, 9.5];
+  for (const off of winOffsets) {
+    for (const wy of [2.5, 5.5]) {
+      for (const side of [-1, 1]) {
+        // North & South facades
+        b.box(winGlass, off, wy, side * (half + 0.08), 1.35, 1.55, 0.14);
+        if (!tv) {
+          b.box(shutterW, off - 0.92, wy + 0.22, side * (half + 0.12), 0.42, 0.78, 0.08);
+          b.box(shutterB, off - 0.92, wy - 0.42, side * (half + 0.12), 0.42, 0.78, 0.08);
+          b.box(shutterW, off + 0.92, wy + 0.22, side * (half + 0.12), 0.42, 0.78, 0.08);
+          b.box(shutterB, off + 0.92, wy - 0.42, side * (half + 0.12), 0.42, 0.78, 0.08);
+        }
+        // West & East facades
+        b.box(winGlass, side * (half + 0.08), wy, off, 0.14, 1.55, 1.35);
+        if (!tv) {
+          b.box(shutterW, side * (half + 0.12), wy + 0.22, off - 0.92, 0.08, 0.78, 0.42);
+          b.box(shutterB, side * (half + 0.12), wy - 0.42, off - 0.92, 0.08, 0.78, 0.42);
+          b.box(shutterW, side * (half + 0.12), wy + 0.22, off + 0.92, 0.08, 0.78, 0.42);
+          b.box(shutterB, side * (half + 0.12), wy - 0.42, off + 0.92, 0.08, 0.78, 0.42);
+        }
+      }
+    }
+  }
+
+  // 4 square corner towers with curved slate Welsche Hauben + lanterns + onion finials
+  const tOff = half - 1.2;
+  const tSize = 7.4;
+  const tH = 10.6;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const tx = sx * tOff;
+      const tz = sz * tOff;
+      b.box(plinth, tx, -1.3, tz, tSize + 0.8, 2.8, tSize + 0.8);
+      b.box(wall, tx, tH * 0.5, tz, tSize, tH, tSize);
+      b.box(wallDark, tx, tH - 0.18, tz, tSize + 0.5, 0.42, tSize + 0.5);
+      // Tower windows
+      b.box(winGlass, tx + sx * (tSize * 0.5 + 0.06), 6.2, tz, 0.14, 1.4, 1.25);
+      b.box(winGlass, tx, 6.2, tz + sz * (tSize * 0.5 + 0.06), 1.25, 1.4, 0.14);
+      // Stepped curved Welsche Haube (slate)
+      b.add(new THREE.CylinderGeometry(tSize * 0.36, tSize * 0.72, 3.6, 4).rotateY(Math.PI * 0.25), slate, tx, tH + 1.8, tz);
+      b.add(new THREE.CylinderGeometry(tSize * 0.22, tSize * 0.36, 2.2, 4).rotateY(Math.PI * 0.25), slateDark, tx, tH + 4.5, tz);
+      // Lantern belfry
+      b.add(new THREE.CylinderGeometry(1.15, 1.25, 1.8, 8), slate, tx, tH + 6.4, tz);
+      b.add(new THREE.ConeGeometry(1.3, 2.0, 8), slateDark, tx, tH + 8.3, tz);
+      // Spire + small onion finial
+      b.add(new THREE.SphereGeometry(0.45, 8, 6), slateDark, tx, tH + 9.6, tz);
+      b.add(new THREE.CylinderGeometry(0.05, 0.12, 3.0, 6), metal, tx, tH + 11.4, tz);
+    }
+  }
+  return b.mesh(tv);
+}
+
+/**
+ * Vorburg / Verwaltung of Schloss Westerwinkel:
+ * historic U/L-shaped outer bailey across the inner bridge from the main castle.
+ * Features warm brick/sandstone mixed masonry, dark anthracite-slate pitched roofs,
+ * central arched gatehouse, 2 square corner towers with steep hipped slate roofs & lanterns,
+ * and an oval green courtyard lawn ringed by pale gravel.
+ */
+export function westerwinkelBailey(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const stone = '#b49f88';
+  const brick = '#966b58';
+  const plinth = '#70685d';
+  const slate = '#4b4f56';
+  const slateDark = '#3a3d42';
+  const arch = '#21201f';
+  const winGlass = '#2b3942';
+  const gravel = '#cfc7b5';
+  const lawn = '#6a8e43';
+
+  // Gravel courtyard island pad + oval lawn centerpiece (matches aerial reference)
+  b.box(plinth, 0, -1.2, 0, 32, 2.6, 56);
+  b.box(gravel, 0, 0.18, 0, 30, 0.2, 54);
+  b.add(new THREE.CylinderGeometry(9.0, 9.0, 0.24, tv ? 12 : 20).scale(0.85, 1, 1.35), lawn, 2.5, 0.22, -2.0);
+
+  // West Gatehouse wing (facing outer stone bridge)
+  b.box(stone, -12.5, 3.4, 2.0, 8.2, 6.8, 30.0);
+  b.box(arch, -16.65, 2.1, 2.0, 0.4, 4.2, 4.2); // arched entry portal
+  // Slate pitched roof on West Gatehouse
+  const wSlope = Math.hypot(4.6, 3.8);
+  const wAng = Math.atan2(3.8, 4.6);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(wSlope, 0.36, 30.6);
+    g.rotateZ(-s * wAng);
+    b.add(g, s > 0 ? slate : slateDark, -12.5 + s * 2.25, 6.8 + 1.85, 2.0);
+  }
+
+  // North wing (connecting West Gatehouse to NW tower & East side)
+  b.box(brick, -1.0, 2.9, -18.5, 27.0, 5.8, 7.6);
+  const nSlope = Math.hypot(4.2, 3.2);
+  const nAng = Math.atan2(3.2, 4.2);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(27.6, 0.34, nSlope);
+    g.rotateX(s * nAng);
+    b.add(g, s > 0 ? slate : slateDark, -1.0, 5.8 + 1.55, -18.5 + s * 2.05);
+  }
+
+  // Small north-east wing / administration annexe
+  b.box(stone, 8.5, 2.7, -8.5, 7.4, 5.4, 15.0);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(4.9, 0.32, 15.6);
+    g.rotateZ(-s * 0.65);
+    b.add(g, s > 0 ? slate : slateDark, 8.5 + s * 1.9, 5.4 + 1.45, -8.5);
+  }
+
+  // Two signature square Vorburg corner towers (SW and NW) with steep slate hipped roofs & lanterns
+  for (const [tx, tz, th] of [[-12.8, 19.5, 9.2], [-12.8, -18.5, 9.0]] as Array<[number, number, number]>) {
+    b.box(plinth, tx, -1.2, tz, 10.6, 2.6, 10.6);
+    b.box(brick, tx, th * 0.5, tz, 10.0, th, 10.0);
+    b.box(stone, tx, th - 0.2, tz, 10.4, 0.45, 10.4);
+    b.box(winGlass, tx - 5.06, th * 0.55, tz, 0.16, 1.5, 1.4);
+    b.box(winGlass, tx, th * 0.55, tz + (tz > 0 ? 5.06 : -5.06), 1.4, 1.5, 0.16);
+    // Steep pyramidal slate roof
+    b.add(new THREE.ConeGeometry(7.9, 5.2, 4).rotateY(Math.PI * 0.25), slate, tx, th + 2.6, tz);
+    // Lantern cap
+    b.add(new THREE.CylinderGeometry(1.15, 1.25, 1.7, 8), slateDark, tx, th + 5.7, tz);
+    b.add(new THREE.ConeGeometry(1.35, 1.4, 8), slate, tx, th + 7.2, tz);
+  }
+  return b.mesh(tv);
+}
+
+/**
+ * Westphalian brick & half-timbered Clubhouse / Restaurant (impressionen_clubhaus.jpg):
+ * warm red-brick walls, dark timber framing trim, terracotta pitched tile roof with dormers,
+ * generous outdoor terrace with teak tables & white sun umbrellas.
+ */
+export function westerwinkelClubhouse(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const brick = '#9d5d43';
+  const brickDark = '#7f4934';
+  const timber = '#3f2e22';
+  const roof = '#be5633';
+  const roofDark = '#a34729';
+  const trim = '#e7e2d5';
+  const glass = '#2f414a';
+  const terrace = '#c8c0ad';
+  const umbrella = '#f0ece1';
+  const teak = '#8c6642';
+
+  // Grounding foundation & wide front terrace facing the golf course / putting green
+  b.box('#6b665b', 0, -0.45, 0, 29.0, 1.1, 14.0);
+  b.box(terrace, 0, 0.14, 9.2, 26.0, 0.28, 7.6);
+
+  // Main brick body
+  b.box(brick, 0, 2.8, 0, 27.6, 5.6, 12.6);
+  // Half-timber gable accent strips
+  b.box(timber, -13.84, 3.8, 0, 0.16, 4.2, 12.0);
+  b.box(timber, 13.84, 3.8, 0, 0.16, 4.2, 12.0);
+  // Warm terracotta pitched roof
+  const slope = Math.hypot(7.1, 4.4);
+  const ang = Math.atan2(4.4, 7.1);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(28.8, 0.36, slope);
+    g.rotateX(s * ang);
+    b.add(g, s > 0 ? roof : roofDark, 0, 5.6 + 2.1, s * 3.45);
+  }
+  // 2 signature roof dormers facing terrace
+  for (const dx of [-6.0, 6.0]) {
+    b.box(brickDark, dx, 7.1, 4.8, 3.4, 2.4, 2.8);
+    b.box(roofDark, dx, 8.4, 4.9, 3.8, 0.32, 3.2);
+    b.box(trim, dx, 7.1, 6.24, 1.6, 1.25, 0.1);
+    b.box(glass, dx, 7.1, 6.28, 1.32, 1.0, 0.1);
+  }
+  // Windows & arched entry along terrace facade
+  for (const wx of [-9.5, -4.8, 0, 4.8, 9.5]) {
+    b.box(trim, wx, 2.2, 6.34, 2.0, 1.85, 0.12);
+    b.box(glass, wx, 2.2, 6.38, 1.7, 1.55, 0.1);
+    b.box(trim, wx, 2.2, -6.34, 2.0, 1.85, 0.12);
+    b.box(glass, wx, 2.2, -6.38, 1.7, 1.55, 0.1);
+  }
+  // Terrace tables & white sun umbrellas
+  for (const ux of [-8.0, -2.5, 3.0, 8.5]) {
+    b.box(teak, ux, 0.82, 9.4, 1.65, 0.12, 1.65);
+    b.box(teak, ux, 0.48, 9.4, 0.25, 0.65, 0.25);
+    if (!tv || ux === -2.5 || ux === 8.5) {
+      b.box(timber, ux, 1.9, 9.4, 0.1, 2.1, 0.1);
+      b.add(new THREE.ConeGeometry(2.15, 0.68, tv ? 6 : 8), umbrella, ux, 2.95, 9.4);
+    }
+  }
+  return b.mesh(tv);
+}
+
+/**
+ * Westphalian half-timbered Office / Administration building (impressionen_clubhaus.jpg foreground left):
+ * red brick infill with dark oak timber framing, steep terracotta roof with dormers,
+ * wooden exterior stair on the gable end, and white mullioned windows.
+ */
+export function westerwinkelOffice(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const brick = '#a25e43';
+  const timber = '#3b2b20';
+  const roof = '#c15935';
+  const roofDark = '#a4492b';
+  const trim = '#ece8dd';
+  const glass = '#2f414a';
+
+  b.box('#6b665b', 0, -0.4, 0, 19.2, 1.0, 10.6);
+  b.box(brick, 0, 2.4, 0, 18.2, 4.8, 9.6);
+  // Half-timber horizontal/vertical bands
+  for (const by of [2.2, 4.6]) {
+    b.box(timber, 0, by, 4.84, 18.3, 0.22, 0.12);
+    b.box(timber, 0, by, -4.84, 18.3, 0.22, 0.12);
+  }
+  for (const bx of [-7.5, -3.75, 0, 3.75, 7.5]) {
+    b.box(timber, bx, 2.4, 4.84, 0.22, 4.8, 0.12);
+    b.box(timber, bx, 2.4, -4.84, 0.22, 4.8, 0.12);
+  }
+  // Steep terracotta tile roof
+  const slope = Math.hypot(5.6, 3.9);
+  const ang = Math.atan2(3.9, 5.6);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(19.2, 0.32, slope);
+    g.rotateX(s * ang);
+    b.add(g, s > 0 ? roof : roofDark, 0, 4.8 + 1.85, s * 2.65);
+  }
+  // Cute gable dormers
+  for (const dx of [-4.2, 4.2]) {
+    b.box(brick, dx, 6.1, 3.5, 2.4, 1.9, 2.4);
+    b.box(roofDark, dx, 7.15, 3.6, 2.8, 0.28, 2.8);
+    b.box(trim, dx, 6.1, 4.72, 1.15, 1.0, 0.1);
+  }
+  // White-framed windows
+  for (const wx of [-5.8, -1.9, 1.9, 5.8]) {
+    b.box(trim, wx, 1.55, 4.86, 1.35, 1.3, 0.1);
+    b.box(glass, wx, 1.55, 4.9, 1.08, 1.05, 0.1);
+  }
+  // Wooden exterior stair on gable end (distinctive landmark in impressionen_clubhaus.jpg)
+  const stair = new THREE.BoxGeometry(1.15, 0.2, 4.6);
+  stair.rotateX(-0.55);
+  b.add(stair, timber, -9.8, 1.9, 1.6);
+  b.box(timber, -9.8, 1.8, -0.4, 1.2, 3.6, 0.2);
+  return b.mesh(tv);
+}
+
+/** Cozy Westphalian brick & timber Halfway House / Weather Shelter with red tile roof. */
+export function westerwinkelHalfway(tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const brick = '#9c5c42';
+  const timber = '#443225';
+  const roof = '#ba5532';
+  const roofDark = '#9d4528';
+  const bench = '#b89a6f';
+
+  b.box('#6b665b', 0, -0.45, 0, 6.4, 0.9, 4.6);
+  b.box(brick, 0, 1.4, -1.9, 6.0, 2.8, 0.35);
+  b.box(brick, -2.85, 1.4, 0, 0.35, 2.8, 4.0);
+  b.box(brick, 2.85, 1.4, 0, 0.35, 2.8, 4.0);
+  b.box(timber, -1.2, 1.4, 1.9, 0.22, 2.8, 0.22);
+  b.box(timber, 1.2, 1.4, 1.9, 0.22, 2.8, 0.22);
+  b.box(bench, 0, 0.48, -1.2, 4.6, 0.16, 0.6);
+  for (const s of [-1, 1]) {
+    const g = new THREE.BoxGeometry(7.0, 0.26, 3.1);
+    g.rotateX(s * 0.48);
+    b.add(g, s > 0 ? roof : roofDark, 0, 2.8 + 0.72, s * 1.32);
+  }
+  return b.mesh(tv);
+}
+
+/** Historic Westphalian sandstone arch bridge spanning the castle moat (Gräfte). */
+export function westerwinkelStoneBridge(width: number, length: number, tv: boolean): THREE.Mesh {
+  const b = new PaintedParts();
+  const stone = '#c2b59f';
+  const stoneDark = '#8e8270';
+  const deck = '#b5ad9c';
+  const brickCap = '#94523d';
+
+  // Bridge piers & deep base reaching solidly below carved moat bed
+  for (const lz of [-length * 0.42, 0, length * 0.42]) {
+    b.box(stoneDark, 0, 0.05, lz, width + 0.5, 3.0, 1.8);
+  }
+  // Raised arch deck sitting clearly above moat water level (moat bed is carved ~0.85 m below banks)
+  b.box(deck, 0, 1.55, 0, width, 0.72, length);
+  b.box(stoneDark, 0, 1.05, 0, width + 0.2, 0.45, length * 0.92);
+  // Low stone parapets with brick gate pillars at ends
+  for (const sx of [-1, 1]) {
+    b.box(stone, sx * (width * 0.5 - 0.24), 2.38, 0, 0.48, 0.96, length);
+    for (const sz of [-1, 1]) {
+      b.box(brickCap, sx * (width * 0.5 - 0.2), 2.72, sz * (length * 0.48), 0.78, 1.85, 0.78);
+      b.box(stone, sx * (width * 0.5 - 0.2), 3.74, sz * (length * 0.48), 0.94, 0.24, 0.94);
+    }
+  }
+  return b.mesh(tv);
+}

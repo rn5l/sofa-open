@@ -26,7 +26,13 @@ import {
   syltClubhouse,
   syltHangar,
   syltLighthouse,
-  syltShelter
+  syltShelter,
+  westerwinkelBailey,
+  westerwinkelCastle,
+  westerwinkelClubhouse,
+  westerwinkelHalfway,
+  westerwinkelOffice,
+  westerwinkelStoneBridge
 } from '../CourseArchitecture';
 
 export interface BuildStructuresOptions {
@@ -320,6 +326,30 @@ export function buildCourseStructures(opts: BuildStructuresOptions): void {
       const bed = morsumFlowerBed(st.width ?? 6.5, st.depth ?? 4.2, st.x * 0.17 + st.z * 0.31, tv);
       applyTransform(bed, st, -0.08);
       target.add(bed);
+    } else if (st.kind === 'westerwinkel_castle') {
+      const castle = westerwinkelCastle(tv);
+      applyTransform(castle, st, -0.2);
+      target.add(castle);
+    } else if (st.kind === 'westerwinkel_bailey') {
+      const bailey = westerwinkelBailey(tv);
+      applyTransform(bailey, st, -0.2);
+      target.add(bailey);
+    } else if (st.kind === 'westerwinkel_clubhouse') {
+      const club = westerwinkelClubhouse(tv);
+      applyTransform(club, st, -0.15);
+      target.add(club);
+    } else if (st.kind === 'westerwinkel_office') {
+      const off = westerwinkelOffice(tv);
+      applyTransform(off, st, -0.12);
+      target.add(off);
+    } else if (st.kind === 'westerwinkel_halfway') {
+      const hut = westerwinkelHalfway(tv);
+      applyTransform(hut, st, -0.12);
+      target.add(hut);
+    } else if (st.kind === 'stone_bridge') {
+      const bridge = westerwinkelStoneBridge(st.width ?? 5.4, st.depth ?? 22.0, tv);
+      applyTransform(bridge, st, -0.35);
+      target.add(bridge);
     }
   }
 
