@@ -1437,10 +1437,10 @@ export class CourseBuilder {
       cctx.fill();
     };
 
-    // --- Channel R: Neighboring Fairways + Driving Range turf (active hole rendered via crisp DataTexture SDF) ---
+    // --- Channel R: Neighboring Fairways + Driving Range turf (matched sharpness with greens & bunkers) ---
     cctx.clearRect(0, 0, width, height);
     cctx.save();
-    cctx.filter = `blur(${Math.max(1.8, 1.3 * pxPerMeter).toFixed(1)}px)`;
+    cctx.filter = `blur(${Math.max(0.35, 0.18 * pxPerMeter).toFixed(1)}px)`;
     cctx.fillStyle = '#ffffff';
 
     const course = getActiveCourse();
@@ -2260,13 +2260,13 @@ export class CourseBuilder {
             smoothstep(0.0, 0.03, sdfUv.y) * (1.0 - smoothstep(0.97, 1.0, sdfUv.y))${bakeMode ? ' * uUseActiveSdf' : ''};
           vec4 sdf = texture2D(uActiveSdfMap, clamp(sdfUv, vec2(0.002), vec2(0.998)));
 
-          float sdfFw = smoothstep(0.455, 0.535, sdf.r);
-          // Bake only the background here. Resolve the active edges after filtering.
+          // Bake only the background here. Resolve ALL active hole edges (fairway, green, bunker) after filtering.
           float edgeWeight = ${bakeMode ? '0.0' : 'inSdf'};
+          float sdfFw = smoothstep(0.492, 0.508, sdf.r);
           float sdfGreen = smoothstep(0.492, 0.508, sdf.g);
           float sdfFringe = smoothstep(0.292, 0.328, sdf.g);
-          float sdfBunker = smoothstep(0.49, 0.51, sdf.b);
-          float sdfBunkerLip = smoothstep(0.435, 0.49, sdf.b) * (1.0 - smoothstep(0.51, 0.565, sdf.b));
+          float sdfBunker = smoothstep(0.492, 0.508, sdf.b);
+          float sdfBunkerLip = smoothstep(0.46, 0.49, sdf.b) * (1.0 - smoothstep(0.50, 0.52, sdf.b));
           float sdfWater = smoothstep(0.495, 0.545, sdf.a);
 
           float teeSdfMen = uTeeRadiiMen.x > 0.0
@@ -2278,11 +2278,11 @@ export class CourseBuilder {
           float teeSdfVal = min(teeSdfMen, teeSdfWomen);
           float analyticTeeMask = (1.0 - smoothstep(-0.35, 0.75, teeSdfVal))${bakeMode ? ' * uUseActiveSdf' : ''};
           float teeRimShade = (smoothstep(-0.25, 0.28, teeSdfVal) * (1.0 - smoothstep(0.28, 0.78, teeSdfVal)))${bakeMode ? ' * uUseActiveSdf' : ''};
-          float fairwayMask = max(max(smoothstep(0.18, 0.72, sp.r), sdfFw * inSdf), analyticTeeMask);
-          float fringeMask = max(smoothstep(0.34, 0.46, sp.g), sdfFringe * edgeWeight);
-          float greenMask = max(smoothstep(0.74, 0.84, sp.g), sdfGreen * edgeWeight);
-          float bunkerMask = max(smoothstep(0.42, 0.54, sp.b), sdfBunker * edgeWeight);
-          float bunkerLip = max(smoothstep(0.32, 0.47, sp.b) * (1.0 - smoothstep(0.51, 0.64, sp.b)), sdfBunkerLip * edgeWeight);
+          float fairwayMask = max(max(smoothstep(0.42, 0.58, sp.r), sdfFw * edgeWeight), analyticTeeMask);
+          float fringeMask = max(smoothstep(0.36, 0.42, sp.g), sdfFringe * edgeWeight);
+          float greenMask = max(smoothstep(0.76, 0.82, sp.g), sdfGreen * edgeWeight);
+          float bunkerMask = max(smoothstep(0.47, 0.53, sp.b), sdfBunker * edgeWeight);
+          float bunkerLip = max(smoothstep(0.42, 0.48, sp.b) * (1.0 - smoothstep(0.49, 0.54, sp.b)), sdfBunkerLip * edgeWeight);
           float waterBedMask = max(smoothstep(0.20, 0.74, sp.a), sdfWater * inSdf);
 
           // Soft velvety park rough variation + unplayable deep rough islands
@@ -2435,8 +2435,11 @@ export class CourseBuilder {
       }
       bakedMat.userData.sdfTex = sdfTex;
       bakedMat.onBeforeCompile = (shader) => {
-        for (const key of ['uActiveSdfMap', 'uColFairwayB', 'uColGreenA', 'uColGreenB',
+        for (const key of ['uActiveSdfMap', 'uColFairwayA', 'uColFairwayB', 'uColGreenA', 'uColGreenB',
           'uColBunker', 'uColBunkerEdge', 'uStripeStrength']) shader.uniforms[key] = terrainUniforms[key];
+        shader.uniforms.uFwStripeAxis = { value: new THREE.Vector2(
+          .65 * holeDir.x - .35 * holeDir.z, .65 * holeDir.z + .35 * holeDir.x
+        ).multiplyScalar(.9) };
         shader.uniforms.uStripeAxis = { value: new THREE.Vector2(
           .8 * holeDir.x + .55 * holeDir.z, .8 * holeDir.z - .55 * holeDir.x
         ).multiplyScalar(2.1) };
@@ -2470,9 +2473,9 @@ export class CourseBuilder {
             '#include <common>',
             `#include <common>
             uniform sampler2D uWorldAlbedoMap, uActiveAlbedoMap, uActiveSdfMap;
-            uniform vec3 uColFairwayB, uColGreenA, uColGreenB, uColBunker, uColBunkerEdge;
+            uniform vec3 uColFairwayA, uColFairwayB, uColGreenA, uColGreenB, uColBunker, uColBunkerEdge;
             uniform vec4 uActiveBounds;
-            uniform vec2 uStripeAxis;
+            uniform vec2 uFwStripeAxis, uStripeAxis;
             uniform float uStripeStrength;
             varying vec2 vWorldUv, vActiveUv;`
           )
@@ -2484,22 +2487,27 @@ export class CourseBuilder {
               ? texture2D(uActiveAlbedoMap, vActiveUv).rgb
               : texture2D(uWorldAlbedoMap, clamp(vWorldUv, vec2(0.001), vec2(0.999))).rgb;
             vec3 turf = baked * baked;
-            // Keep the edge approximately one screen pixel wide at a distance.
-            vec2 field = texture2D(uActiveSdfMap, vActiveUv).gb * aIn.x * aIn.y;
-            vec2 aa = clamp(.65 * fwidth(field), vec2(.008, .01), vec2(.15));
-            if (field.x > .15) {
-              float fringe = smoothstep(.31 - aa.x, .31 + aa.x, field.x);
-              float green = smoothstep(.5 - aa.x, .5 + aa.x, field.x);
-              float phase = dot(uActiveBounds.xy + vActiveUv * uActiveBounds.zw, uStripeAxis);
-              float stripe = smoothstep(.2, .8, .5 + .5 * sin(phase));
+            // Keep fairway, green, and bunker edges uniformly crisp (~1 screen pixel AA) at every distance.
+            vec3 field = texture2D(uActiveSdfMap, vActiveUv).rgb * aIn.x * aIn.y;
+            vec3 aa = clamp(.65 * fwidth(field), vec3(.008, .008, .01), vec3(.15));
+            vec2 worldXz = uActiveBounds.xy + vActiveUv * uActiveBounds.zw;
+            if (field.x > .35) {
+              float fw = smoothstep(.5 - aa.x, .5 + aa.x, field.x);
+              float fwStripe = smoothstep(.24, .76, .5 + .5 * sin(dot(worldXz, uFwStripeAxis)));
+              turf = mix(turf, mix(uColFairwayA, uColFairwayB, mix(.5, fwStripe, uStripeStrength)), fw);
+            }
+            if (field.y > .15) {
+              float fringe = smoothstep(.31 - aa.y, .31 + aa.y, field.y);
+              float green = smoothstep(.5 - aa.y, .5 + aa.y, field.y);
+              float stripe = smoothstep(.2, .8, .5 + .5 * sin(dot(worldXz, uStripeAxis)));
               turf = mix(turf, mix(uColFairwayB, uColGreenA, .38), fringe);
               turf = mix(turf, mix(uColGreenA, uColGreenB, mix(.5, stripe, uStripeStrength)), green);
             }
-            if (field.y > .3) {
-              float sand = smoothstep(.5 - aa.y, .5 + aa.y, field.y);
-              float lip = smoothstep(.43 - aa.y, .49 + aa.y, field.y);
+            if (field.z > .3) {
+              float sand = smoothstep(.5 - aa.z, .5 + aa.z, field.z);
+              float lip = smoothstep(.46 - aa.z, .49 + aa.z, field.z) * (1.0 - sand);
               turf = mix(turf, uColBunkerEdge, .72 * lip);
-              turf = mix(turf, uColBunker * (.76 + .22 * smoothstep(.5, .65, field.y)), sand);
+              turf = mix(turf, uColBunker * (.76 + .22 * smoothstep(.5, .65, field.z)), sand);
             }
             diffuseColor.rgb *= turf;`
           );

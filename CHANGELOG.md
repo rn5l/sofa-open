@@ -4,6 +4,16 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Einheitlich scharfe Fairway-, Grün- & Bunkerkanten (alle Plätze)
+
+- `[web]` `apps/web/src/scene/CourseBuilder.ts`:
+  - `bakeFullCourseSplatMap` (Hintergrund / Nachbarbahnen): Fairway-Blur von `1,3 × pxPerMeter` auf `0,18 × pxPerMeter` gesenkt (exakt auf Grün-/Bunker-Niveau).
+  - `buildBodyGlsl`: Alle `smoothstep`-Übergänge für Hintergrund-Splat (`sp.r`: `0,42..0,58`, `sp.g` Fringe/Grün: `0,36..0,42` / `0,76..0,82`, `sp.b` Bunker/Lippe: `0,47..0,53` / `0,42..0,48`) und aktives SDF (`sdfFw`: `0,492..0,508`, `sdfBunkerLip`: `0,46..0,49`) verschärft; `sdfFw` wird im `bakeMode` nicht mehr vorab in die Albedo-Textur eingebrannt.
+  - `bakedMat.onBeforeCompile`: Aktives Fairway (`field.x`) wird wie Grün (`field.y`) und Bunker (`field.z`) erst nach dem Filtern per ~1-px-`fwidth`-AA mit ausgerichteten Mähstreifen (`uFwStripeAxis`) aufgelöst; Bunkerlippe auf `0,46..0,49` verschärft (ohne dunklen Halo-Ring, kein zusätzlicher Texture-Fetch oder Draw-Call).
+- **Checks:** `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓ · Browser-QA (`norderney` Loch 5 & 9, `castrop` Loch C1: einheitlich scharfe Kanten ohne Treppeneffekte oder dunkle Bunker-Halos, `0` Konsolen-/Shader-Fehler) ✓
+
+---
+
 ## 2027-01-02 — `dortmundCourse.ts` aufgeteilt in `courseRegistry.ts` & `terrain.ts`
 
 - `[golf-core]` `packages/golf-core/src/course/courseRegistry.ts`, `terrain.ts` (ersetzen `dortmundCourse.ts`), `src/index.ts`, `src/physics/GolfPhysics.ts`:
