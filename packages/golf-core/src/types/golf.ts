@@ -205,6 +205,8 @@ export interface CourseEnvironmentSpec {
   bounds: CourseBounds;
   baseElevation: number;
   undulationAmp: number;
+  /** Optional runtime multiplier applied to heightmap elevations relative to 0 (default 1.0). */
+  verticalScale?: number;
   raceTrack?: RaceTrackSpec;
   outerTrack?: RaceTrackSpec & { eastCurveScale?: number };
   parkOuterOval?: { centerX: number; centerZ: number; straightHalfLen: number; radius: number };

@@ -39,7 +39,7 @@ BOUNDS = {"minX": -700.0, "maxX": 700.0, "minZ": -600.0, "maxZ": 600.0}
 PAD_M = 140.0
 RES_M = 2.5
 REF_NHN = 2.2  # ~SE ponds (2.0-2.4m ü. NHN); central ponds ~3.9m; northern ridge ~9-11m; Watt <= 0m
-VERTICAL_BOOST = 1.35  # Gentle authentic coastal dune/dike exaggeration matching drone photos
+VERTICAL_BOOST = 1.0  # Keep DEM 1:1 raw; runtime exaggeration is configured via environment.verticalScale
 
 
 def world_to_utm(wx: np.ndarray, wz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

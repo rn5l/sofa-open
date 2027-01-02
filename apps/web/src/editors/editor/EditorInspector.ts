@@ -7,9 +7,9 @@ import {
   invalidateCoastlineCache,
   invalidateContourCache,
   listAssetsByCategory,
-  pointInPolygon,
   resolveZoneAssetId,
-  sampleMacroTerrainHeight,
+  sampleHoleTerrain,
+  sampleTerrainNormal,
   setRaceTrackConfig,
   setRawGreenTerrainPreview,
   type CourseDefinition,
@@ -40,7 +40,7 @@ export interface InspectorCallbacks {
   getElevationList: (scope: 'course' | 'hole' | 'green') => ElevationNode[];
 }
 
-let autoTargetSlopePct = 6;
+let autoTargetSlopePct = 10;
 
 function findOptimalTerrainWeightForMaxSlope(hole: HoleDefinition, targetMaxPct: number): number {
   const prevTw = hole.green.terrainWeight;
@@ -73,19 +73,14 @@ function measureGreenMaxSlopePct(hole: HoleDefinition): { current: number; raw: 
   const rz = Math.max(5, g.rz);
   const sampleMax = () => {
     let maxSlope = 0;
-    const step = 2;
-    const eps = 1;
+    const step = 1.5;
     for (let dx = -rx; dx <= rx; dx += step) {
       for (let dz = -rz; dz <= rz; dz += step) {
         const px = g.x + dx;
         const pz = g.z + dz;
-        const inside = g.contour && g.contour.length >= 3
-          ? pointInPolygon(px, pz, g.contour)
-          : (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz) <= 0.92;
-        if (!inside) continue;
-        const gx = (sampleMacroTerrainHeight(px + eps, pz) - sampleMacroTerrainHeight(px - eps, pz)) / (2 * eps);
-        const gz = (sampleMacroTerrainHeight(px, pz + eps) - sampleMacroTerrainHeight(px, pz - eps)) / (2 * eps);
-        const s = Math.hypot(gx, gz) * 100;
+        if (sampleHoleTerrain(hole, px, pz).surface !== 'green') continue;
+        const n = sampleTerrainNormal(hole, px, pz);
+        const s = (Math.hypot(n.nx, n.nz) / n.ny) * 100;
         if (s > maxSlope) maxSlope = s;
       }
     }
@@ -670,6 +665,23 @@ export function renderEditorInspector(container: HTMLElement, cb: InspectorCallb
     });
     autoBtnRow.append(autoOneBtn, autoAllBtn);
     container.appendChild(autoBtnRow);
+
+    if (course.heightmap) {
+      addSlider(
+        'Höhenverstärkung (Kurs)',
+        course.environment?.verticalScale ?? 1.0,
+        0.5,
+        2.5,
+        0.05,
+        '×',
+        (v) => {
+          if (course.environment) {
+            course.environment.verticalScale = Number(v.toFixed(2));
+          }
+        },
+        'course'
+      );
+    }
     if (hole.green.contour) {
       addContourTools(hole.green.contour, true, () => invalidateContourCache(hole.green.contour!), 'hole', (next) => {
         hole.green.contour = next;

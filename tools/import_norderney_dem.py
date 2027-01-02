@@ -39,7 +39,7 @@ BOUNDS = {"minX": -660.0, "maxX": 1020.0, "minZ": -420.0, "maxZ": 440.0}
 PAD_M = 120.0
 RES_M = 2.5
 REF_NHN = 1.8  # ~polder/meadow edge; Wattenmeer <= -1.0m; clubhouse ~3-4m; dunes up to ~22m ü. NHN
-VERTICAL_BOOST = 1.15  # Authentic coastal dune exaggeration matching reference photos
+VERTICAL_BOOST = 1.0  # Keep DEM 1:1 raw; runtime exaggeration is configured via environment.verticalScale
 
 
 def world_to_utm(wx: np.ndarray, wz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

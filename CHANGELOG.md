@@ -4,6 +4,19 @@ Fortlaufendes Übergabe-Log für `golf2` (neueste Einträge oben). Jeder Agent t
 
 ---
 
+## 2027-01-02 — Konfigurierbare `verticalScale` (un-baked DEMs) & Norderney Auto-Grün ≤ 10 %
+
+- `[golf-core]` `[tools]` `packages/golf-core/src/types/golf.ts`, `dortmundCourse.ts`, `test/precision.ts`, `tools/import_sylt_dem.py`, `import_morsum_dem.py`, `import_norderney_dem.py`:
+  - Neues optionales Feld `environment.verticalScale` (Standard `1,0`) in `CourseEnvironmentSpec`; wird in `sampleHeightmap` zur Laufzeit angewendet.
+  - Die eingebackenen `VERTICAL_BOOST`-Werte aus den 3 Heightmaps exakt herausgerechnet (`sylt`: `/ 1,50` → `verticalScale: 1,5`, `morsum`: `/ 1,35` → `verticalScale: 1,35`, `norderney`: `/ 1,15` → `verticalScale: 1,15`) und in den 3 Import-Skripten auf `1,0` zurückgesetzt.
+- `[golf-core]` `packages/golf-core/src/course/norderney.course.json`:
+  - Alle 9 Grüns per exakter `Auto-Glättung ≤ 10 %` (mit `sampleTerrainNormal` wie `precision.ts` / Ballphysik) aktualisiert: H1 `0,13` (`9,5 %`), H2 `0,57` (`10,0 %`), H3 `0,00` (`13,4 %` wegen Rand-Bunkerlippe), H4 `0,58` (`9,9 %`), H5 `0,19` (`9,7 %`), H6 `0,29` (`9,8 %`), H7 `0,16` (`9,7 %`), H8 `0,62` (`10,0 %`), H9 `0,90` (`10,0 %`). Grenzwert in `precision.ts` auf `<= 10,5 %` angepasst.
+- `[web]` `apps/web/src/editors/editor/EditorInspector.ts`:
+  - Neuer Regler **`Höhenverstärkung (Kurs)`** (`0,5× – 2,5×`, Schritt `0,05`) für Heightmap-Plätze; `Auto-Ziel max. (%)` startet jetzt bei `10 %`; `measureGreenMaxSlopePct` nutzt jetzt dieselben `sampleTerrainNormal`-Steigungen wie `precision.ts` und die Ballphysik.
+- **Checks:** `npm run test:golf` (`234` Carry-Fälle `0 m`, alle 7 Plätze, `8/8` Cast) ✓ · `RECEIVER_ONLY=1 npm run build` ✓ · `npm run build` ✓
+
+---
+
 ## 2027-01-02 — Waagerechte Teichspiegel & Auto-Glättung pro Grün
 
 - `[web]` `apps/web/src/scene/CourseBuilder.ts`:

@@ -37,7 +37,7 @@ BOUNDS = {"minX": -740.0, "maxX": 740.0, "minZ": -500.0, "maxZ": 500.0}
 PAD_M = 120.0
 RES_M = 2.5
 REF_NHN = 17.0  # ~pond surface 16.91 m ü. NHN; dunes rise up to +7 m raw
-VERTICAL_BOOST = 1.50  # +50% dune relief exaggeration for authentic Sylt links sculpture (matches reference photos)
+VERTICAL_BOOST = 1.0  # Keep DEM 1:1 raw; runtime exaggeration is configured via environment.verticalScale
 
 
 def world_to_utm(wx: np.ndarray, wz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

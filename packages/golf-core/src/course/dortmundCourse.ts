@@ -42,6 +42,7 @@ function createDefaultEnvironment(course: Partial<CourseDefinition>): CourseEnvi
     bounds: course.environment?.bounds ?? { minX: -440, maxX: 640, minZ: -250, maxZ: 250 },
     baseElevation: course.environment?.baseElevation ?? 0,
     undulationAmp: course.environment?.undulationAmp ?? 1.0,
+    ...(course.environment?.verticalScale !== undefined ? { verticalScale: course.environment.verticalScale } : {}),
     ...(track ? { raceTrack: track } : {}),
     ...(course.environment?.outerTrack ? { outerTrack: course.environment.outerTrack } : {}),
     ...(course.environment?.parkOuterOval ? { parkOuterOval: course.environment.parkOuterOval } : {}),
@@ -663,7 +664,8 @@ function sampleHeightmap(x: number, z: number, hm: TerrainHeightmap): number {
   const v11 = grid[i11];
   const a = v00 + (v10 - v00) * tx;
   const b = v01 + (v11 - v01) * tx;
-  return a + (b - a) * tz;
+  const vScale = activeCourse.environment?.verticalScale ?? 1;
+  return (a + (b - a) * tz) * vScale;
 }
 
 function sampleBaseUndulationHeight(x: number, z: number): number {
